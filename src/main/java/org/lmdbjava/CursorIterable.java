@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -147,7 +147,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
             // We need to ensure we move to the last matching key if using DUPSORT, see issue 267
             boolean loop = true;
             while (loop) {
-              if (rangeComparator.compareToStartKey() <= 0) {
+              if (rangeComparator.compareToStartKey() == 0) {
                 found = cursor.next();
                 if (!found) {
                   // We got to the end so move last.
