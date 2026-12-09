@@ -59,7 +59,7 @@
     <maven.compiler.source>1.8</maven.compiler.source>
     <maven.compiler.target>1.8</maven.compiler.target>
     <maven.enforcer.java>1.8</maven.enforcer.java>
-    <maven.enforcer.mvn>3.5.4</maven.enforcer.mvn>
+    <maven.enforcer.mvn>3.9.0</maven.enforcer.mvn>
     <mockito.version>4.11.0</mockito.version>
     <!-- Netty pinned at 4.1.118.Final until further testing -->
     <netty-buffer.version>4.1.118.Final</netty-buffer.version>
