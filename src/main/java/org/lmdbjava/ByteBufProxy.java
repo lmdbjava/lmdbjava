@@ -24,6 +24,7 @@ import static org.lmdbjava.UnsafeAccess.UNSAFE;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.util.Comparator;
 import jnr.ffi.Pointer;
 import jnr.ffi.provider.MemoryManager;
@@ -32,6 +33,10 @@ import jnr.ffi.provider.MemoryManager;
  * A buffer proxy backed by Netty's {@link ByteBuf}.
  *
  * <p>This class requires {@link UnsafeAccess} and netty-buffer must be in the classpath.
+ *
+ * <p>{@link ByteBuf#nioBuffer()} does not reflect LMDB memory for buffers returned by this proxy.
+ * Copy the readable bytes with {@link ByteBuf#getBytes(int, ByteBuffer)}, or use {@link
+ * ByteBufferProxy} for zero-copy {@link ByteBuffer} access.
  */
 public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
