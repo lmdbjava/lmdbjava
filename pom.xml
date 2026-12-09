@@ -52,7 +52,7 @@
     <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
     <maven-scm-provider-jgit.version>2.2.1</maven-scm-provider-jgit.version>
     <maven-site-plugin.version>3.21.0</maven-site-plugin.version>
-    <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
+    <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
     <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
     <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
     <maven.compiler.source>1.8</maven.compiler.source>
