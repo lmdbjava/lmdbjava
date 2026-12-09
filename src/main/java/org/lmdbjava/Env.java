@@ -250,6 +250,7 @@ public final class Env<T> implements AutoCloseable {
    *
    * <p>This method must not be called from concurrent threads.
    *
+   * @param charset the {@link Charset} used to decode the names
    * @return a list of DBI names (never null)
    */
   public List<String> getDbiNames(final Charset charset) {
