@@ -136,44 +136,6 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>com.mycila</groupId>
-        <artifactId>license-maven-plugin</artifactId>
-        <version>${license-maven-plugin.version}</version>
-        <configuration>
-          <licenseSets>
-            <licenseSet>
-              <header>src/misc/license-template.txt</header>
-              <excludes>
-                <exclude>LICENSE.txt</exclude>
-                <exclude>**/*.md</exclude>
-                <exclude>lmdb/**</exclude>
-                <exclude>licenses/**</exclude>
-              </excludes>
-            </licenseSet>
-          </licenseSets>
-          <useDefaultExcludes>true</useDefaultExcludes>
-        </configuration>
-        <dependencies>
-          <dependency>
-            <groupId>com.mycila</groupId>
-            <artifactId>license-maven-plugin-git</artifactId>
-            <version>${license-maven-plugin.version}</version>
-          </dependency>
-        </dependencies>
-        <executions>
-          <execution>
-            <id>apply-license</id>
-            <goals>
-              <goal>format</goal>
-            </goals>
-            <phase>package</phase>
-            <configuration>
-              <indentSize>2</indentSize>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-clean-plugin</artifactId>
         <version>${maven-clean-plugin.version}</version>
@@ -482,6 +444,44 @@
                   <goal>sort</goal>
                 </goals>
                 <phase>prepare-package</phase>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>com.mycila</groupId>
+            <artifactId>license-maven-plugin</artifactId>
+            <version>${license-maven-plugin.version}</version>
+            <configuration>
+              <licenseSets>
+                <licenseSet>
+                  <header>src/misc/license-template.txt</header>
+                  <excludes>
+                    <exclude>LICENSE.txt</exclude>
+                    <exclude>**/*.md</exclude>
+                    <exclude>lmdb/**</exclude>
+                    <exclude>licenses/**</exclude>
+                  </excludes>
+                </licenseSet>
+              </licenseSets>
+              <useDefaultExcludes>true</useDefaultExcludes>
+            </configuration>
+            <dependencies>
+              <dependency>
+                <groupId>com.mycila</groupId>
+                <artifactId>license-maven-plugin-git</artifactId>
+                <version>${license-maven-plugin.version}</version>
+              </dependency>
+            </dependencies>
+            <executions>
+              <execution>
+                <id>apply-license</id>
+                <goals>
+                  <goal>format</goal>
+                </goals>
+                <phase>package</phase>
+                <configuration>
+                  <indentSize>2</indentSize>
+                </configuration>
               </execution>
             </executions>
           </plugin>
