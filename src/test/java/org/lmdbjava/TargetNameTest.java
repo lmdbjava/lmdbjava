@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,8 +42,10 @@ public final class TargetNameTest {
   void embeddedNameResolution() {
     // Note: Linux resolution now detects musl vs glibc at runtime
     // These tests verify the resolution logic but actual toolchain depends on system
-    final String linuxToolchain = TargetName.resolveFilename(NONE, NONE, "x86_64", "Linux")
-        .contains("-musl.") ? "musl" : "gnu";
+    final String linuxToolchain =
+        TargetName.resolveFilename(NONE, NONE, "x86_64", "Linux").contains("-musl.")
+            ? "musl"
+            : "gnu";
     embed("aarch64-linux-" + linuxToolchain + ".so", "aarch64", "Linux");
     embed("aarch64-macos-none.so", "aarch64", "Mac OS");
     embed("x86_64-linux-" + linuxToolchain + ".so", "x86_64", "Linux");
