@@ -170,7 +170,7 @@ public final class TargetName {
     if (check(os, "Mac OS")) {
       return "none";
     }
-    return isMuslLibc() ? "musl" : "gnu";
+    return check(os, "Linux") && isMuslLibc() ? "musl" : "gnu";
   }
 
   private static boolean isMuslLibc() {
