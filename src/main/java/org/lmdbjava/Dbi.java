@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -462,7 +462,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
-   * @param flags Special options for this operation.
+   * @param flags Special options for this operation (may be null).
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
@@ -471,20 +471,20 @@ public final class Dbi<T> {
       requireNonNull(txn);
       requireNonNull(key);
       requireNonNull(val);
-      requireNonNull(flags);
       env.checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
-            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flags.getMask());
+            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
-      if (flags.isSet(MDB_NOOVERWRITE)) {
+      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         txn.kv().valOut(); // marked as in,out in LMDB C docs
-      } else if (!flags.isSet(MDB_NODUPDATA)) {
+      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;

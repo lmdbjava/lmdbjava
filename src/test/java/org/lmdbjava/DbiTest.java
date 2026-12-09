@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Long.MAX_VALUE;
@@ -468,6 +467,16 @@ public final class DbiTest {
 
     try (Txn<ByteBuffer> txn = env.txnRead()) {
       assertThat(db.get(txn, bb(5))).isNull();
+    }
+  }
+
+  @Test
+  void putWithNullFlags() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      assertThat(db.put(txn, bb(5), bb(5), (PutFlags) null)).isTrue();
+      assertThat(db.get(txn, bb(5))).isNotNull();
     }
   }
 

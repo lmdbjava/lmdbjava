@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -555,14 +555,14 @@ public final class Env<T> implements AutoCloseable {
    * Obtain a transaction with the requested parent and flags.
    *
    * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags (e.g. for a reusable, read-only transaction). If the set of flags
-   *     is used frequently it is recommended to hold a static instance of the {@link TxnFlagSet}
-   *     for re-use.
+   * @param flags applicable flags, may be null (e.g. for a reusable, read-only transaction). If the
+   *     set of flags is used frequently it is recommended to hold a static instance of the {@link
+   *     TxnFlagSet} for re-use.
    * @return a transaction (never null)
    */
   public Txn<T> txn(final Txn<T> parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, flags);
+    return new Txn<>(this, parent, proxy, flags != null ? flags : TxnFlagSet.EMPTY);
   }
 
   /**

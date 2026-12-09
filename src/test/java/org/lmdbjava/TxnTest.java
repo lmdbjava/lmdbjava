@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.nio.ByteBuffer.allocateDirect;
@@ -323,12 +322,10 @@ public final class TxnTest {
 
   @Test
   public void txParent2() {
-    try (Txn<ByteBuffer> txRoot = env.txnWrite()) {
-      assertThatThrownBy(
-              () -> {
-                env.txn(txRoot, (TxnFlagSet) null);
-              })
-          .isInstanceOf(NullPointerException.class);
+    try (Txn<ByteBuffer> txRoot = env.txnWrite();
+        Txn<ByteBuffer> txChild = env.txn(txRoot, (TxnFlags) null)) {
+      assertThat(txChild.getParent()).isEqualTo(txRoot);
+      assertThat(txChild.isReadOnly()).isFalse();
     }
   }
 

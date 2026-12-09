@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -286,7 +286,7 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * @param key key to store
    * @param val data to store
-   * @param flags options for this operation
+   * @param flags options for this operation (may be null)
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
@@ -294,19 +294,20 @@ public final class Cursor<T> implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(val);
-      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(val);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flags.getMask());
+    final int rc =
+        LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
-      if (flags.isSet(MDB_NOOVERWRITE)) {
+      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         kv.valOut(); // marked as in,out in LMDB C docs
-      } else if (!flags.isSet(MDB_NODUPDATA)) {
+      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -367,6 +368,7 @@ public final class Cursor<T> implements AutoCloseable {
    *     PutFlagSet} or a single {@link PutFlags}.
    */
   public void putMultiple(final T key, final T val, final int elements, final PutFlagSet flags) {
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -374,14 +376,15 @@ public final class Cursor<T> implements AutoCloseable {
       env.checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
-      if (!flags.isSet(MDB_MULTIPLE)) {
+      if (!putFlagSet.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
       }
     }
 
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer dataPtr = txn.kv().valInMulti(val, elements);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, flags.getMask());
+    final int rc =
+        LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, putFlagSet.getMask());
     checkRc(rc);
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(dataPtr);
@@ -458,22 +461,22 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * @param key key to store in the database (not null)
    * @param size size of the value to be stored in the database (not null)
-   * @param flags options for this operation
+   * @param flags options for this operation (may be null)
    * @return a buffer that can be used to modify the value
    */
   public T reserve(final T key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
-      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
-    final int flagsMask = flags.getMaskWith(MDB_RESERVE);
+    final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     checkRc(LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flagsMask));
     kv.valOut();
     ReferenceUtil.reachabilityFence0(transientKey);

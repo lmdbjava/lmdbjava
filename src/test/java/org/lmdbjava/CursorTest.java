@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
@@ -41,7 +40,6 @@ import static org.lmdbjava.TestUtils.bb;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.function.Consumer;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -212,11 +210,7 @@ public final class CursorTest {
       assertThat(c.put(bb(1), bb(8), MDB_NOOVERWRITE)).isFalse();
       assertThat(c.put(bb(2), bb(1), MDB_NOOVERWRITE)).isTrue();
       assertThat(c.put(bb(2), bb(2))).isTrue();
-      Assertions.assertThatThrownBy(
-              () -> {
-                c.put(bb(2), bb(2), (PutFlagSet) null);
-              })
-          .isInstanceOf(NullPointerException.class);
+      assertThat(c.put(bb(2), bb(2), (PutFlags) null)).isTrue();
       assertThat(c.put(bb(2), bb(2))).isTrue();
 
       final Stat stat = db.stat(txn);
@@ -448,9 +442,9 @@ public final class CursorTest {
         Cursor<ByteBuffer> c = db.openCursor(txn)) {
       assertThatThrownBy(
               () -> {
-                c.putMultiple(bb(100), bb(1), 1, (PutFlagSet) null);
+                c.putMultiple(bb(100), bb(1), 1, (PutFlags) null);
               })
-          .isInstanceOf(NullPointerException.class);
+          .isInstanceOf(IllegalArgumentException.class);
     }
   }
 
@@ -506,6 +500,16 @@ public final class CursorTest {
       final Cursor<ByteBuffer> c = db.openCursor(txn);
       c.close();
       c.close();
+    }
+  }
+
+  @Test
+  void reserveWithNullFlags() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn<ByteBuffer> txn = env.txnWrite();
+        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+      assertThat(c.reserve(bb(5), BYTES, (PutFlags) null).capacity()).isEqualTo(BYTES);
     }
   }
 
