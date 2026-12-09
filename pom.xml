@@ -31,7 +31,7 @@
     <buildnumber-maven-plugin.version>3.4.1</buildnumber-maven-plugin.version>
     <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     <fmt-maven-plugin.version>2.29</fmt-maven-plugin.version>
-    <google-java-format.version>1.28.0</google-java-format.version>
+    <google-java-format.version>1.37.0</google-java-format.version>
     <guava.version>33.8.0-jre</guava.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <jnr-constants.version>0.11.4</jnr-constants.version>
