@@ -39,7 +39,7 @@
     <jnr-ffi.version>2.3.7</jnr-ffi.version>
     <junit.version>5.14.5</junit.version>
     <license-maven-plugin.version>5.1.2</license-maven-plugin.version>
-    <lmdbjava-native.version>0.9.36-1</lmdbjava-native.version>
+    <lmdbjava-native.version>0.9.38-1</lmdbjava-native.version>
     <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
