@@ -2,7 +2,7 @@ name: Maven Build and Deployment
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, "0.9" ]
     tags: [ 'lmdbjava-*' ]
   pull_request:
     branches: [ master ]
