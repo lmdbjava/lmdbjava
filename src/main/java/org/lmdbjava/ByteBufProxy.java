@@ -125,22 +125,22 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
       final long lw;
       final long rw;
       if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        lw = o1.readLongLE();
-        rw = o2.readLongLE();
+        lw = o1.getLongLE(o1.readerIndex());
+        rw = o2.getLongLE(o2.readerIndex());
       } else {
-        lw = o1.readLong();
-        rw = o2.readLong();
+        lw = o1.getLong(o1.readerIndex());
+        rw = o2.getLong(o2.readerIndex());
       }
       return Long.compareUnsigned(lw, rw);
     } else if (len1 == 4) {
       final int lw;
       final int rw;
       if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        lw = o1.readIntLE();
-        rw = o2.readIntLE();
+        lw = o1.getIntLE(o1.readerIndex());
+        rw = o2.getIntLE(o2.readerIndex());
       } else {
-        lw = o1.readInt();
-        rw = o2.readInt();
+        lw = o1.getInt(o1.readerIndex());
+        rw = o2.getInt(o2.readerIndex());
       }
       return Integer.compareUnsigned(lw, rw);
     } else {
