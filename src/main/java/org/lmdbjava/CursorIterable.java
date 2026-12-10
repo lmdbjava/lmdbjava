@@ -59,12 +59,17 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     this.range = range;
     this.entry = new KeyVal<>();
 
-    if (comparator != null) {
-      // User supplied Java-side comparator so use that
-      this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor::key);
-    } else {
-      // No Java-side comparator, so call down to LMDB to do the comparison
-      this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
+    try {
+      if (comparator != null) {
+        // User supplied Java-side comparator so use that
+        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor::key);
+      } else {
+        // No Java-side comparator, so call down to LMDB to do the comparison
+        this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
+      }
+    } catch (final RuntimeException | Error e) {
+      cursor.close();
+      throw e;
     }
   }
 
