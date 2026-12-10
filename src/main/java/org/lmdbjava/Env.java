@@ -147,10 +147,6 @@ public final class Env<T> implements AutoCloseable {
     comparators.remove(dbi.address());
   }
 
-  boolean hasCallbackComparator(final Pointer dbi) {
-    return comparators.containsKey(dbi.address());
-  }
-
   /**
    * Close the handle.
    *

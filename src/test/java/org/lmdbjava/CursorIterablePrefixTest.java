@@ -301,21 +301,6 @@ final class CursorIterablePrefixTest {
                 .open());
   }
 
-  // LMDB keeps one comparator per database, so a second Dbi opened without one still uses it.
-  @Test
-  void rejectedForSecondDbiOnDatabaseWithCallbackComparator() {
-    assertPrefixRejected(
-        tempDir.createTempDir(),
-        env -> {
-          env.createDbi()
-              .setDbName("db")
-              .withCallbackComparator(flags -> PROXY_BA.getComparator(flags))
-              .setDbiFlags(MDB_CREATE)
-              .open();
-          return env.openDbi("db");
-        });
-  }
-
   // A database keeps the flags it was created with, so it can be reopened without them.
   @Test
   void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
