@@ -283,10 +283,10 @@ public final class ByteBufferProxy {
     protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
       final long ptrAddr = ptr.address();
       final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-      final long size = ptr.getLong(STRUCT_FIELD_OFFSET_SIZE);
+      final int size = bufferSize(ptr.getLong(STRUCT_FIELD_OFFSET_SIZE));
       try {
         ADDRESS_FIELD.set(buffer, addr);
-        CAPACITY_FIELD.set(buffer, (int) size);
+        CAPACITY_FIELD.set(buffer, size);
       } catch (final IllegalArgumentException | IllegalAccessException e) {
         throw new LmdbException("Cannot modify buffer", e);
       }
@@ -335,9 +335,9 @@ public final class ByteBufferProxy {
     protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
       final long ptrAddr = ptr.address();
       final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
-      final long size = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE);
+      final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
       UNSAFE.putLong(buffer, ADDRESS_OFFSET, addr);
-      UNSAFE.putInt(buffer, CAPACITY_OFFSET, (int) size);
+      UNSAFE.putInt(buffer, CAPACITY_OFFSET, size);
       buffer.clear();
       return buffer;
     }

@@ -254,10 +254,10 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   protected ByteBuf out(final ByteBuf buffer, final Pointer ptr) {
     final long ptrAddr = ptr.address();
     final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
-    final long size = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE);
+    final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
     UNSAFE.putLong(buffer, addressOffset, addr);
-    UNSAFE.putInt(buffer, lengthOffset, (int) size);
-    buffer.clear().writerIndex((int) size);
+    UNSAFE.putInt(buffer, lengthOffset, size);
+    buffer.clear().writerIndex(size);
     return buffer;
   }
 }

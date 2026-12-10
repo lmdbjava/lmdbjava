@@ -198,8 +198,8 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   protected DirectBuffer out(final DirectBuffer buffer, final Pointer ptr) {
     final long ptrAddr = ptr.address();
     final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
-    final long size = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE);
-    buffer.wrap(addr, (int) size);
+    final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
+    buffer.wrap(addr, size);
     return buffer;
   }
 }

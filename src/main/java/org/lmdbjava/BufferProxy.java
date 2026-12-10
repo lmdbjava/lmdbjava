@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
 import static java.lang.ThreadLocal.withInitial;
+import static org.lmdbjava.Env.SHOULD_CHECK;
 
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -48,6 +49,13 @@ public abstract class BufferProxy<T> {
   private final ThreadLocal<ArrayDeque<KeyVal<T>>> keyVals = withInitial(ArrayDeque::new);
 
   protected BufferProxy() {}
+
+  static int bufferSize(final long size) {
+    if (SHOULD_CHECK && size > Integer.MAX_VALUE) {
+      throw new LmdbException(size + " bytes exceeds the largest possible Java buffer");
+    }
+    return (int) size;
+  }
 
   /**
    * Allocate a new buffer suitable for passing to {@link #out(java.lang.Object, jnr.ffi.Pointer)}.

@@ -147,7 +147,7 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
   @Override
   protected byte[] out(final byte[] buffer, final Pointer ptr) {
     final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-    final int size = (int) ptr.getLong(STRUCT_FIELD_OFFSET_SIZE);
+    final int size = bufferSize(ptr.getLong(STRUCT_FIELD_OFFSET_SIZE));
     final Pointer pointer = MEM_MGR.newPointer(addr, size);
     final byte[] bytes = new byte[size];
     pointer.get(0, bytes, 0, size);
