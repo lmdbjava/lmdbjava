@@ -168,7 +168,15 @@ public final class Txn<T> implements AutoCloseable {
     return keyVal.key();
   }
 
-  /** Renews a read-only transaction previously released by {@link #reset()}. */
+  /**
+   * Renews a read-only transaction previously released by {@link #reset()}.
+   *
+   * <p>Renewal acquires a new reader lock, so it fails if, for example, the reader lock table is
+   * full ({@link Env.ReadersFullException}) or this thread's reader lock is now held by another
+   * read transaction ({@link BadReaderLockException}). LMDB's {@code mdb_txn_renew} leaves the
+   * handle reset when it fails, so this transaction also remains reset and may be renewed again or
+   * closed.
+   */
   public void renew() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
@@ -176,7 +184,6 @@ public final class Txn<T> implements AutoCloseable {
     if (state != RESET) {
       throw new NotResetException();
     }
-    state = DONE;
     checkRc(LIB.mdb_txn_renew(ptr));
     state = READY;
   }
@@ -184,15 +191,23 @@ public final class Txn<T> implements AutoCloseable {
   /**
    * Aborts this read-only transaction and resets the transaction handle, so it can be reused upon
    * calling {@link #renew()}.
+   *
+   * <p>Only a ready transaction can be reset. LMDB frees a committed or aborted transaction, and
+   * the next transaction may reuse its memory, so {@code mdb_txn_reset} on it would end that
+   * unrelated transaction.
+   *
+   * @throws ResetException if this transaction has already been reset
+   * @throws NotReadyException if this transaction has been committed, aborted or closed
    */
   public void reset() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
     checkReadOnly();
-    if (state != READY && state != DONE) {
+    if (state == RESET) {
       throw new ResetException();
     }
+    checkReady();
     state = RESET;
     LIB.mdb_txn_reset(ptr);
   }
