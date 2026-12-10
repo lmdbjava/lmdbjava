@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,11 +18,16 @@ package org.lmdbjava;
 import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static java.lang.Integer.BYTES;
 import static java.nio.ByteBuffer.allocateDirect;
+import static org.lmdbjava.Library.RUNTIME;
 
 import io.netty.buffer.ByteBuf;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import jnr.ffi.Pointer;
+import jnr.ffi.provider.MemoryManager;
 import org.agrona.MutableDirectBuffer;
 import org.agrona.concurrent.UnsafeBuffer;
 
@@ -63,6 +68,27 @@ final class TestUtils {
         | InvocationTargetException e) {
       throw new LmdbException("Private construction failed", e);
     }
+  }
+
+  /**
+   * Collects garbage, then fills newly allocated native memory of the given size with -1, so a
+   * native copy freed by the collection is likely overwritten.
+   */
+  static List<Pointer> reuseFreedNativeMemory(final int size) throws InterruptedException {
+    for (int i = 0; i < 5; i++) {
+      System.gc();
+      Thread.sleep(20);
+    }
+    final MemoryManager memMgr = RUNTIME.getMemoryManager();
+    final List<Pointer> held = new ArrayList<>();
+    for (int i = 0; i < 200; i++) {
+      final Pointer p = memMgr.allocateDirect(size);
+      for (int j = 0; j < size; j++) {
+        p.putByte(j, (byte) -1);
+      }
+      held.add(p);
+    }
+    return held;
   }
 
   static MutableDirectBuffer mdb(final int value) {

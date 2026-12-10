@@ -19,8 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_DATA;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.TestUtils.reuseFreedNativeMemory;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import jnr.ffi.Pointer;
@@ -39,26 +39,10 @@ public final class KeyValTest {
     Arrays.fill(values, (byte) 1);
     try (KeyVal<byte[]> kv = PROXY_BA.keyVal()) {
       kv.valInMulti(values, SIZE / Integer.BYTES);
-      final List<Pointer> held = reuseFreedMemory();
+      final List<Pointer> held = reuseFreedNativeMemory(SIZE);
       final long address = kv.pointerVal().getAddress(STRUCT_FIELD_OFFSET_DATA);
       assertThat(MEM_MGR.newPointer(address).getByte(0)).isEqualTo((byte) 1);
       ReferenceUtil.reachabilityFence0(held);
     }
-  }
-
-  private static List<Pointer> reuseFreedMemory() throws InterruptedException {
-    for (int i = 0; i < 5; i++) {
-      System.gc();
-      Thread.sleep(20);
-    }
-    final List<Pointer> held = new ArrayList<>();
-    for (int i = 0; i < 200; i++) {
-      final Pointer p = MEM_MGR.allocateDirect(SIZE);
-      for (int j = 0; j < SIZE; j++) {
-        p.putByte(j, (byte) -1);
-      }
-      held.add(p);
-    }
-    return held;
   }
 }
