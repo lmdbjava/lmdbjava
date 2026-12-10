@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -75,7 +75,7 @@ final class Library {
 
   private Library() {}
 
-  private static String extract(final String name) {
+  static String extract(final String name) {
     final String suffix = name.substring(name.lastIndexOf('.'));
     final File file;
     try {
@@ -85,8 +85,7 @@ final class Library {
       }
       file = createTempFile("lmdbjava-native-library-", suffix, dir);
       file.deleteOnExit();
-      final ClassLoader cl = currentThread().getContextClassLoader();
-      try (InputStream in = cl.getResourceAsStream(name);
+      try (InputStream in = resource(name);
           OutputStream out = Files.newOutputStream(file.toPath())) {
         requireNonNull(in, "Classpath resource not found");
         int bytes;
@@ -99,6 +98,12 @@ final class Library {
     } catch (final IOException e) {
       throw new LmdbException("Failed to extract " + name, e);
     }
+  }
+
+  private static InputStream resource(final String name) {
+    final ClassLoader context = currentThread().getContextClassLoader();
+    final InputStream in = context == null ? null : context.getResourceAsStream(name);
+    return in != null ? in : Library.class.getClassLoader().getResourceAsStream(name);
   }
 
   /** Structure to wrap a native <code>MDB_envinfo</code>. Not for external use. */

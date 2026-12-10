@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
@@ -21,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
+import java.io.File;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Library.MDB_envinfo;
 
@@ -31,6 +31,20 @@ public final class LibraryTest {
   void coverPrivateConstructors() {
     invokePrivateConstructor(Library.class);
     invokePrivateConstructor(UnsafeAccess.class);
+  }
+
+  @Test
+  void extractWithoutContextClassLoader() {
+    final Thread thread = Thread.currentThread();
+    final ClassLoader context = thread.getContextClassLoader();
+    thread.setContextClassLoader(null);
+    try {
+      final File extracted = new File(Library.extract(TargetName.RESOLVED_FILENAME));
+      assertThat(extracted).isNotEmpty();
+      assertThat(extracted.delete()).isTrue();
+    } finally {
+      thread.setContextClassLoader(context);
+    }
   }
 
   @Test
