@@ -130,10 +130,11 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Close the handle.
    *
-   * <p>Will silently return if already closed or never opened.
+   * <p>Will silently return if already closed or never opened. Concurrent calls close the native
+   * environment once.
    */
   @Override
-  public void close() {
+  public synchronized void close() {
     if (closed) {
       return;
     }
