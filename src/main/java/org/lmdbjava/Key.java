@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -32,6 +32,7 @@ final class Key<T> implements AutoCloseable {
   private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
   private boolean closed;
   private final T k;
+  private Pointer keyCopy;
   private final BufferProxy<T> proxy;
   private final Pointer ptrKey;
 
@@ -48,11 +49,12 @@ final class Key<T> implements AutoCloseable {
       return;
     }
     closed = true;
+    keyCopy = null;
     proxy.deallocate(k);
   }
 
   void keyIn(final T key) {
-    proxy.in(key, ptrKey);
+    keyCopy = proxy.in(key, ptrKey);
   }
 
   Pointer pointer() {
