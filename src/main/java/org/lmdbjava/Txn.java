@@ -42,7 +42,7 @@ public final class Txn<T> implements AutoCloseable {
   private final Env<T> env;
   private Txn<T> child;
   private State state;
-  private boolean counted;
+  private TxnCounter.Stripe stripe;
 
   Txn(final Env<T> env, final Txn<T> parent, final BufferProxy<T> proxy, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -62,8 +62,7 @@ public final class Txn<T> implements AutoCloseable {
       }
     }
     if (SHOULD_CHECK) {
-      env.txnCounter().acquire();
-      counted = true;
+      stripe = env.txnCounter().acquire();
     }
     this.keyVal = proxy.keyVal();
     final Pointer txnPtr = keyVal.pointerKey();
@@ -292,9 +291,9 @@ public final class Txn<T> implements AutoCloseable {
   }
 
   private void release() {
-    if (counted) {
-      counted = false;
-      env.txnCounter().release();
+    if (stripe != null) {
+      TxnCounter.release(stripe);
+      stripe = null;
     }
   }
 

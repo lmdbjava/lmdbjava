@@ -15,45 +15,56 @@
  */
 package org.lmdbjava;
 
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Counts an {@link Env}'s live transactions so it is not closed beneath them.
  *
- * <p>Each thread only writes its own counter: a transaction closed on another thread decrements
- * that thread's counter, so the sum stays correct. Opening a transaction publishes its increment
- * with a volatile write before reading {@code closing}, and {@link #close()} sets {@code closing}
+ * <p>Transactions are counted in a fixed number of stripes chosen by thread, so memory stays
+ * bounded however many threads use the {@link Env}, including virtual threads. Each stripe is
+ * padded to its own cache line, as threads on different stripes would otherwise contend. A
+ * transaction releases the stripe it acquired, so it may be closed on any thread. Opening one
+ * increments its stripe before reading {@code closing}, and {@link #close()} sets {@code closing}
  * before summing, so either the transaction sees {@code closing} or the sum sees the transaction.
- * Closing a transaction needs no fence: the application must already make it happen before {@link
- * Env#close()}.
  */
 final class TxnCounter {
 
-  private final Queue<Cell> counters = new ConcurrentLinkedQueue<>();
-  private final ThreadLocal<Cell> counter = ThreadLocal.withInitial(this::register);
+  private static final int MAX_STRIPES = 256;
+  private static final int MIN_STRIPES = 64;
+
+  private final Stripe[] stripes;
+  private final int mask;
   private volatile boolean closing;
 
-  void acquire() {
-    final AtomicLong own = counter.get();
-    own.set(own.get() + 1);
-    if (closing) {
-      own.lazySet(own.get() - 1);
-      throw new Env.AlreadyClosedException();
+  TxnCounter() {
+    final int wanted = Runtime.getRuntime().availableProcessors() * 4;
+    final int count = Math.min(MAX_STRIPES, Math.max(MIN_STRIPES, Integer.highestOneBit(wanted)));
+    stripes = new Stripe[count];
+    for (int i = 0; i < count; i++) {
+      stripes[i] = new Stripe();
     }
+    mask = count - 1;
   }
 
-  void release() {
-    final AtomicLong own = counter.get();
-    own.lazySet(own.get() - 1);
+  Stripe acquire() {
+    final Stripe stripe = stripes[index()];
+    stripe.incrementAndGet();
+    if (closing) {
+      stripe.decrementAndGet();
+      throw new Env.AlreadyClosedException();
+    }
+    return stripe;
+  }
+
+  static void release(final Stripe stripe) {
+    stripe.decrementAndGet();
   }
 
   void close() {
     closing = true;
     long open = 0;
-    for (final AtomicLong c : counters) {
-      open += c.get();
+    for (final Stripe stripe : stripes) {
+      open += stripe.get();
     }
     if (open != 0) {
       closing = false;
@@ -61,15 +72,18 @@ final class TxnCounter {
     }
   }
 
-  private Cell register() {
-    final Cell c = new Cell();
-    counters.add(c);
-    return c;
+  // Java 19 replaced getId() with threadId(), so remove this once Java 19 is the minimum
+  @SuppressWarnings("deprecation")
+  private int index() {
+    long id = Thread.currentThread().getId();
+    id = (id ^ (id >>> 30)) * 0xbf58476d1ce4e5b9L;
+    id = (id ^ (id >>> 27)) * 0x94d049bb133111ebL;
+    return (int) (id ^ (id >>> 31)) & mask;
   }
 
-  private static final class Cell extends AtomicLong {
+  static final class Stripe extends AtomicLong {
     private static final long serialVersionUID = 1L;
-    // Keeps each thread's counter on its own cache line, as GC copies the counters together
+    // Keeps each stripe on its own cache line, as GC may copy the stripes together
     long p1, p2, p3, p4, p5, p6, p7;
   }
 }
