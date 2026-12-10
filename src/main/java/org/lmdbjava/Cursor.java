@@ -284,6 +284,11 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * <p>This function stores key/data pairs into the database.
    *
+   * <p>With {@link PutFlags#MDB_APPEND}, LMDB reports a key that is not greater than the last key
+   * in the same way as an existing key. When {@link PutFlags#MDB_NOOVERWRITE} or {@link
+   * PutFlags#MDB_NODUPDATA} is also set, false may therefore mean the key was out of order and
+   * nothing was stored.
+   *
    * @param key key to store
    * @param val data to store
    * @param flags options for this operation (may be null)

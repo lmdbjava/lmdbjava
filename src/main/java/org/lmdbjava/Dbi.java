@@ -477,6 +477,11 @@ public final class Dbi<T> {
    * new key/data pair, replacing any previously existing key if duplicates are disallowed, or
    * adding a duplicate data item if duplicates are allowed ({@link DbiFlags#MDB_DUPSORT}).
    *
+   * <p>With {@link PutFlags#MDB_APPEND}, LMDB reports a key that is not greater than the last key
+   * in the same way as an existing key. When {@link PutFlags#MDB_NOOVERWRITE} or {@link
+   * PutFlags#MDB_NODUPDATA} is also set, false may therefore mean the key was out of order and
+   * nothing was stored.
+   *
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
