@@ -54,8 +54,11 @@ public final class Txn<T> implements AutoCloseable {
     }
     this.env = env;
     this.parent = parent;
-    if (parent != null && parent.isReadOnly() != this.readOnly) {
-      throw new IncompatibleParent();
+    if (parent != null) {
+      parent.checkReady();
+      if (parent.isReadOnly() != this.readOnly) {
+        throw new IncompatibleParent();
+      }
     }
     if (SHOULD_CHECK) {
       env.txnCounter().acquire();

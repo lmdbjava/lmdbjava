@@ -359,6 +359,16 @@ public final class TxnTest {
   }
 
   @Test
+  void txParentDeniedIfParentCommitted() {
+    try (Txn<ByteBuffer> txRoot = env.txnWrite()) {
+      txRoot.commit();
+      try (Txn<ByteBuffer> txLive = env.txnWrite()) {
+        assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(NotReadyException.class);
+      }
+    }
+  }
+
+  @Test
   void txParentROChildRWIncompatible() {
     assertThatThrownBy(
             () -> {
