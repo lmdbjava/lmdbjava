@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@ import static java.lang.ThreadLocal.withInitial;
 import static java.nio.ByteBuffer.allocateDirect;
 import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.util.Objects.requireNonNull;
+import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.UnsafeAccess.UNSAFE;
 
 import java.nio.ByteBuffer;
@@ -28,6 +29,7 @@ import jnr.ffi.Pointer;
 import org.agrona.DirectBuffer;
 import org.agrona.MutableDirectBuffer;
 import org.agrona.concurrent.UnsafeBuffer;
+import org.lmdbjava.ByteBufferProxy.BufferMustBeDirectException;
 
 /**
  * A buffer proxy backed by Agrona's {@link DirectBuffer}.
@@ -134,7 +136,7 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   @Override
   protected Pointer in(final DirectBuffer buffer, final Pointer ptr) {
     final long ptrAddr = ptr.address();
-    final long addr = buffer.addressOffset();
+    final long addr = address(buffer);
     final long size = buffer.capacity();
     UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA, addr);
     UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, size);
@@ -144,10 +146,17 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   @Override
   protected Pointer in(final DirectBuffer buffer, final int size, final Pointer ptr) {
     final long ptrAddr = ptr.address();
-    final long addr = buffer.addressOffset();
+    final long addr = address(buffer);
     UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA, addr);
     UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, size);
     return null;
+  }
+
+  private static long address(final DirectBuffer buffer) {
+    if (SHOULD_CHECK && buffer.byteArray() != null) {
+      throw new BufferMustBeDirectException();
+    }
+    return buffer.addressOffset();
   }
 
   @Override
