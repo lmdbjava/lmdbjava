@@ -287,4 +287,270 @@ public final class KeyRange<T> {
   public KeyRangeType getType() {
     return type;
   }
+
+  /**
+   * Start building a key range by choosing its bounds and direction, as an alternative to the
+   * static factories. For example {@code KeyRange.builder().startInclusive(a).stopExclusive(b)
+   * .build()} is the same as {@link #closedOpen(Object, Object) closedOpen(a, b)}, and adding
+   * {@code .reverse()} gives {@link #closedOpenBackward(Object, Object) closedOpenBackward(a, b)}.
+   *
+   * <p>The start key is where iteration begins and the stop key is where it ends, so in a reversed
+   * range the start key is the higher one, as with the backward factories. A bound that is not set
+   * is unbounded. The result is an ordinary range whose {@link #getType()} is the matching {@link
+   * KeyRangeType}.
+   *
+   * @return a new builder (never null)
+   */
+  public static Builder builder() {
+    return new Builder();
+  }
+
+  /**
+   * Builder for a {@link KeyRange} before any key is set, from {@link KeyRange#builder()}. Setting
+   * a start or stop key returns a {@link RangeBuilder}; building without one gives {@link
+   * KeyRange#all()} or {@link KeyRange#allBackward()}.
+   */
+  public static final class Builder {
+
+    private boolean forward = true;
+
+    private Builder() {}
+
+    /**
+     * Iterate backwards, from the start key down to the stop key.
+     *
+     * @return this builder
+     */
+    public Builder reverse() {
+      return reverse(true);
+    }
+
+    /**
+     * Choose the direction of iteration.
+     *
+     * @param reverse true to iterate backwards, false (the default) to iterate forwards
+     * @return this builder
+     */
+    public Builder reverse(final boolean reverse) {
+      forward = !reverse;
+      return this;
+    }
+
+    /**
+     * Begin iteration at the start key, including it.
+     *
+     * @param <T> buffer type
+     * @param start start key (not null)
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> startInclusive(final T start) {
+      return start(start, true);
+    }
+
+    /**
+     * Begin iteration just past the start key, excluding it.
+     *
+     * @param <T> buffer type
+     * @param start start key (not null)
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> startExclusive(final T start) {
+      return start(start, false);
+    }
+
+    /**
+     * Begin iteration at the start key.
+     *
+     * @param <T> buffer type
+     * @param start start key (not null)
+     * @param inclusive whether the start key itself is in the range
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> start(final T start, final boolean inclusive) {
+      return new RangeBuilder<T>(forward).start(start, inclusive);
+    }
+
+    /**
+     * End iteration at the stop key, including it.
+     *
+     * @param <T> buffer type
+     * @param stop stop key (not null)
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> stopInclusive(final T stop) {
+      return stop(stop, true);
+    }
+
+    /**
+     * End iteration just before the stop key, excluding it.
+     *
+     * @param <T> buffer type
+     * @param stop stop key (not null)
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> stopExclusive(final T stop) {
+      return stop(stop, false);
+    }
+
+    /**
+     * End iteration at the stop key.
+     *
+     * @param <T> buffer type
+     * @param stop stop key (not null)
+     * @param inclusive whether the stop key itself is in the range
+     * @return a builder for the range
+     */
+    public <T> RangeBuilder<T> stop(final T stop, final boolean inclusive) {
+      return new RangeBuilder<T>(forward).stop(stop, inclusive);
+    }
+
+    /**
+     * Build a range over every key.
+     *
+     * @param <T> buffer type
+     * @return {@link KeyRange#all()}, or {@link KeyRange#allBackward()} if reversed
+     */
+    public <T> KeyRange<T> build() {
+      return forward ? all() : allBackward();
+    }
+  }
+
+  /**
+   * Builder for a {@link KeyRange} with a start key, a stop key or both, from {@link
+   * KeyRange#builder()}.
+   *
+   * @param <T> buffer type
+   */
+  public static final class RangeBuilder<T> {
+
+    private boolean forward;
+    private T start;
+    private boolean startInclusive;
+    private T stop;
+    private boolean stopInclusive;
+
+    private RangeBuilder(final boolean forward) {
+      this.forward = forward;
+    }
+
+    /**
+     * Iterate backwards, from the start key down to the stop key.
+     *
+     * @return this builder
+     */
+    public RangeBuilder<T> reverse() {
+      return reverse(true);
+    }
+
+    /**
+     * Choose the direction of iteration.
+     *
+     * @param reverse true to iterate backwards, false to iterate forwards
+     * @return this builder
+     */
+    public RangeBuilder<T> reverse(final boolean reverse) {
+      forward = !reverse;
+      return this;
+    }
+
+    /**
+     * Begin iteration at the start key, including it.
+     *
+     * @param start start key (not null)
+     * @return this builder
+     */
+    public RangeBuilder<T> startInclusive(final T start) {
+      return start(start, true);
+    }
+
+    /**
+     * Begin iteration just past the start key, excluding it.
+     *
+     * @param start start key (not null)
+     * @return this builder
+     */
+    public RangeBuilder<T> startExclusive(final T start) {
+      return start(start, false);
+    }
+
+    /**
+     * Begin iteration at the start key.
+     *
+     * @param start start key (not null)
+     * @param inclusive whether the start key itself is in the range
+     * @return this builder
+     */
+    public RangeBuilder<T> start(final T start, final boolean inclusive) {
+      this.start = requireNonNull(start, "start");
+      this.startInclusive = inclusive;
+      return this;
+    }
+
+    /**
+     * End iteration at the stop key, including it.
+     *
+     * @param stop stop key (not null)
+     * @return this builder
+     */
+    public RangeBuilder<T> stopInclusive(final T stop) {
+      return stop(stop, true);
+    }
+
+    /**
+     * End iteration just before the stop key, excluding it.
+     *
+     * @param stop stop key (not null)
+     * @return this builder
+     */
+    public RangeBuilder<T> stopExclusive(final T stop) {
+      return stop(stop, false);
+    }
+
+    /**
+     * End iteration at the stop key.
+     *
+     * @param stop stop key (not null)
+     * @param inclusive whether the stop key itself is in the range
+     * @return this builder
+     */
+    public RangeBuilder<T> stop(final T stop, final boolean inclusive) {
+      this.stop = requireNonNull(stop, "stop");
+      this.stopInclusive = inclusive;
+      return this;
+    }
+
+    /**
+     * Build the range.
+     *
+     * @return a key range with the matching {@link KeyRangeType} (never null)
+     */
+    public KeyRange<T> build() {
+      return new KeyRange<>(type(), start, stop);
+    }
+
+    private KeyRangeType type() {
+      if (stop == null) {
+        if (forward) {
+          return startInclusive ? KeyRangeType.FORWARD_AT_LEAST : KeyRangeType.FORWARD_GREATER_THAN;
+        }
+        return startInclusive ? KeyRangeType.BACKWARD_AT_LEAST : KeyRangeType.BACKWARD_GREATER_THAN;
+      }
+      if (start == null) {
+        if (forward) {
+          return stopInclusive ? KeyRangeType.FORWARD_AT_MOST : KeyRangeType.FORWARD_LESS_THAN;
+        }
+        return stopInclusive ? KeyRangeType.BACKWARD_AT_MOST : KeyRangeType.BACKWARD_LESS_THAN;
+      }
+      if (forward) {
+        if (startInclusive) {
+          return stopInclusive ? KeyRangeType.FORWARD_CLOSED : KeyRangeType.FORWARD_CLOSED_OPEN;
+        }
+        return stopInclusive ? KeyRangeType.FORWARD_OPEN_CLOSED : KeyRangeType.FORWARD_OPEN;
+      }
+      if (startInclusive) {
+        return stopInclusive ? KeyRangeType.BACKWARD_CLOSED : KeyRangeType.BACKWARD_CLOSED_OPEN;
+      }
+      return stopInclusive ? KeyRangeType.BACKWARD_OPEN_CLOSED : KeyRangeType.BACKWARD_OPEN;
+    }
+  }
 }
