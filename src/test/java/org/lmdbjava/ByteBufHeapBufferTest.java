@@ -18,10 +18,16 @@ package org.lmdbjava;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava.GetOp.MDB_SET;
+import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
+import static org.lmdbjava.TestUtils.reuseFreedNativeMemory;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import java.nio.file.Path;
+import java.util.List;
+import jnr.ffi.Pointer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +43,7 @@ final class ByteBufHeapBufferTest {
 
   private static final String VALUE = "Hello World";
   private static final byte[] VALUE_BYTES = VALUE.getBytes(UTF_8);
+  private static final int SCRATCH_SIZE = 400;
 
   private TempDir tempDir;
 
@@ -107,5 +114,71 @@ final class ByteBufHeapBufferTest {
         value.release();
       }
     }
+  }
+
+  /** The key found by {@code MDB_SET} must survive garbage collection of the heap key's copy. */
+  @Test
+  void cursorKeyAfterSetWithHeapKey() throws InterruptedException {
+    try (Env<ByteBuf> env = openEnv()) {
+      final Dbi<ByteBuf> db =
+          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+      final ByteBuf key = heap(7);
+      final ByteBuf value = direct(9);
+      try {
+        db.put(key, value);
+        try (Txn<ByteBuf> txn = env.txnRead();
+            Cursor<ByteBuf> c = db.openCursor(txn)) {
+          assertThat(c.get(key, MDB_SET)).isTrue();
+          final List<Pointer> held = reuseFreedNativeMemory(SCRATCH_SIZE);
+          assertThat(c.key().getByte(0)).isEqualTo((byte) 7);
+          ReferenceUtil.reachabilityFence0(held);
+        }
+      } finally {
+        key.release();
+        value.release();
+      }
+    }
+  }
+
+  /** The key found by {@code MDB_GET_BOTH} must survive garbage collection of the heap key's copy. */
+  @Test
+  void cursorKeyAfterGetBothWithHeapKey() throws InterruptedException {
+    try (Env<ByteBuf> env = openEnv()) {
+      final Dbi<ByteBuf> db =
+          env.createDbi()
+              .setDbName("db")
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+              .open();
+      final ByteBuf key = heap(7);
+      final ByteBuf first = direct(8);
+      final ByteBuf second = direct(9);
+      try {
+        db.put(key, first);
+        db.put(key, second);
+        try (Txn<ByteBuf> txn = env.txnRead();
+            Cursor<ByteBuf> c = db.openCursor(txn)) {
+          assertThat(c.get(key, second, MDB_GET_BOTH)).isTrue();
+          final List<Pointer> held = reuseFreedNativeMemory(SCRATCH_SIZE);
+          assertThat(c.key().getByte(0)).isEqualTo((byte) 7);
+          ReferenceUtil.reachabilityFence0(held);
+        }
+      } finally {
+        key.release();
+        first.release();
+        second.release();
+      }
+    }
+  }
+
+  private static ByteBuf direct(final int value) {
+    return PooledByteBufAllocator.DEFAULT.directBuffer(1).writeByte(value);
+  }
+
+  private static ByteBuf heap(final int first) {
+    return PooledByteBufAllocator.DEFAULT
+        .heapBuffer(SCRATCH_SIZE)
+        .writeByte(first)
+        .writeZero(SCRATCH_SIZE - 1);
   }
 }

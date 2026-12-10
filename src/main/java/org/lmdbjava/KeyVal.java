@@ -33,6 +33,7 @@ final class KeyVal<T> implements AutoCloseable {
   private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
   private boolean closed;
   private T k;
+  private Pointer keyCopy;
   private final BufferProxy<T> proxy;
   private final Pointer ptrArray;
   private final Pointer ptrKey;
@@ -56,6 +57,7 @@ final class KeyVal<T> implements AutoCloseable {
       return;
     }
     closed = true;
+    keyCopy = null;
     valCopy = null;
     proxy.deallocate(k);
     proxy.deallocate(v);
@@ -73,7 +75,8 @@ final class KeyVal<T> implements AutoCloseable {
   }
 
   Pointer keyIn(final T key) {
-    return proxy.in(key, ptrKey);
+    keyCopy = proxy.in(key, ptrKey);
+    return keyCopy;
   }
 
   T keyOut() {
