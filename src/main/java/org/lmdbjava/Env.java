@@ -218,6 +218,7 @@ public final class Env<T> implements AutoCloseable {
    * @param flags special options for this copy
    */
   public void copy(final Path path, final CopyFlagSet flags) {
+    checkNotClosed();
     requireNonNull(path);
     requireNonNull(flags);
     validatePath(path);
@@ -278,6 +279,7 @@ public final class Env<T> implements AutoCloseable {
    * @param mapSize the new size, in bytes
    */
   public void setMapSize(final long mapSize) {
+    checkNotClosed();
     if (mapSize < 0) {
       throw new IllegalArgumentException("Negative value; overflow?");
     }
@@ -641,6 +643,7 @@ public final class Env<T> implements AutoCloseable {
    * @return 0 on success, non-zero on failure
    */
   public int readerCheck() {
+    checkNotClosed();
     final IntByReference resultPtr = new IntByReference();
     checkRc(LIB.mdb_reader_check(ptr, resultPtr));
     return resultPtr.intValue();
