@@ -356,6 +356,11 @@ public final class Dbi<T> {
   /**
    * Iterate the database in accordance with the provided {@link KeyRange}.
    *
+   * <p>The range's keys are compared with this {@link Dbi}'s Java comparator if it has one, or
+   * otherwise by LMDB. LMDB keeps one comparator per database, so every {@link Dbi} opened on a
+   * database must use the same comparator setup: if one sets a callback comparator, the others'
+   * range comparisons will not follow the order LMDB uses.
+   *
    * @param txn transaction handle (not null; not committed)
    * @param range range of acceptable keys (not null)
    * @return iterator (never null)
