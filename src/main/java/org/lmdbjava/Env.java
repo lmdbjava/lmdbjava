@@ -840,7 +840,7 @@ public final class Env<T> implements AutoCloseable {
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
         checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.getMask(), mode));
         return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
-      } catch (final LmdbNativeException e) {
+      } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
         throw e;
       }
