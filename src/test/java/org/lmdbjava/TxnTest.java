@@ -45,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Dbi.BadValueSizeException;
 import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Txn.BadReaderLockException;
 import org.lmdbjava.Txn.EnvIsReadOnly;
 import org.lmdbjava.Txn.IncompatibleParent;
 import org.lmdbjava.Txn.NotReadyException;
@@ -388,6 +389,19 @@ public final class TxnTest {
   }
 
   @Test
+  void txRenewRetriedAfterFailure() {
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      txn.reset();
+      try (Txn<ByteBuffer> other = env.txnRead()) {
+        assertThatThrownBy(txn::renew).isInstanceOf(BadReaderLockException.class);
+        assertThat(txn.getState()).isEqualTo(RESET);
+      }
+      txn.renew();
+      assertThat(txn.getState()).isEqualTo(READY);
+    }
+  }
+
+  @Test
   void txRenewDeniedWithoutPriorReset() {
     assertThatThrownBy(
             () -> {
@@ -410,6 +424,18 @@ public final class TxnTest {
               }
             })
         .isInstanceOf(ResetException.class);
+  }
+
+  @Test
+  void txResetDeniedForCommittedTransaction() {
+    final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      txn.commit();
+      try (Txn<ByteBuffer> live = env.txnRead()) {
+        assertThatThrownBy(txn::reset).isInstanceOf(NotReadyException.class);
+        assertThat(db.get(live, bb(1))).isNull();
+      }
+    }
   }
 
   @Test
