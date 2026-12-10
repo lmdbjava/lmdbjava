@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
@@ -167,6 +168,17 @@ public abstract class AbstractFlagSetTest<
     final F flagSet = getBuilder().addFlag(getFirst()).clear().build();
 
     assertThat(flagSet.isEmpty()).isTrue();
+  }
+
+  @Test
+  void builtSetUnchangedByBuilderReuse() {
+    final List<T> allFlags = getAllFlags();
+    assumeThat(allFlags).hasSizeGreaterThan(1);
+    final AbstractFlagSet.Builder<T, F> builder = getBuilder().addFlags(allFlags);
+    final F flagSet = builder.build();
+    builder.clear();
+
+    assertThat(flagSet.getFlags()).containsExactlyElementsOf(allFlags);
   }
 
   @Test

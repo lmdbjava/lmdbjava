@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -35,9 +35,9 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
   private final int mask;
 
   protected AbstractFlagSet(final EnumSet<T> flags) {
-    Objects.requireNonNull(flags);
-    this.mask = MaskedFlag.mask(flags);
-    this.flags = Collections.unmodifiableSet(Objects.requireNonNull(flags));
+    final EnumSet<T> copy = EnumSet.copyOf(Objects.requireNonNull(flags));
+    this.mask = MaskedFlag.mask(copy);
+    this.flags = Collections.unmodifiableSet(copy);
   }
 
   @Override
