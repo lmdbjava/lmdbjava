@@ -49,6 +49,20 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 * [JavaDocs](http://www.javadoc.io/doc/org.lmdbjava/lmdbjava)
 * [Change Log](https://github.com/lmdbjava/lmdbjava/wiki/Change-Log)
 
+### Versions
+
+LMDB 1.x [cannot open files](http://www.lmdb.tech/doc/upgrading.html) created by
+LMDB 0.9.
+
+| LmdbJava | Embedded LMDB | Minimum Java |
+|----------|---------------|--------------|
+| 0.9.4    | 0.9.38        | 8            |
+| 0.9.3    | 0.9.33        | 8            |
+| 0.9.2    | 0.9.33        | 8            |
+| 0.9.1    | 0.9.31        | 8            |
+| 0.9.0    | 0.9.29        | 8            |
+| 0.8.3    | 0.9.29        | 8            |
+
 ### Support
 
 We're happy to help you use LmdbJava. Simply
