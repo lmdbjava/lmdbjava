@@ -61,8 +61,7 @@
     <maven.enforcer.java>1.8</maven.enforcer.java>
     <maven.enforcer.mvn>3.9.0</maven.enforcer.mvn>
     <mockito.version>4.11.0</mockito.version>
-    <!-- Netty held on 4.1 pending gh-261 -->
-    <netty-buffer.version>4.1.142.Final</netty-buffer.version>
+    <netty-buffer.version>4.2.22.Final</netty-buffer.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sortpom-maven-plugin.version>4.0.0</sortpom-maven-plugin.version>
     <trimStackTrace>false</trimStackTrace>
@@ -278,6 +277,11 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>${maven-surefire-plugin.version}</version>
+        <configuration>
+          <systemPropertyVariables>
+            <io.netty.noUnsafe>false</io.netty.noUnsafe>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
@@ -317,7 +321,7 @@
           <allowSnapshots>false</allowSnapshots>
           <allowDowngrade>false</allowDowngrade>
           <allowMajorUpdates>false</allowMajorUpdates>
-          <excludeProperties>agrona.version,netty-buffer.version</excludeProperties>
+          <excludeProperties>agrona.version</excludeProperties>
           <ruleSet>
             <ignoreVersions>
               <ignoreVersion>
