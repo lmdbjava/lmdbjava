@@ -103,6 +103,16 @@ final class OpenDbiComparatorTest {
     protected byte[] out(final byte[] buffer, final Pointer ptr) {
       return PROXY_BA.out(buffer, ptr);
     }
+
+    @Override
+    protected boolean containsPrefix(final byte[] buffer, final byte[] prefixBuffer) {
+      return PROXY_BA.containsPrefix(buffer, prefixBuffer);
+    }
+
+    @Override
+    protected byte[] prefixSuccessor(final byte[] buffer) {
+      return PROXY_BA.prefixSuccessor(buffer);
+    }
   }
 
   private static byte[] text(final String s) {
