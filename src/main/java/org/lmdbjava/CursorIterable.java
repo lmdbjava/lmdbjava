@@ -228,7 +228,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
   }
 
-  static class JavaRangeComparator<T> implements RangeComparator {
+  private static final class JavaRangeComparator<T> implements RangeComparator {
 
     private final Comparator<T> comparator;
     private final Supplier<T> currentKeySupplier;
