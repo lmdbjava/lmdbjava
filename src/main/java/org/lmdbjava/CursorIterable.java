@@ -15,11 +15,6 @@
  */
 package org.lmdbjava;
 
-import static org.lmdbjava.CursorIterable.State.RELEASED;
-import static org.lmdbjava.CursorIterable.State.REQUIRES_INITIAL_OP;
-import static org.lmdbjava.CursorIterable.State.REQUIRES_ITERATOR_OP;
-import static org.lmdbjava.CursorIterable.State.REQUIRES_NEXT_OP;
-import static org.lmdbjava.CursorIterable.State.TERMINATED;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.Library.LIB;
 
@@ -29,8 +24,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Supplier;
 import jnr.ffi.Pointer;
-import org.lmdbjava.KeyRangeType.CursorOp;
-import org.lmdbjava.KeyRangeType.IteratorOp;
 
 /**
  * {@link Iterable} that creates a single {@link Iterator} that will iterate over a {@link Cursor}
@@ -47,7 +40,6 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private final KeyVal<T> entry;
   private boolean iteratorReturned;
   private final KeyRange<T> range;
-  private State state = REQUIRES_INITIAL_OP;
 
   CursorIterable(
       final Txn<T> txn,
@@ -100,144 +92,107 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
     iteratorReturned = true;
 
-    return new Iterator<KeyVal<T>>() {
-      private boolean removable;
+    return new RangeIterator();
+  }
 
-      @Override
-      public boolean hasNext() {
-        while (state != RELEASED && state != TERMINATED) {
-          removable = false;
-          update();
-        }
-        return state == RELEASED;
-      }
+  private final class RangeIterator implements Iterator<KeyVal<T>> {
+    private final KeyRangeType type = range.getType();
+    private final boolean forward = type.isDirectionForward();
+    private boolean positioned;
+    private boolean pending;
+    private boolean exhausted;
+    private boolean removable;
 
-      @Override
-      public KeyVal<T> next() {
-        if (!hasNext()) {
-          throw new NoSuchElementException();
-        }
-        state = REQUIRES_NEXT_OP;
-        removable = true;
-        return entry;
-      }
-
-      /**
-       * Deletes the entry last returned by {@link #next()}.
-       *
-       * @throws IllegalStateException if {@link #next()} has not been called since the last remove,
-       *     or {@link #hasNext()} has since moved the cursor past that entry
-       */
-      @Override
-      public void remove() {
-        if (!removable) {
-          throw new IllegalStateException("remove() must follow next() without hasNext()");
-        }
+    @Override
+    public boolean hasNext() {
+      if (!pending && !exhausted) {
         removable = false;
-        cursor.delete(PutFlags.EMPTY);
+        final boolean found = positioned ? step() : position();
+        positioned = true;
+        pending = found && withinStop();
+        exhausted = !pending;
       }
-    };
-  }
+      return pending;
+    }
 
-  private void executeCursorOp(final CursorOp op) {
-    boolean found;
-    switch (op) {
-      case FIRST:
-        found = cursor.first();
-        break;
-      case LAST:
-        found = cursor.last();
-        break;
-      case NEXT:
-        found = cursor.next();
-        break;
-      case PREV:
-        found = cursor.prev();
-        break;
-      case GET_START_KEY:
-        found = cursor.get(range.getStart(), MDB_SET_RANGE);
-        break;
-      case GET_START_KEY_BACKWARD:
-        found = cursor.get(range.getStart(), MDB_SET_RANGE);
-        if (found) {
-          if (!range.getType().isDirectionForward()
-              && range.getType().isStartKeyRequired()
-              && range.getType().isStartKeyInclusive()) {
-            // We need to ensure we move to the last matching key if using DUPSORT, see issue 267
-            boolean loop = true;
-            while (loop) {
-              if (rangeComparator.compareToStartKey() == 0) {
-                found = cursor.next();
-                if (!found) {
-                  // We got to the end so move last.
-                  found = cursor.last();
-                  loop = false;
-                }
-              } else {
-                // We have moved past so go back one.
-                found = cursor.prev();
-                loop = false;
-              }
-            }
-          }
-        } else {
-          found = cursor.last();
+    @Override
+    public KeyVal<T> next() {
+      if (!hasNext()) {
+        throw new NoSuchElementException();
+      }
+      pending = false;
+      removable = true;
+      entry.setK(cursor.key());
+      entry.setV(cursor.val());
+      return entry;
+    }
+
+    /**
+     * Deletes the entry last returned by {@link #next()}.
+     *
+     * @throws IllegalStateException if {@link #next()} has not been called since the last remove,
+     *     or {@link #hasNext()} has since moved the cursor past that entry
+     */
+    @Override
+    public void remove() {
+      if (!removable) {
+        throw new IllegalStateException("remove() must follow next() without hasNext()");
+      }
+      removable = false;
+      cursor.delete(PutFlags.EMPTY);
+    }
+
+    private boolean step() {
+      return forward ? cursor.next() : cursor.prev();
+    }
+
+    private boolean position() {
+      if (!type.isStartKeyRequired()) {
+        return forward ? cursor.first() : cursor.last();
+      }
+      return forward ? positionForward() : positionBackward();
+    }
+
+    private boolean positionForward() {
+      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      if (!type.isStartKeyInclusive()) {
+        while (found && rangeComparator.compareToStartKey() == 0) {
+          found = cursor.next();
         }
-        break;
-      default:
-        throw new IllegalStateException("Unknown cursor operation");
+      }
+      return found;
     }
-    entry.setK(found ? cursor.key() : null);
-    entry.setV(found ? cursor.val() : null);
-  }
 
-  private void executeIteratorOp() {
-    final IteratorOp op = range.getType().iteratorOp(entry.key(), rangeComparator);
-    switch (op) {
-      case CALL_NEXT_OP:
-        executeCursorOp(range.getType().nextOp());
-        state = REQUIRES_ITERATOR_OP;
-        break;
-      case TERMINATE:
-        state = TERMINATED;
-        break;
-      case RELEASE:
-        state = RELEASED;
-        break;
-      default:
-        throw new IllegalStateException("Unknown operation");
+    private boolean positionBackward() {
+      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      if (!found) {
+        found = cursor.last();
+      } else if (type.isStartKeyInclusive()) {
+        // Move to the last duplicate of the start key, see issue 267
+        while (found && rangeComparator.compareToStartKey() == 0) {
+          found = cursor.next();
+        }
+        found = found ? cursor.prev() : cursor.last();
+      }
+      final int excluded = type.isStartKeyInclusive() ? 1 : 0;
+      while (found && rangeComparator.compareToStartKey() >= excluded) {
+        found = cursor.prev();
+      }
+      return found;
     }
-  }
 
-  private void update() {
-    switch (state) {
-      case REQUIRES_INITIAL_OP:
-        executeCursorOp(range.getType().initialOp());
-        state = REQUIRES_ITERATOR_OP;
-        break;
-      case REQUIRES_NEXT_OP:
-        executeCursorOp(range.getType().nextOp());
-        state = REQUIRES_ITERATOR_OP;
-        break;
-      case REQUIRES_ITERATOR_OP:
-        executeIteratorOp();
-        break;
-      case TERMINATED:
-        break;
-      default:
-        throw new IllegalStateException("Unknown state");
+    private boolean withinStop() {
+      if (!type.isStopKeyRequired()) {
+        return true;
+      }
+      final int c = rangeComparator.compareToStopKey();
+      if (forward) {
+        return type.isStopKeyInclusive() ? c <= 0 : c < 0;
+      }
+      return type.isStopKeyInclusive() ? c >= 0 : c > 0;
     }
   }
 
-  /**
-   * Holder for a key and value pair.
-   *
-   * <p>The same holder instance will always be returned for a given iterator. The returned keys and
-   * values may change or point to different memory locations following changes in the iterator,
-   * cursor or transaction.
-   *
-   * @param <T> buffer type
-   */
   public static final class KeyVal<T> {
 
     private T k;
@@ -271,15 +226,6 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     void setV(final T val) {
       this.v = val;
     }
-  }
-
-  /** Represents the internal {@link CursorIterable} state. */
-  enum State {
-    REQUIRES_INITIAL_OP,
-    REQUIRES_NEXT_OP,
-    REQUIRES_ITERATOR_OP,
-    RELEASED,
-    TERMINATED
   }
 
   static class JavaRangeComparator<T> implements RangeComparator {
