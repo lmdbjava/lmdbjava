@@ -272,6 +272,14 @@ public final class TxnTest {
   }
 
   @Test
+  void txCloseAgainAfterEnvClosed() {
+    final Txn<ByteBuffer> txnRead = env.txnRead();
+    txnRead.close();
+    env.close();
+    txnRead.close();
+  }
+
+  @Test
   void txCloseDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {

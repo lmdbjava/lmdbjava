@@ -108,11 +108,11 @@ public final class Txn<T> implements AutoCloseable {
    */
   @Override
   public void close() {
-    if (SHOULD_CHECK) {
-      env.checkNotClosed();
-    }
     if (state == RELEASED) {
       return;
+    }
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
     }
     if (state == READY) {
       end();
