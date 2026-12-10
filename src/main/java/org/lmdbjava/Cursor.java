@@ -66,7 +66,6 @@ public final class Cursor<T> implements AutoCloseable {
     if (closed) {
       return;
     }
-    kv.close();
     if (SHOULD_CHECK) {
       env.checkNotClosed();
       if (!txn.isReadOnly()) {
@@ -75,6 +74,7 @@ public final class Cursor<T> implements AutoCloseable {
     }
     LIB.mdb_cursor_close(ptrCursor);
     closed = true;
+    kv.close();
   }
 
   /**

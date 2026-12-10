@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,11 +15,8 @@
  */
 package org.lmdbjava;
 
-import static jnr.ffi.Memory.allocateDirect;
-import static jnr.ffi.NativeType.ADDRESS;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 import static org.lmdbjava.Txn.State.DONE;
 import static org.lmdbjava.Txn.State.READY;
@@ -50,7 +47,6 @@ public final class Txn<T> implements AutoCloseable {
       Objects.requireNonNull(flags);
     }
     this.proxy = proxy;
-    this.keyVal = proxy.keyVal();
     this.readOnly = flags.isSet(MDB_RDONLY_TXN);
     if (env.isReadOnly() && !this.readOnly) {
       throw new EnvIsReadOnly();
@@ -60,9 +56,15 @@ public final class Txn<T> implements AutoCloseable {
     if (parent != null && parent.isReadOnly() != this.readOnly) {
       throw new IncompatibleParent();
     }
-    final Pointer txnPtr = allocateDirect(RUNTIME, ADDRESS);
+    this.keyVal = proxy.keyVal();
+    final Pointer txnPtr = keyVal.pointerKey();
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;
-    checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
+    try {
+      checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
+    } catch (final RuntimeException e) {
+      keyVal.close();
+      throw e;
+    }
     ptr = txnPtr.getPointer(0);
 
     state = READY;

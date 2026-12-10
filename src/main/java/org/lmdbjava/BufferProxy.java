@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,7 +16,9 @@
 package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
+import static java.lang.ThreadLocal.withInitial;
 
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import jnr.ffi.Pointer;
 
@@ -41,6 +43,10 @@ public abstract class BufferProxy<T> {
   protected static final int STRUCT_FIELD_OFFSET_SIZE = 0;
 
   /** Explicitly-defined default constructor to avoid warnings. */
+  private static final int KEY_VAL_POOL_SIZE = 16;
+
+  private final ThreadLocal<ArrayDeque<KeyVal<T>>> keyVals = withInitial(ArrayDeque::new);
+
   protected BufferProxy() {}
 
   /**
@@ -124,7 +130,19 @@ public abstract class BufferProxy<T> {
    * @return a non-null key value holder
    */
   final KeyVal<T> keyVal() {
-    return new KeyVal<>(this);
+    final KeyVal<T> pooled = keyVals.get().poll();
+    if (pooled == null) {
+      return new KeyVal<>(this);
+    }
+    pooled.reopen();
+    return pooled;
+  }
+
+  final void release(final KeyVal<T> keyVal) {
+    final ArrayDeque<KeyVal<T>> pool = keyVals.get();
+    if (pool.size() < KEY_VAL_POOL_SIZE) {
+      pool.offer(keyVal);
+    }
   }
 
   /**
