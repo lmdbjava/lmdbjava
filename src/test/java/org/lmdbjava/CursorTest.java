@@ -74,6 +74,17 @@ public final class CursorTest {
   }
 
   @Test
+  void readOnlyCursorClosesAfterEnvClosed() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Txn<ByteBuffer> txn = env.txnRead();
+    final Cursor<ByteBuffer> cursor = db.openCursor(txn);
+    txn.close();
+    env.close();
+    cursor.close();
+  }
+
+  @Test
   void closedCursorRejectsSubsequentGets() {
     assertThatThrownBy(
             () -> {

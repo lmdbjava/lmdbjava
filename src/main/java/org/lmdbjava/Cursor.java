@@ -59,18 +59,19 @@ public final class Cursor<T> implements AutoCloseable {
    * Close a cursor handle.
    *
    * <p>The cursor handle will be freed and must not be used again after this call. Its transaction
-   * must still be live if it is a write-transaction.
+   * must still be live if it is a write-transaction. A read-only cursor may be closed after its
+   * transaction or {@link Env} has closed.
    */
   @Override
   public void close() {
     if (closed) {
       return;
     }
-    if (SHOULD_CHECK) {
+    // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
+    // safe after its transaction or environment has closed
+    if (SHOULD_CHECK && !txn.isReadOnly()) {
       env.checkNotClosed();
-      if (!txn.isReadOnly()) {
-        txn.checkReady();
-      }
+      txn.checkReady();
     }
     LIB.mdb_cursor_close(ptrCursor);
     closed = true;
