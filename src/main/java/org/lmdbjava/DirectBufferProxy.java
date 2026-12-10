@@ -53,6 +53,14 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   private static final ThreadLocal<ArrayDeque<DirectBuffer>> BUFFERS =
       withInitial(() -> new ArrayDeque<>(16));
 
+  /** Per-thread scratch buffer for {@link #prefixSuccessor}, grown as needed. */
+  private static final ThreadLocal<Successor> SUCCESSOR = withInitial(Successor::new);
+
+  private static final class Successor {
+    ByteBuffer backing = allocateDirect(64);
+    final UnsafeBuffer view = new UnsafeBuffer(0, 0);
+  }
+
   private static final ByteOrder NATIVE_ORDER = ByteOrder.nativeOrder();
 
   private DirectBufferProxy() {}
@@ -201,5 +209,58 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
     final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
     buffer.wrap(addr, size);
     return buffer;
+  }
+
+  @Override
+  boolean isEmpty(final DirectBuffer buffer) {
+    return buffer.capacity() == 0;
+  }
+
+  @Override
+  protected boolean containsPrefix(final DirectBuffer buffer, final DirectBuffer prefixBuffer) {
+    final int length = prefixBuffer.capacity();
+    if (buffer.capacity() < length) {
+      return false;
+    }
+    // Byte order is irrelevant when only testing for equality.
+    final int words = length / Long.BYTES * Long.BYTES;
+    for (int i = 0; i < words; i += Long.BYTES) {
+      if (buffer.getLong(i) != prefixBuffer.getLong(i)) {
+        return false;
+      }
+    }
+    for (int i = words; i < length; i++) {
+      if (buffer.getByte(i) != prefixBuffer.getByte(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @Override
+  protected DirectBuffer prefixSuccessor(final DirectBuffer buffer) {
+    if (buffer == null) {
+      return null;
+    }
+    // Use the DirectBuffer API, as the buffer need not be backed by a ByteBuffer.
+    for (int i = buffer.capacity() - 1; i >= 0; i--) {
+      final byte b = buffer.getByte(i);
+      if (b != (byte) 0xFF) {
+        // Drop any trailing 0xFF bytes and increment the new last byte, giving the tight prefix
+        // successor (e.g. {0x01,0xFF} -> {0x02}).
+        final int length = i + 1;
+        final Successor successor = SUCCESSOR.get();
+        if (successor.backing.capacity() < length) {
+          successor.backing = allocateDirect(Math.max(length, successor.backing.capacity() * 2));
+        }
+        final UnsafeBuffer view = successor.view;
+        view.wrap(successor.backing, 0, length);
+        view.putBytes(0, buffer, 0, length);
+        view.putByte(i, (byte) (b + 1));
+        return view;
+      }
+    }
+    // Empty, or every byte is 0xFF: no successor exists.
+    return null;
   }
 }

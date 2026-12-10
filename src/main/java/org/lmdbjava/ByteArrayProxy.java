@@ -153,4 +153,47 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
     pointer.get(0, bytes, 0, size);
     return bytes;
   }
+
+  /** Unsigned lexicographic comparison of the first {@code length} bytes of each array. */
+  private static int compareLexicographically(final byte[] o1, final byte[] o2, final int length) {
+    for (int i = 0; i < length; i++) {
+      final int result = Integer.compare(Byte.toUnsignedInt(o1[i]), Byte.toUnsignedInt(o2[i]));
+      if (result != 0) {
+        return result;
+      }
+    }
+    return 0;
+  }
+
+  @Override
+  boolean isEmpty(final byte[] buffer) {
+    return buffer.length == 0;
+  }
+
+  @Override
+  protected boolean containsPrefix(final byte[] buffer, final byte[] prefixBuffer) {
+    if (buffer.length < prefixBuffer.length) {
+      return false;
+    }
+    return compareLexicographically(buffer, prefixBuffer, prefixBuffer.length) == 0;
+  }
+
+  @Override
+  protected byte[] prefixSuccessor(final byte[] buffer) {
+    if (buffer == null) {
+      return null;
+    }
+    for (int i = buffer.length - 1; i >= 0; i--) {
+      final byte b = buffer[i];
+      if (b != (byte) 0xFF) {
+        // Drop any trailing 0xFF bytes and increment the new last byte, giving the tight prefix
+        // successor (e.g. {0x01,0xFF} -> {0x02}).
+        final byte[] successor = Arrays.copyOf(buffer, i + 1);
+        successor[i] = (byte) (b + 1);
+        return successor;
+      }
+    }
+    // Empty, or every byte is 0xFF: no successor exists.
+    return null;
+  }
 }

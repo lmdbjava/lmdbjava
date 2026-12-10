@@ -262,6 +262,34 @@ public final class KeyRange<T> {
   }
 
   /**
+   * Create a {@link KeyRangeType#FORWARD_PREFIX} range: every key that starts with the prefix's
+   * bytes, in key order. The prefix is the range's start key. An empty prefix matches every key.
+   *
+   * <p>Prefix ranges rely on LMDB's default key order, so are not supported for databases with
+   * {@link DbiFlags#MDB_REVERSEKEY}, {@link DbiFlags#MDB_INTEGERKEY} or a native callback
+   * comparator.
+   *
+   * @param <T> buffer type
+   * @param prefix key prefix (required)
+   * @return a key range (never null)
+   */
+  public static <T> KeyRange<T> prefix(final T prefix) {
+    return new KeyRange<>(KeyRangeType.FORWARD_PREFIX, prefix, null);
+  }
+
+  /**
+   * Create a {@link KeyRangeType#BACKWARD_PREFIX} range: every key that starts with the prefix's
+   * bytes, in reverse key order. See {@link #prefix(Object)}.
+   *
+   * @param <T> buffer type
+   * @param prefix key prefix (required)
+   * @return a key range (never null)
+   */
+  public static <T> KeyRange<T> prefixBackward(final T prefix) {
+    return new KeyRange<>(KeyRangeType.BACKWARD_PREFIX, prefix, null);
+  }
+
+  /**
    * Start key.
    *
    * @return start key (may be null)
@@ -307,8 +335,9 @@ public final class KeyRange<T> {
 
   /**
    * Builder for a {@link KeyRange} before any key is set, from {@link KeyRange#builder()}. Setting
-   * a start or stop key returns a {@link RangeBuilder}; building without one gives {@link
-   * KeyRange#all()} or {@link KeyRange#allBackward()}.
+   * a start or stop key returns a {@link RangeBuilder}, setting a prefix returns a {@link
+   * PrefixBuilder}, and building without either gives {@link KeyRange#all()} or {@link
+   * KeyRange#allBackward()}.
    */
   public static final class Builder {
 
@@ -405,6 +434,19 @@ public final class KeyRange<T> {
     }
 
     /**
+     * Iterate over every key that starts with the prefix's bytes, as {@link
+     * KeyRange#prefix(Object)} does, or {@link KeyRange#prefixBackward(Object)} if reversed. A
+     * prefix range has no separate start or stop key.
+     *
+     * @param <T> buffer type
+     * @param prefix key prefix (not null)
+     * @return a builder for the prefix range
+     */
+    public <T> PrefixBuilder<T> prefix(final T prefix) {
+      return new PrefixBuilder<>(requireNonNull(prefix, "prefix"), forward);
+    }
+
+    /**
      * Build a range over every key.
      *
      * @param <T> buffer type
@@ -412,6 +454,52 @@ public final class KeyRange<T> {
      */
     public <T> KeyRange<T> build() {
       return forward ? all() : allBackward();
+    }
+  }
+
+  /**
+   * Builder for a prefix {@link KeyRange}, from {@link Builder#prefix(Object)}.
+   *
+   * @param <T> buffer type
+   */
+  public static final class PrefixBuilder<T> {
+
+    private final T prefix;
+    private boolean forward;
+
+    private PrefixBuilder(final T prefix, final boolean forward) {
+      this.prefix = prefix;
+      this.forward = forward;
+    }
+
+    /**
+     * Iterate backwards, in reverse key order.
+     *
+     * @return this builder
+     */
+    public PrefixBuilder<T> reverse() {
+      return reverse(true);
+    }
+
+    /**
+     * Choose the direction of iteration.
+     *
+     * @param reverse true to iterate backwards, false to iterate forwards
+     * @return this builder
+     */
+    public PrefixBuilder<T> reverse(final boolean reverse) {
+      forward = !reverse;
+      return this;
+    }
+
+    /**
+     * Build the range.
+     *
+     * @return {@link KeyRange#prefix(Object)} or {@link KeyRange#prefixBackward(Object)} (never
+     *     null)
+     */
+    public KeyRange<T> build() {
+      return forward ? KeyRange.prefix(prefix) : KeyRange.prefixBackward(prefix);
     }
   }
 

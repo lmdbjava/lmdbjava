@@ -359,6 +359,9 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @param range range of acceptable keys (not null)
    * @return iterator (never null)
+   * @throws IllegalArgumentException if the range is a prefix range and this database does not use
+   *     LMDB's default key order (it has {@link DbiFlags#MDB_REVERSEKEY}, {@link
+   *     DbiFlags#MDB_INTEGERKEY} or a native callback comparator)
    */
   public CursorIterable<T> iterate(final Txn<T> txn, final KeyRange<T> range) {
     if (SHOULD_CHECK) {
@@ -366,6 +369,9 @@ public final class Dbi<T> {
       requireNonNull(range);
       env.checkNotClosed();
       txn.checkReady();
+    }
+    if (range.getType().isPrefix()) {
+      checkDefaultKeyOrder(txn);
     }
     return new CursorIterable<>(txn, this, range, comparator, proxy);
   }
@@ -438,6 +444,24 @@ public final class Dbi<T> {
     } catch (final RuntimeException | Error e) {
       iterable.close();
       throw e;
+    }
+  }
+
+  /**
+   * Prefix ranges rely on LMDB's default key order (unsigned lexicographic bytes), so reject them
+   * for databases that order keys differently. The flags are read from LMDB, not taken from those
+   * passed when opening, as a database keeps the flags it was created with.
+   */
+  private void checkDefaultKeyOrder(final Txn<T> txn) {
+    final IntByReference flags = new IntByReference();
+    checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, flags));
+    // LMDB keeps one comparator per database, which any Dbi opened on it may have set.
+    if (env.hasCallbackComparator(ptr)
+        || isSet(flags.intValue(), DbiFlags.MDB_REVERSEKEY)
+        || isSet(flags.intValue(), DbiFlags.MDB_INTEGERKEY)) {
+      throw new IllegalArgumentException(
+          "Prefix ranges need LMDB's default key order, so are not supported for databases with "
+              + "MDB_REVERSEKEY, MDB_INTEGERKEY or a native callback comparator");
     }
   }
 
