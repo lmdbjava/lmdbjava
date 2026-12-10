@@ -36,11 +36,14 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
 import jnr.ffi.byref.PointerByReference;
+import org.lmdbjava.Library.ComparatorCallback;
 import org.lmdbjava.Library.MDB_envinfo;
 import org.lmdbjava.Library.MDB_stat;
 
@@ -69,6 +72,7 @@ public final class Env<T> implements AutoCloseable {
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
+  private final Map<Long, ComparatorCallback> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final BufferProxy<T> proxy;
@@ -126,6 +130,14 @@ public final class Env<T> implements AutoCloseable {
   @Deprecated
   public static Env<ByteBuffer> open(final File path, final int size, final EnvFlags... flags) {
     return new Builder<>(PROXY_OPTIMAL).setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
+  }
+
+  void keepComparator(final Pointer dbi, final ComparatorCallback comparator) {
+    comparators.put(dbi.address(), comparator);
+  }
+
+  void releaseComparator(final Pointer dbi) {
+    comparators.remove(dbi.address());
   }
 
   /**

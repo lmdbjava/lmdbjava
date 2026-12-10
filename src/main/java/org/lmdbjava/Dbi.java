@@ -49,9 +49,6 @@ import org.lmdbjava.Library.MDB_stat;
  */
 public final class Dbi<T> {
 
-  @SuppressWarnings("FieldCanBeLocal") // Needs to be instance variable for FFI
-  private final ComparatorCallback callbackComparator;
-
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private final Comparator<T> comparator;
@@ -99,10 +96,9 @@ public final class Dbi<T> {
     ptr = dbiPtr.getPointer(0);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
-      this.callbackComparator = createCallbackComparator(proxy);
-      LIB.mdb_set_compare(txn.pointer(), ptr, callbackComparator);
-    } else {
-      callbackComparator = null;
+      final ComparatorCallback callback = createCallbackComparator(proxy);
+      LIB.mdb_set_compare(txn.pointer(), ptr, callback);
+      env.keepComparator(ptr, callback);
     }
   }
 
@@ -136,6 +132,7 @@ public final class Dbi<T> {
       env.checkNotClosed();
     }
     LIB.mdb_dbi_close(env.pointer(), ptr);
+    env.releaseComparator(ptr);
   }
 
   /**
