@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 
-    Copyright © 2016-2025 The LmdbJava Open Source Project
+    Copyright © 2016-2026 The LmdbJava Open Source Project
 
     Licensed under the Apache License, Version 2.0 (the "License");
     you may not use this file except in compliance with the License.
@@ -20,52 +20,52 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.lmdbjava</groupId>
   <artifactId>lmdbjava</artifactId>
-  <version>0.9.2-SNAPSHOT</version>
+  <version>0.10.0-SNAPSHOT</version>
   <packaging>jar</packaging>
   <name>LmdbJava</name>
   <description>Low latency Java API for the ultra-fast, embedded Symas Lightning Database (LMDB)</description>
   <properties>
     <!-- Agrona 1.23+ requires Java 17+ -->
     <agrona.version>1.22.0</agrona.version>
-    <assertj.version>3.27.6</assertj.version>
-    <buildnumber-maven-plugin.version>3.2.1</buildnumber-maven-plugin.version>
-    <central-publishing-maven-plugin.version>0.9.0</central-publishing-maven-plugin.version>
+    <assertj.version>3.27.7</assertj.version>
+    <buildnumber-maven-plugin.version>3.4.1</buildnumber-maven-plugin.version>
+    <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     <fmt-maven-plugin.version>2.29</fmt-maven-plugin.version>
-    <google-java-format.version>1.28.0</google-java-format.version>
-    <guava.version>33.5.0-jre</guava.version>
-    <jacoco-maven-plugin.version>0.8.14</jacoco-maven-plugin.version>
-    <jnr-constants.version>0.10.4</jnr-constants.version>
-    <jnr-ffi.version>2.2.18</jnr-ffi.version>
-    <junit.version>5.14.0</junit.version>
-    <license-maven-plugin.version>4.6</license-maven-plugin.version>
-    <lmdbjava-native.version>0.9.33-2</lmdbjava-native.version>
+    <google-java-format.version>1.37.0</google-java-format.version>
+    <guava.version>33.8.0-jre</guava.version>
+    <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+    <jnr-constants.version>0.11.4</jnr-constants.version>
+    <jnr-ffi.version>2.3.7</jnr-ffi.version>
+    <junit.version>5.14.5</junit.version>
+    <license-maven-plugin.version>5.1.2</license-maven-plugin.version>
+    <lmdbjava-native.version>0.9.38-1</lmdbjava-native.version>
     <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
-    <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
-    <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
-    <maven-deploy-plugin.version>3.1.4</maven-deploy-plugin.version>
-    <maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
-    <maven-gpg-plugin.version>3.2.7</maven-gpg-plugin.version>
-    <maven-install-plugin.version>3.1.4</maven-install-plugin.version>
-    <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
+    <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
+    <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
+    <maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
+    <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
+    <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
+    <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
+    <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
     <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
-    <maven-release-plugin.version>3.1.1</maven-release-plugin.version>
-    <maven-resources-plugin.version>3.3.1</maven-resources-plugin.version>
+    <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
+    <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
     <maven-scm-provider-jgit.version>2.2.1</maven-scm-provider-jgit.version>
-    <maven-site-plugin.version>3.21.0</maven-site-plugin.version>
-    <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
-    <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
+    <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
+    <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+    <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
     <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
     <maven.compiler.source>1.8</maven.compiler.source>
     <maven.compiler.target>1.8</maven.compiler.target>
     <maven.enforcer.java>1.8</maven.enforcer.java>
-    <maven.enforcer.mvn>3.5.4</maven.enforcer.mvn>
+    <maven.enforcer.mvn>3.9.0</maven.enforcer.mvn>
     <mockito.version>4.11.0</mockito.version>
-    <!-- Netty pinned at 4.1.118.Final until further testing -->
-    <netty-buffer.version>4.1.118.Final</netty-buffer.version>
+    <!-- Netty held on 4.1 pending gh-261 -->
+    <netty-buffer.version>4.1.142.Final</netty-buffer.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <sortpom-maven-plugin.version>4.0.0</sortpom-maven-plugin.version>
     <trimStackTrace>false</trimStackTrace>
-    <versions-maven-plugin.version>2.19.1</versions-maven-plugin.version>
+    <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
   </properties>
   <dependencies>
     <dependency>
@@ -128,45 +128,6 @@
   </dependencies>
   <build>
     <plugins>
-      <plugin>
-        <groupId>com.mycila</groupId>
-        <artifactId>license-maven-plugin</artifactId>
-        <version>${license-maven-plugin.version}</version>
-        <configuration>
-          <licenseSets>
-            <licenseSet>
-              <header>src/misc/license-template.txt</header>
-              <excludes>
-                <exclude>LICENSE.txt</exclude>
-                <exclude>**/*.md</exclude>
-                <exclude>**/*.csv</exclude>
-                <exclude>lmdb/**</exclude>
-                <exclude>licenses/**</exclude>
-              </excludes>
-            </licenseSet>
-          </licenseSets>
-          <useDefaultExcludes>true</useDefaultExcludes>
-        </configuration>
-        <dependencies>
-          <dependency>
-            <groupId>com.mycila</groupId>
-            <artifactId>license-maven-plugin-git</artifactId>
-            <version>${license-maven-plugin.version}</version>
-          </dependency>
-        </dependencies>
-        <executions>
-          <execution>
-            <id>apply-license</id>
-            <goals>
-              <goal>format</goal>
-            </goals>
-            <phase>package</phase>
-            <configuration>
-              <indentSize>2</indentSize>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-clean-plugin</artifactId>
@@ -476,6 +437,45 @@
                   <goal>sort</goal>
                 </goals>
                 <phase>prepare-package</phase>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>com.mycila</groupId>
+            <artifactId>license-maven-plugin</artifactId>
+            <version>${license-maven-plugin.version}</version>
+            <configuration>
+              <licenseSets>
+                <licenseSet>
+                  <header>src/misc/license-template.txt</header>
+                  <excludes>
+                    <exclude>LICENSE.txt</exclude>
+                    <exclude>**/*.md</exclude>
+                    <exclude>**/*.csv</exclude>
+                    <exclude>lmdb/**</exclude>
+                    <exclude>licenses/**</exclude>
+                  </excludes>
+                </licenseSet>
+              </licenseSets>
+              <useDefaultExcludes>true</useDefaultExcludes>
+            </configuration>
+            <dependencies>
+              <dependency>
+                <groupId>com.mycila</groupId>
+                <artifactId>license-maven-plugin-git</artifactId>
+                <version>${license-maven-plugin.version}</version>
+              </dependency>
+            </dependencies>
+            <executions>
+              <execution>
+                <id>apply-license</id>
+                <goals>
+                  <goal>format</goal>
+                </goals>
+                <phase>package</phase>
+                <configuration>
+                  <indentSize>2</indentSize>
+                </configuration>
               </execution>
             </executions>
           </plugin>

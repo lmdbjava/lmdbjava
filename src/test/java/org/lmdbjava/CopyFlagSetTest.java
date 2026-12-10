@@ -15,12 +15,25 @@
  */
 package org.lmdbjava;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 class CopyFlagSetTest extends AbstractFlagSetTest<CopyFlags, CopyFlagSet> {
+
+  @Test
+  void test() {
+    // This is here purely to stop CodeQL moaning that this class is unused.
+    // All the actual tests are in the superclass
+    Assertions.assertThat(getAllFlags()).isNotNull();
+  }
 
   @Override
   List<CopyFlags> getAllFlags() {
@@ -55,5 +68,21 @@ class CopyFlagSetTest extends AbstractFlagSetTest<CopyFlags, CopyFlagSet> {
   @Override
   Class<CopyFlags> getFlagType() {
     return CopyFlags.class;
+  }
+
+  @Override
+  Function<EnumSet<CopyFlags>, CopyFlagSet> getConstructor() {
+    return CopyFlagSetImpl::new;
+  }
+
+  /**
+   * {@link FlagSet#isSet(MaskedFlag)} on the flag enum is tested in {@link AbstractFlagSetTest} but
+   * the coverage check doesn't seem to notice it.
+   */
+  @Test
+  void testIsSet() {
+    assertThat(CopyFlags.MDB_CP_COMPACT.isSet(CopyFlags.MDB_CP_COMPACT)).isTrue();
+    //noinspection ConstantValue
+    assertThat(CopyFlags.MDB_CP_COMPACT.isSet(null)).isFalse();
   }
 }

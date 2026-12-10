@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,7 +16,6 @@
 package org.lmdbjava;
 
 import static java.lang.Boolean.getBoolean;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
@@ -38,6 +37,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
 import jnr.ffi.byref.PointerByReference;
@@ -68,23 +68,30 @@ public final class Env<T> implements AutoCloseable {
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
   private boolean closed;
+  private final TxnCounter txnCounter = new TxnCounter();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final BufferProxy<T> proxy;
   private final Pointer ptr;
   private final boolean readOnly;
+  private final Path path;
+  private final EnvFlagSet envFlagSet;
 
   private Env(
       final BufferProxy<T> proxy,
       final Pointer ptr,
       final boolean readOnly,
-      final boolean noSubDir) {
+      final boolean noSubDir,
+      final Path path,
+      final EnvFlagSet envFlagSet) {
     this.proxy = proxy;
     this.readOnly = readOnly;
     this.noSubDir = noSubDir;
     this.ptr = ptr;
     // cache max key size to avoid further JNI calls
     this.maxKeySize = LIB.mdb_env_get_maxkeysize(ptr);
+    this.path = path;
+    this.envFlagSet = envFlagSet;
   }
 
   /**
@@ -124,60 +131,26 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Close the handle.
    *
-   * <p>Will silently return if already closed or never opened.
+   * <p>Will silently return if already closed or never opened. Concurrent calls close the native
+   * environment once.
+   *
+   * <p>All transactions and cursors must be closed first, and no other thread may be using this
+   * environment. Otherwise the JVM may crash, possibly later and on another thread. {@link
+   * AlreadyClosedException} reports some later uses of a closed environment, but it is a
+   * diagnostic, not a guarantee.
+   *
+   * @throws EnvInUseException if checks are enabled and transactions are still open
    */
   @Override
-  public void close() {
+  public synchronized void close() {
     if (closed) {
       return;
     }
+    if (SHOULD_CHECK) {
+      txnCounter.close();
+    }
     closed = true;
     LIB.mdb_env_close(ptr);
-  }
-
-  /**
-   * Copies an LMDB environment to the specified destination path.
-   *
-   * <p>This function may be used to make a backup of an existing environment. No lockfile is
-   * created, since it gets recreated at need.
-   *
-   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
-   *
-   * <p>Note: This call can trigger significant file size growth if run in parallel with write
-   * transactions, because it employs a read-only transaction. See long-lived transactions under
-   * "Caveats" in the LMDB native documentation.
-   *
-   * @param path writable destination path as described above
-   */
-  public void copy(final Path path) {
-    copy(path, CopyFlagSet.EMPTY);
-  }
-
-  /**
-   * Copies an LMDB environment to the specified destination path.
-   *
-   * <p>This function may be used to make a backup of an existing environment. No lockfile is
-   * created, since it gets recreated at need.
-   *
-   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
-   *
-   * <p>Note: This call can trigger significant file size growth if run in parallel with write
-   * transactions, because it employs a read-only transaction. See long-lived transactions under
-   * "Caveats" in the LMDB native documentation.
-   *
-   * @param path writable destination path as described above
-   * @param flags special options for this copy
-   */
-  public void copy(final Path path, final CopyFlagSet flags) {
-    requireNonNull(path);
-    validatePath(path);
-    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.getMask()));
   }
 
   /**
@@ -221,12 +194,34 @@ public final class Env<T> implements AutoCloseable {
    * "Caveats" in the LMDB native documentation.
    *
    * @param path writable destination path as described above
-   * @deprecated Use {@link Env#copy(Path)}
    */
-  @Deprecated
-  public void copy(final File path) {
+  public void copy(final Path path) {
+    copy(path, CopyFlagSet.EMPTY);
+  }
+
+  /**
+   * Copies an LMDB environment to the specified destination path.
+   *
+   * <p>This function may be used to make a backup of an existing environment. No lockfile is
+   * created, since it gets recreated at need.
+   *
+   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
+   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
+   * used, the destination path must not exist, but it must be possible to create a file at the
+   * provided path.
+   *
+   * <p>Note: This call can trigger significant file size growth if run in parallel with write
+   * transactions, because it employs a read-only transaction. See long-lived transactions under
+   * "Caveats" in the LMDB native documentation.
+   *
+   * @param path writable destination path as described above
+   * @param flags special options for this copy
+   */
+  public void copy(final Path path, final CopyFlagSet flags) {
     requireNonNull(path);
-    copy(path.toPath(), CopyFlagSet.EMPTY);
+    requireNonNull(flags);
+    validatePath(path);
+    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.getMask()));
   }
 
   /**
@@ -243,18 +238,38 @@ public final class Env<T> implements AutoCloseable {
   public List<byte[]> getDbiNames() {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
-    final Dbi<T> unnamedDb = openDbi((byte[]) null, DbiFlagSet.EMPTY);
-    try (final Txn<T> txn = txnRead();
-        final Cursor<T> cursor = unnamedDb.openCursor(txn)) {
-      if (!cursor.first()) {
-        return Collections.emptyList();
+    try (final Txn<T> readTxn = txnRead()) {
+      final Dbi<T> unnamedDb = new Dbi<>(this, readTxn, null, proxy, DbiFlagSet.EMPTY);
+      try (final Cursor<T> cursor = unnamedDb.openCursor(readTxn)) {
+        if (!cursor.first()) {
+          return Collections.emptyList();
+        }
+        do {
+          final byte[] name = proxy.getBytes(cursor.key());
+          result.add(name);
+        } while (cursor.next());
       }
-      do {
-        final byte[] name = proxy.getBytes(cursor.key());
-        result.add(name);
-      } while (cursor.next());
     }
-    return result;
+    return Collections.unmodifiableList(result);
+  }
+
+  /**
+   * Obtain the DBI names.
+   *
+   * <p>This method is only compatible with {@link Env}s that use named databases. If an unnamed
+   * {@link Dbi} is being used to store data, this method will attempt to return all such keys from
+   * the unnamed database.
+   *
+   * <p>This method must not be called from concurrent threads.
+   *
+   * @param charset the {@link Charset} used to decode the names
+   * @return a list of DBI names (never null)
+   */
+  public List<String> getDbiNames(final Charset charset) {
+    final List<byte[]> dbiNames = getDbiNames();
+    return dbiNames.stream()
+        .map(nameBytes -> Dbi.getNameAsString(nameBytes, charset))
+        .collect(Collectors.toList());
   }
 
   /**
@@ -336,8 +351,10 @@ public final class Env<T> implements AutoCloseable {
   }
 
   /**
-   * Open (and optionally creates, if {@link DbiFlags#MDB_CREATE} is set) a {@link Dbi} using a
-   * builder.
+   * Returns a builder for creating and opening a {@link Dbi} instance in this {@link Env}.
+   *
+   * <p>The flag {@link DbiFlags#MDB_CREATE} needs to be set on the builder if you need to create a
+   * new database before opening it.
    *
    * @return A new builder instance for creating/opening a {@link Dbi}.
    */
@@ -346,54 +363,16 @@ public final class Env<T> implements AutoCloseable {
   }
 
   /**
-   * Open (and optionally creates, if {@link DbiFlags#MDB_CREATE} is set) a {@link Dbi} using a
-   * builder.
-   *
-   * <p>For more options when opening a {@link Dbi} see {@link Env#createDbi()}.
-   *
-   * @param name name of the database (or null if no name is required)
-   * @param dbiFlagSet Flags to open the database with
-   * @return a database that is ready to use
-   */
-  public Dbi<T> openDbi(final String name, final DbiFlagSet dbiFlagSet) {
-    final byte[] nameBytes = name == null ? null : name.getBytes(UTF_8);
-    try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
-      final Dbi<T> dbi = new Dbi<>(this, txn, nameBytes, proxy, dbiFlagSet);
-      txn.commit(); // even RO Txns require a commit to retain Dbi in Env
-      return dbi;
-    }
-  }
-
-  /**
-   * Convenience method that opens a {@link Dbi} with a default {@link Comparator} that is not
-   * invoked from native code.
-   *
-   * <p>For more options when opening a {@link Dbi} see {@link Env#createDbi()}.
-   *
-   * @param name name of the database (or null if no name is required)
-   * @param dbiFlagSet Flags to open the database with
-   * @return a database that is ready to use
-   */
-  public Dbi<T> openDbi(final byte[] name, final DbiFlagSet dbiFlagSet) {
-    try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
-      final Dbi<T> dbi = new Dbi<>(this, txn, name, proxy, dbiFlagSet);
-      txn.commit(); // even RO Txns require a commit to retain Dbi in Env
-      return dbi;
-    }
-  }
-
-  /**
    * @param name name of the database (or null if no name is required)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} or {@link Env#openDbi(String, DbiFlagSet)}
-   *     Convenience method that opens a {@link Dbi} with a UTF-8 database name and default {@link
-   *     Comparator} that is not invoked from native code.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and default
+   *     {@link Comparator} that is not invoked from native code.
    */
   @Deprecated()
   public Dbi<T> openDbi(final String name, final DbiFlags... flags) {
-    final byte[] nameBytes = name == null ? null : name.getBytes(UTF_8);
-    return openDbi(nameBytes, null, false, flags);
+    return openDbi(Dbi.getNameBytes(name), null, false, flags);
   }
 
   /**
@@ -402,9 +381,9 @@ public final class Env<T> implements AutoCloseable {
    *     comparator will be used.
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} Convenience method that opens a {@link Dbi}
-   *     with a UTF-8 database name and associated {@link Comparator} for use by {@link
-   *     CursorIterable} when comparing start/stop keys.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
+   *     {@link Comparator} for use by {@link CursorIterable} when comparing start/stop keys.
    *     <p>It is very important that the passed comparator behaves in the same way as the
    *     comparator LMDB uses for its insertion order (for the type of data that will be stored in
    *     the database), or you fully understand the implications of them behaving differently.
@@ -414,8 +393,7 @@ public final class Env<T> implements AutoCloseable {
   @Deprecated()
   public Dbi<T> openDbi(
       final String name, final Comparator<T> comparator, final DbiFlags... flags) {
-    final byte[] nameBytes = name == null ? null : name.getBytes(DEFAULT_NAME_CHARSET);
-    return openDbi(nameBytes, comparator, false, flags);
+    return openDbi(Dbi.getNameBytes(name), comparator, false, flags);
   }
 
   /**
@@ -425,11 +403,12 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether LMDB native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} Convenience method that opens a {@link Dbi}
-   *     with a UTF-8 database name and associated {@link Comparator}. The comparator will be used
-   *     by {@link CursorIterable} when comparing start/stop keys as a minimum. If nativeCb is
-   *     {@code true}, this comparator will also be called by LMDB to determine insertion/iteration
-   *     order. Calling back to a java comparator may significantly impact performance.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
+   *     {@link Comparator}. The comparator will be used by {@link CursorIterable} when comparing
+   *     start/stop keys as a minimum. If nativeCb is {@code true}, this comparator will also be
+   *     called by LMDB to determine insertion/iteration order. Calling back to a java comparator
+   *     may significantly impact performance.
    */
   @Deprecated()
   public Dbi<T> openDbi(
@@ -437,39 +416,35 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    final byte[] nameBytes = name == null ? null : name.getBytes(DEFAULT_NAME_CHARSET);
-    return openDbi(nameBytes, comparator, nativeCb, flags);
+    return openDbi(Dbi.getNameBytes(name), comparator, nativeCb, flags);
   }
 
   /**
    * @param name name of the database (or null if no name is required)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} <hr> Convenience method that opens a {@link
-   *     Dbi} with a default {@link Comparator} that is not invoked from native code.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with a default {@link Comparator} that is
+   *     not invoked from native code.
    */
   @Deprecated()
   public Dbi<T> openDbi(final byte[] name, final DbiFlags... flags) {
-    return createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open();
+    return openDbi(name, null, false, flags);
   }
 
   /**
    * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator callback (or null to use LMDB default)
+   * @param comparator custom iterator comparator (or null to use LMDB default)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} <hr> Convenience method that opens a {@link
-   *     Dbi} with an associated {@link Comparator} that is not invoked from native code.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
+   *     is not invoked from native code.
    */
   @Deprecated()
   public Dbi<T> openDbi(
       final byte[] name, final Comparator<T> comparator, final DbiFlags... flags) {
-    requireNonNull(comparator);
-    return createDbi()
-        .setDbName(name)
-        .withIteratorComparator(ignored -> comparator)
-        .setDbiFlags(flags)
-        .open();
+    return openDbi(name, comparator, false, flags);
   }
 
   /**
@@ -478,9 +453,9 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} <hr> Convenience method that opens a {@link
-   *     Dbi} with an associated {@link Comparator} that may be invoked from native code if
-   *     specified.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
+   *     may be invoked from native code if specified.
    *     <p>This method will automatically commit the private transaction before returning. This
    *     ensures the <code>Dbi</code> is available in the <code>Env</code>.
    */
@@ -491,7 +466,8 @@ public final class Env<T> implements AutoCloseable {
       final boolean nativeCb,
       final DbiFlags... flags) {
     try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
-      final Dbi<T> dbi = openDbi(txn, name, comparator, nativeCb, flags);
+      final Dbi<T> dbi =
+          new Dbi<>(this, txn, name, comparator, nativeCb, proxy, DbiFlagSet.of(flags));
       txn.commit(); // even RO Txns require a commit to retain Dbi in Env
       return dbi;
     }
@@ -504,8 +480,8 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether native LMDB code should call back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()} Open the {@link Dbi} using the passed {@link
-   *     Txn}.
+   * @deprecated Instead use {@link Env#createDbi()}
+   *     <p>Open the {@link Dbi} using the passed {@link Txn}.
    *     <p>The caller must commit the transaction after this method returns in order to retain the
    *     <code>Dbi</code> in the <code>Env</code>.
    *     <p>A {@link Comparator} may be provided when calling this method. Such comparator is
@@ -592,14 +568,14 @@ public final class Env<T> implements AutoCloseable {
    * Obtain a transaction with the requested parent and flags.
    *
    * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags (e.g. for a reusable, read-only transaction). If the set of flags
-   *     is used frequently it is recommended to hold a static instance of the {@link TxnFlagSet}
-   *     for re-use.
+   * @param flags applicable flags, may be null (e.g. for a reusable, read-only transaction). If the
+   *     set of flags is used frequently it is recommended to hold a static instance of the {@link
+   *     TxnFlagSet} for re-use.
    * @return a transaction (never null)
    */
   public Txn<T> txn(final Txn<T> parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, flags);
+    return new Txn<>(this, parent, proxy, flags != null ? flags : TxnFlagSet.EMPTY);
   }
 
   /**
@@ -620,6 +596,10 @@ public final class Env<T> implements AutoCloseable {
   public Txn<T> txnWrite() {
     checkNotClosed();
     return new Txn<>(this, null, proxy, TxnFlagSet.EMPTY);
+  }
+
+  TxnCounter txnCounter() {
+    return txnCounter;
   }
 
   Pointer pointer() {
@@ -666,7 +646,56 @@ public final class Env<T> implements AutoCloseable {
     return resultPtr.intValue();
   }
 
-  /** Object has already been closed and the operation is therefore prohibited. */
+  /** For testing use. */
+  EnvFlagSet getEnvFlagSet() {
+    return envFlagSet;
+  }
+
+  @Override
+  public String toString() {
+    return "Env{"
+        + "closed="
+        + closed
+        + ", maxKeySize="
+        + maxKeySize
+        + ", noSubDir="
+        + noSubDir
+        + ", readOnly="
+        + readOnly
+        + ", path="
+        + path
+        + ", envFlagSet="
+        + envFlagSet
+        + '}';
+  }
+
+  /**
+   * The environment cannot close while its transactions are open.
+   *
+   * <p>Thrown only when checks are enabled. A transaction closed on another thread counts as open
+   * until that close happens-before {@link Env#close()}, for example through {@link
+   * Thread#join()} or {@link java.util.concurrent.ExecutorService#awaitTermination}.
+   */
+  public static final class EnvInUseException extends LmdbException {
+
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates a new instance.
+     *
+     * @param open number of open transactions
+     */
+    public EnvInUseException(final long open) {
+      super("Environment has " + open + " open transactions");
+    }
+  }
+
+  /**
+   * Object has already been closed and the operation is therefore prohibited.
+   *
+   * <p>Detection is best-effort: it is not reliable when another thread closes the {@link Env},
+   * and does not occur when checks are disabled.
+   */
   public static final class AlreadyClosedException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
@@ -780,7 +809,7 @@ public final class Env<T> implements AutoCloseable {
         final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
         checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.getMask(), mode));
-        return new Env<>(proxy, ptr, readOnly, noSubDir);
+        return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
       } catch (final LmdbNativeException e) {
         LIB.mdb_env_close(ptr);
         throw e;
@@ -872,7 +901,7 @@ public final class Env<T> implements AutoCloseable {
     public Builder<T> setEnvFlags(final Collection<EnvFlags> envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
-        envFlags.stream().filter(Objects::nonNull).forEach(envFlags::add);
+        envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
       }
       return this;
     }
@@ -910,23 +939,37 @@ public final class Env<T> implements AutoCloseable {
     /**
      * Adds a single {@link EnvFlags} to any existing flags.
      *
-     * @param dbiFlag The flag to add to any existing flags. A null value is a no-op.
+     * @param envFlag The flag to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
      */
-    public Builder<T> addEnvFlag(final EnvFlags dbiFlag) {
-      this.flagSetBuilder.addFlag(dbiFlag);
+    public Builder<T> addEnvFlag(final EnvFlags envFlag) {
+      this.flagSetBuilder.addFlag(envFlag);
       return this;
     }
 
     /**
-     * Adds a set of {@link EnvFlags} to any existing flags.
+     * Adds the contents of an {@link EnvFlagSet} to any existing flags.
      *
-     * @param dbiFlagSet The set of flags to add to any existing flags. A null value is a no-op.
+     * @param envFlagSet The set of flags to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
      */
-    public Builder<T> addEnvFlags(final EnvFlagSet dbiFlagSet) {
-      if (dbiFlagSet != null) {
-        flagSetBuilder.addFlags(dbiFlagSet.getFlags());
+    public Builder<T> addEnvFlags(final EnvFlagSet envFlagSet) {
+      if (envFlagSet != null) {
+        flagSetBuilder.addFlags(envFlagSet.getFlags());
+      }
+      return this;
+    }
+
+    /**
+     * Adds a {@link Collection} of {@link EnvFlags} to any existing flags.
+     *
+     * @param envFlags The {@link Collection} of flags to add to any existing flags. A null value is
+     *     a no-op.
+     * @return this builder instance.
+     */
+    public Builder<T> addEnvFlags(final Collection<EnvFlags> envFlags) {
+      if (envFlags != null) {
+        flagSetBuilder.addFlags(envFlags);
       }
       return this;
     }

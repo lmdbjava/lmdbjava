@@ -2,7 +2,8 @@ name: Maven Build and Deployment
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, "0.9" ]
+    tags: [ 'lmdbjava-*' ]
   pull_request:
     branches: [ master ]
 
@@ -37,8 +38,15 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest]
         java: [8, 11, 17, 21, 25]
+        include:
+          - os: windows-11-arm
+            java: 17
+          - os: windows-11-arm
+            java: 21
+          - os: windows-11-arm
+            java: 25
 
     steps:
       - name: Check out Git repository
@@ -84,7 +92,14 @@ jobs:
         gpg-private-key: ${{ secrets.gpg_private_key }}
         gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
+    - name: Get project version
+      id: version
+      run: echo "version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> $GITHUB_OUTPUT
+
     - name: Publish Maven package
+      if: |
+        (github.ref_type == 'branch' && contains(steps.version.outputs.version, '-SNAPSHOT')) ||
+        (github.ref_type == 'tag' && !contains(steps.version.outputs.version, '-SNAPSHOT'))
       run: mvn -B -Pcentral-deploy deploy -DskipTests
       env:
         MAVEN_GPG_PASSPHRASE: ${{ secrets.gpg_passphrase }}

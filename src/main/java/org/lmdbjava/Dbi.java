@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -78,18 +78,22 @@ public final class Dbi<T> {
       final boolean nativeCb,
       final BufferProxy<T> proxy,
       final DbiFlagSet dbiFlagSet) {
+
     if (SHOULD_CHECK) {
       if (nativeCb && comparator == null) {
         throw new IllegalArgumentException("Is nativeCb is true, you must supply a comparator");
       }
+      requireNonNull(env);
       requireNonNull(txn);
+      requireNonNull(proxy);
+      requireNonNull(dbiFlagSet);
       txn.checkReady();
     }
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
     this.proxy = proxy;
     this.comparator = comparator;
-    this.dbiFlagSet = dbiFlagSet == null ? DbiFlagSet.EMPTY : dbiFlagSet;
+    this.dbiFlagSet = dbiFlagSet;
     final Pointer dbiPtr = allocateDirect(RUNTIME, ADDRESS);
     checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiPtr));
     ptr = dbiPtr.getPointer(0);
@@ -278,6 +282,16 @@ public final class Dbi<T> {
   }
 
   /**
+   * Convert the passed name into bytes using the default {@link Charset}.
+   *
+   * @param name The name to convert.
+   * @return The name as a byte[] or null if name is null.
+   */
+  public static byte[] getNameBytes(final String name) {
+    return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
+  }
+
+  /**
    * Obtains the name of this database, using the {@link Env#DEFAULT_NAME_CHARSET} {@link Charset}.
    *
    * @return The name of this database, using the {@link Env#DEFAULT_NAME_CHARSET} {@link Charset}.
@@ -296,6 +310,10 @@ public final class Dbi<T> {
    * @throws RuntimeException if the name can't be decoded.
    */
   public String getNameAsString(final Charset charset) {
+    return getNameAsString(this.name, charset);
+  }
+
+  static String getNameAsString(final byte[] name, final Charset charset) {
     if (name == null) {
       return "";
     } else {
@@ -525,7 +543,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
-   * @param flags Special options for this operation.
+   * @param flags Special options for this operation (may be null).
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
@@ -538,16 +556,16 @@ public final class Dbi<T> {
       txn.checkReady();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet flagSet = flags != null ? flags : PutFlagSet.empty();
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
-            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flagSet.getMask());
+            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
-      if (flagSet.isSet(MDB_NOOVERWRITE)) {
+      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         txn.kv().valOut(); // marked as in,out in LMDB C docs
-      } else if (!flagSet.isSet(MDB_NODUPDATA)) {
+      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;

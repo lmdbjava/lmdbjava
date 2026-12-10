@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -112,6 +112,7 @@ public final class ByteBufferProxy {
     public static int compareLexicographically(final ByteBuffer o1, final ByteBuffer o2) {
       requireNonNull(o1);
       requireNonNull(o2);
+
       final int minLength = Math.min(o1.limit(), o2.limit());
       final int minWords = minLength / Long.BYTES;
 
@@ -200,21 +201,15 @@ public final class ByteBufferProxy {
                 + len2
                 + ". Lengths must be identical and either 4 or 8 bytes.");
       }
-      // Keys for MDB_INTEGER_KEY are written in native order so ensure we read them in that order
-      o1.order(NATIVE_ORDER);
-      o2.order(NATIVE_ORDER);
       // TODO it might be worth the DbiBuilder having a method to capture fixedKeyLength() or -1
       //  for variable length keys. This can be passed to getComparator(..) so it can return a
       //  comparator that doesn't need to test the length every time. There may be other benefits
       //  to the Dbi knowing the key length if it is fixed.
+      // Keys for MDB_INTEGER_KEY are written in native order, whatever order the buffers declare
       if (len1 == 8) {
-        final long lw = o1.getLong(0);
-        final long rw = o2.getLong(0);
-        return Long.compareUnsigned(lw, rw);
+        return Long.compareUnsigned(nativeLong(o1), nativeLong(o2));
       } else if (len1 == 4) {
-        final int lw = o1.getInt(0);
-        final int rw = o2.getInt(0);
-        return Integer.compareUnsigned(lw, rw);
+        return Integer.compareUnsigned(nativeInt(o1), nativeInt(o2));
       } else {
         // size_t and int are likely to be 8bytes and 4bytes respectively on 64bit.
         // If 32bit then would be 4/2 respectively.
@@ -222,6 +217,16 @@ public final class ByteBufferProxy {
         // For now just fall back to our standard comparator
         return compareLexicographically(o1, o2);
       }
+    }
+
+    private static long nativeLong(final ByteBuffer buffer) {
+      final long value = buffer.getLong(0);
+      return buffer.order() == NATIVE_ORDER ? value : Long.reverseBytes(value);
+    }
+
+    private static int nativeInt(final ByteBuffer buffer) {
+      final int value = buffer.getInt(0);
+      return buffer.order() == NATIVE_ORDER ? value : Integer.reverseBytes(value);
     }
 
     static Field findField(final Class<?> c, final String name) {

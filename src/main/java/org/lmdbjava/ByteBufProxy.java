@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,19 +18,26 @@ package org.lmdbjava;
 import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static java.lang.Class.forName;
 import static java.util.Objects.requireNonNull;
+import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.UnsafeAccess.UNSAFE;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Comparator;
 import jnr.ffi.Pointer;
+import jnr.ffi.provider.MemoryManager;
 
 /**
  * A buffer proxy backed by Netty's {@link ByteBuf}.
  *
  * <p>This class requires {@link UnsafeAccess} and netty-buffer must be in the classpath.
+ *
+ * <p>{@link ByteBuf#nioBuffer()} does not reflect LMDB memory for buffers returned by this proxy.
+ * Copy the readable bytes with {@link ByteBuf#getBytes(int, ByteBuffer)}, or use {@link
+ * ByteBufferProxy} for zero-copy {@link ByteBuffer} access.
  */
 public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
@@ -45,6 +52,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   private static final String FIELD_NAME_ADDRESS = "memoryAddress";
   private static final String FIELD_NAME_LENGTH = "length";
   private static final String NAME = "io.netty.buffer.PooledUnsafeDirectByteBuf";
+  private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
   private final long lengthOffset;
   private final long addressOffset;
 
@@ -117,22 +125,22 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
       final long lw;
       final long rw;
       if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        lw = o1.readLongLE();
-        rw = o2.readLongLE();
+        lw = o1.getLongLE(o1.readerIndex());
+        rw = o2.getLongLE(o2.readerIndex());
       } else {
-        lw = o1.readLong();
-        rw = o2.readLong();
+        lw = o1.getLong(o1.readerIndex());
+        rw = o2.getLong(o2.readerIndex());
       }
       return Long.compareUnsigned(lw, rw);
     } else if (len1 == 4) {
       final int lw;
       final int rw;
       if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        lw = o1.readIntLE();
-        rw = o2.readIntLE();
+        lw = o1.getIntLE(o1.readerIndex());
+        rw = o2.getIntLE(o2.readerIndex());
       } else {
-        lw = o1.readInt();
-        rw = o2.readInt();
+        lw = o1.getInt(o1.readerIndex());
+        rw = o2.getInt(o2.readerIndex());
       }
       return Integer.compareUnsigned(lw, rw);
     } else {
@@ -195,20 +203,46 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
   @Override
   protected Pointer in(final ByteBuf buffer, final Pointer ptr) {
-    final long ptrAddr = ptr.address();
-    UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, buffer.writerIndex() - buffer.readerIndex());
-    UNSAFE.putLong(
-        ptrAddr + STRUCT_FIELD_OFFSET_DATA, buffer.memoryAddress() + buffer.readerIndex());
-    return null;
+    final int size = buffer.writerIndex() - buffer.readerIndex();
+    if (buffer.hasMemoryAddress()) {
+      // Fast path: the buffer is direct, so point the MDB_val straight at its memory (zero copy).
+      final long ptrAddr = ptr.address();
+      UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, size);
+      UNSAFE.putLong(
+          ptrAddr + STRUCT_FIELD_OFFSET_DATA, buffer.memoryAddress() + buffer.readerIndex());
+      return null;
+    }
+    // Address-less buffer (any heap ByteBuf, incl. a heap-backed Netty 4.2 AdaptiveByteBuf):
+    // buffer.memoryAddress() would throw UnsupportedOperationException (lmdbjava#261). Copy the
+    // readable bytes into native scratch and point the MDB_val there — the same approach
+    // ByteArrayProxy uses. The returned Pointer keeps that scratch reachable for the native call.
+    return copyToNative(buffer, size, ptr);
   }
 
   @Override
   protected Pointer in(final ByteBuf buffer, final int size, final Pointer ptr) {
+    if (!buffer.hasMemoryAddress()) {
+      // The reserve path repoints the caller's buffer at LMDB-owned memory via out()'s field swap,
+      // which only works on a direct PooledUnsafeDirectByteBuf. A heap buffer cannot be repointed,
+      // so fail with a clear message instead of an opaque UnsupportedOperationException.
+      throw new LmdbException(
+          "ByteBuf reserve requires a direct buffer (hasMemoryAddress()==true)");
+    }
     final long ptrAddr = ptr.address();
     UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, size);
     UNSAFE.putLong(
         ptrAddr + STRUCT_FIELD_OFFSET_DATA, buffer.memoryAddress() + buffer.readerIndex());
     return null;
+  }
+
+  private static Pointer copyToNative(final ByteBuf buffer, final int size, final Pointer ptr) {
+    final Pointer pointer = MEM_MGR.allocateDirect(size);
+    final byte[] bytes = new byte[size];
+    buffer.getBytes(buffer.readerIndex(), bytes);
+    pointer.put(0, bytes, 0, size);
+    ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, size);
+    ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, pointer.address());
+    return pointer;
   }
 
   @Override

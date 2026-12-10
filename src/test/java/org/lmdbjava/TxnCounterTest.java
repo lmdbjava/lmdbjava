@@ -1,0 +1,213 @@
+/*
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lmdbjava;
+
+import static java.nio.ByteBuffer.allocateDirect;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.EnvFlags.MDB_NOTLS;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
+import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Env.EnvInUseException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+final class TxnCounterTest {
+
+  private Env<ByteBuffer> env;
+  private TempDir tempDir;
+
+  @BeforeEach
+  void beforeEach() {
+    tempDir = new TempDir();
+    env =
+        Env.create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .setMaxReaders(64)
+            .setEnvFlags(MDB_NOSUBDIR)
+            .open(tempDir.createTempFile());
+  }
+
+  @AfterEach
+  void afterEach() {
+    env.close();
+    tempDir.cleanup();
+  }
+
+  @Test
+  void closeRefusedWhileReadTxnOpen() {
+    final Txn<ByteBuffer> txn = env.txnRead();
+    assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
+    assertThat(env.isClosed()).isFalse();
+    txn.close();
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
+  void closeRefusedWhileWriteTxnOpen() {
+    final Txn<ByteBuffer> txn = env.txnWrite();
+    final Txn<ByteBuffer> child = env.txn(txn);
+    assertThatThrownBy(env::close)
+        .isInstanceOf(EnvInUseException.class)
+        .hasMessageContaining("2 open");
+    child.close();
+    txn.close();
+    env.close();
+  }
+
+  @Test
+  void committedTxnNoLongerCounted() {
+    final Txn<ByteBuffer> txn = env.txnWrite();
+    txn.commit();
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
+  void abortedTxnNoLongerCounted() {
+    final Txn<ByteBuffer> txn = env.txnRead();
+    txn.abort();
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
+  void resetTxnCountedUntilClosed() {
+    final Txn<ByteBuffer> txn = env.txnRead();
+    txn.reset();
+    assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
+    txn.renew();
+    assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
+    txn.close();
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
+  void renewedCursorCoveredByItsTxn() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Txn<ByteBuffer> first = env.txnRead();
+    final Cursor<ByteBuffer> cursor = db.openCursor(first);
+    first.close();
+    try (Txn<ByteBuffer> second = env.txnRead()) {
+      cursor.renew(second);
+      assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
+      cursor.close();
+    }
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
+  void envUsableAfterRefusedClose() {
+    final Txn<ByteBuffer> held = env.txnRead();
+    assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
+    held.close();
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      assertThat(txn.getId()).isNotNegative();
+    }
+  }
+
+  @Test
+  void txnAfterCloseRejected() {
+    env.close();
+    assertThatThrownBy(env::txnRead).isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void txnClosedOnAnotherThreadReleasesItsCount() throws InterruptedException {
+    try (Env<ByteBuffer> notls =
+        Env.create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+            .open(tempDir.createTempFile())) {
+      final Txn<ByteBuffer> txn = notls.txnRead();
+      final Thread closer = new Thread(txn::close);
+      closer.start();
+      closer.join();
+      notls.close();
+      assertThat(notls.isClosed()).isTrue();
+    }
+  }
+
+  @Test
+  void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final ByteBuffer key = allocateDirect(Integer.BYTES).putInt(0, 1);
+    final ByteBuffer val = allocateDirect(Integer.BYTES).putInt(0, 42);
+    db.put(key, val);
+
+    final int threads = 16;
+    final AtomicBoolean stop = new AtomicBoolean();
+    final AtomicLong reads = new AtomicLong();
+    final CountDownLatch running = new CountDownLatch(threads);
+    final ConcurrentLinkedQueue<Throwable> unexpected = new ConcurrentLinkedQueue<>();
+    final List<Thread> readers = new ArrayList<>();
+    for (int i = 0; i < threads; i++) {
+      final Thread t =
+          new Thread(
+              () -> {
+                final ByteBuffer k = allocateDirect(Integer.BYTES).putInt(0, 1);
+                running.countDown();
+                while (!stop.get()) {
+                  try (Txn<ByteBuffer> txn = env.txnRead()) {
+                    assertThat(db.get(txn, k).getInt(0)).isEqualTo(42);
+                    reads.incrementAndGet();
+                  } catch (final AlreadyClosedException expected) {
+                    return;
+                  } catch (final Throwable e) {
+                    unexpected.add(e);
+                    return;
+                  }
+                }
+              });
+      readers.add(t);
+      t.start();
+    }
+    running.await();
+    while (reads.get() < 10_000) {
+      Thread.yield();
+    }
+    long refused = 0;
+    while (!env.isClosed()) {
+      try {
+        env.close();
+      } catch (final EnvInUseException e) {
+        refused++;
+      }
+    }
+    stop.set(true);
+    for (final Thread t : readers) {
+      t.join();
+    }
+    assertThat(unexpected).isEmpty();
+    assertThat(refused).isPositive();
+  }
+}

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.nio.ByteBuffer.allocateDirect;
@@ -43,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Dbi.BadValueSizeException;
 import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.EnvIsReadOnly;
 import org.lmdbjava.Txn.IncompatibleParent;
 import org.lmdbjava.Txn.NotReadyException;
@@ -82,7 +82,12 @@ public final class TxnTest {
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> dbi = env.openDbi(DB_1, MDB_CREATE);
+              final Dbi<ByteBuffer> dbi =
+                  env.createDbi()
+                      .setDbName(DB_1)
+                      .withDefaultComparator()
+                      .setDbiFlags(MDB_CREATE)
+                      .open();
               final ByteBuffer key = allocateDirect(env.getMaxKeySize() + 1);
               key.limit(key.capacity());
               dbi.put(key, bb(2));
@@ -92,7 +97,8 @@ public final class TxnTest {
 
   @Test
   void rangeSearch() {
-    final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
     final ByteBuffer key = allocateDirect(env.getMaxKeySize());
     key.put("cherry".getBytes(UTF_8)).flip();
@@ -126,10 +132,12 @@ public final class TxnTest {
 
   @Test
   void readOnlyTxnAllowedInReadOnlyEnv() {
-    env.openDbi(DB_1, MDB_CREATE);
+    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Env<ByteBuffer> roEnv =
         create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
-      assertThat(roEnv.txnRead()).isNotNull();
+      try (Txn<ByteBuffer> txn = roEnv.txnRead()) {
+        assertThat(txn).isNotNull();
+      }
     }
   }
 
@@ -137,7 +145,11 @@ public final class TxnTest {
   void readWriteTxnDeniedInReadOnlyEnv() {
     assertThatThrownBy(
             () -> {
-              env.openDbi(DB_1, MDB_CREATE);
+              env.createDbi()
+                  .setDbName(DB_1)
+                  .withDefaultComparator()
+                  .setDbiFlags(MDB_CREATE)
+                  .open();
               env.close();
               try (Env<ByteBuffer> roEnv =
                   create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
@@ -183,8 +195,8 @@ public final class TxnTest {
 
   @Test
   void testGetId() {
-    final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
-
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     final AtomicLong txId1 = new AtomicLong();
     final AtomicLong txId2 = new AtomicLong();
 
@@ -263,6 +275,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.close();
             })
@@ -274,6 +287,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.commit();
             })
@@ -285,6 +299,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.commit();
               env.close();
               txnRead.abort();
             })
@@ -296,6 +311,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.reset();
             })
@@ -312,6 +328,24 @@ public final class TxnTest {
   }
 
   @Test
+  public void txParent2() {
+    try (Txn<ByteBuffer> txRoot = env.txnWrite();
+        Txn<ByteBuffer> txChild = env.txn(txRoot, (TxnFlags) null)) {
+      assertThat(txChild.getParent()).isEqualTo(txRoot);
+      assertThat(txChild.isReadOnly()).isFalse();
+    }
+  }
+
+  @Test
+  public void txParent3() {
+    try (Txn<ByteBuffer> txRoot = env.txnWrite();
+        Txn<ByteBuffer> txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
+      assertThat(txRoot.getParent()).isNull();
+      assertThat(txChild.getParent()).isEqualTo(txRoot);
+    }
+  }
+
+  @Test
   void txParentDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
@@ -321,7 +355,7 @@ public final class TxnTest {
                 assertThat(txChild.getParent()).isEqualTo(txRoot);
               }
             })
-        .isInstanceOf(AlreadyClosedException.class);
+        .isInstanceOf(EnvInUseException.class);
   }
 
   @Test
@@ -419,7 +453,12 @@ public final class TxnTest {
   void zeroByteKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> dbi = env.openDbi(DB_1, MDB_CREATE);
+              final Dbi<ByteBuffer> dbi =
+                  env.createDbi()
+                      .setDbName(DB_1)
+                      .withDefaultComparator()
+                      .setDbiFlags(MDB_CREATE)
+                      .open();
               final ByteBuffer key = allocateDirect(4);
               key.putInt(1);
               assertThat(key.remaining()).isEqualTo(0); // because key.flip() skipped

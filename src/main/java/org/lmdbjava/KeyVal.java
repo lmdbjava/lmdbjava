@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -57,6 +57,13 @@ final class KeyVal<T> implements AutoCloseable {
     closed = true;
     proxy.deallocate(k);
     proxy.deallocate(v);
+    proxy.release(this);
+  }
+
+  void reopen() {
+    k = proxy.allocate();
+    v = proxy.allocate();
+    closed = false;
   }
 
   T key() {

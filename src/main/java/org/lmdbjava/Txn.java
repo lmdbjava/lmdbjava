@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,11 +15,8 @@
  */
 package org.lmdbjava;
 
-import static jnr.ffi.Memory.allocateDirect;
-import static jnr.ffi.NativeType.ADDRESS;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 import static org.lmdbjava.Txn.State.DONE;
 import static org.lmdbjava.Txn.State.READY;
@@ -27,6 +24,7 @@ import static org.lmdbjava.Txn.State.RELEASED;
 import static org.lmdbjava.Txn.State.RESET;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
+import java.util.Objects;
 import jnr.ffi.Pointer;
 
 /**
@@ -42,14 +40,15 @@ public final class Txn<T> implements AutoCloseable {
   private final Pointer ptr;
   private final boolean readOnly;
   private final Env<T> env;
-  private final TxnFlagSet flags;
   private State state;
+  private boolean counted;
 
   Txn(final Env<T> env, final Txn<T> parent, final BufferProxy<T> proxy, final TxnFlagSet flags) {
-    this.flags = flags != null ? flags : TxnFlagSet.EMPTY;
+    if (SHOULD_CHECK) {
+      Objects.requireNonNull(flags);
+    }
     this.proxy = proxy;
-    this.keyVal = proxy.keyVal();
-    this.readOnly = this.flags.isSet(MDB_RDONLY_TXN);
+    this.readOnly = flags.isSet(MDB_RDONLY_TXN);
     if (env.isReadOnly() && !this.readOnly) {
       throw new EnvIsReadOnly();
     }
@@ -58,9 +57,20 @@ public final class Txn<T> implements AutoCloseable {
     if (parent != null && parent.isReadOnly() != this.readOnly) {
       throw new IncompatibleParent();
     }
-    final Pointer txnPtr = allocateDirect(RUNTIME, ADDRESS);
+    if (SHOULD_CHECK) {
+      env.txnCounter().acquire();
+      counted = true;
+    }
+    this.keyVal = proxy.keyVal();
+    final Pointer txnPtr = keyVal.pointerKey();
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;
-    checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, this.flags.getMask(), txnPtr));
+    try {
+      checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
+    } catch (final RuntimeException e) {
+      keyVal.close();
+      release();
+      throw e;
+    }
     ptr = txnPtr.getPointer(0);
 
     state = READY;
@@ -74,6 +84,7 @@ public final class Txn<T> implements AutoCloseable {
     checkReady();
     state = DONE;
     LIB.mdb_txn_abort(ptr);
+    release();
   }
 
   /**
@@ -95,6 +106,7 @@ public final class Txn<T> implements AutoCloseable {
     }
     keyVal.close();
     state = RELEASED;
+    release();
   }
 
   /** Commits this transaction. */
@@ -104,7 +116,11 @@ public final class Txn<T> implements AutoCloseable {
     }
     checkReady();
     state = DONE;
-    checkRc(LIB.mdb_txn_commit(ptr));
+    try {
+      checkRc(LIB.mdb_txn_commit(ptr));
+    } finally {
+      release();
+    }
   }
 
   /**
@@ -227,6 +243,13 @@ public final class Txn<T> implements AutoCloseable {
 
   Pointer pointer() {
     return ptr;
+  }
+
+  private void release() {
+    if (counted) {
+      counted = false;
+      env.txnCounter().release();
+    }
   }
 
   /** Transaction must abort, has a child, or is invalid. */

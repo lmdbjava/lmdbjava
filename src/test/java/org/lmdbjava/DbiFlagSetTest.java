@@ -15,12 +15,25 @@
  */
 package org.lmdbjava;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 class DbiFlagSetTest extends AbstractFlagSetTest<DbiFlags, DbiFlagSet> {
+
+  @Test
+  void test() {
+    // This is here purely to stop CodeQL moaning that this class is unused.
+    // All the actual tests are in the superclass
+    Assertions.assertThat(getAllFlags()).isNotNull();
+  }
 
   @Override
   List<DbiFlags> getAllFlags() {
@@ -55,5 +68,22 @@ class DbiFlagSetTest extends AbstractFlagSetTest<DbiFlags, DbiFlagSet> {
   @Override
   DbiFlagSet getFlagSet(DbiFlags flag) {
     return DbiFlagSet.of(flag);
+  }
+
+  @Override
+  Function<EnumSet<DbiFlags>, DbiFlagSet> getConstructor() {
+    return DbiFlagSetImpl::new;
+  }
+
+  /**
+   * {@link FlagSet#isSet(MaskedFlag)} on the flag enum is tested in {@link AbstractFlagSetTest} but
+   * the coverage check doesn't seem to notice it.
+   */
+  @Test
+  void testIsSet() {
+    assertThat(DbiFlags.MDB_CREATE.isSet(DbiFlags.MDB_CREATE)).isTrue();
+    assertThat(DbiFlags.MDB_CREATE.isSet(DbiFlags.MDB_REVERSEKEY)).isFalse();
+    //noinspection ConstantValue
+    assertThat(DbiFlags.MDB_CREATE.isSet(null)).isFalse();
   }
 }
