@@ -113,14 +113,16 @@ public final class ByteBufferProxy {
       requireNonNull(o1);
       requireNonNull(o2);
 
-      final int minLength = Math.min(o1.limit(), o2.limit());
+      final int start1 = o1.position();
+      final int start2 = o2.position();
+      final int minLength = Math.min(o1.remaining(), o2.remaining());
       final int minWords = minLength / Long.BYTES;
 
       final boolean reverse1 = o1.order() == LITTLE_ENDIAN;
       final boolean reverse2 = o2.order() == LITTLE_ENDIAN;
       for (int i = 0; i < minWords * Long.BYTES; i += Long.BYTES) {
-        final long lw = reverse1 ? reverseBytes(o1.getLong(i)) : o1.getLong(i);
-        final long rw = reverse2 ? reverseBytes(o2.getLong(i)) : o2.getLong(i);
+        final long lw = reverse1 ? reverseBytes(o1.getLong(start1 + i)) : o1.getLong(start1 + i);
+        final long rw = reverse2 ? reverseBytes(o2.getLong(start2 + i)) : o2.getLong(start2 + i);
         final int diff = Long.compareUnsigned(lw, rw);
         if (diff != 0) {
           return diff;
@@ -128,8 +130,8 @@ public final class ByteBufferProxy {
       }
 
       for (int i = minWords * Long.BYTES; i < minLength; i++) {
-        final int lw = Byte.toUnsignedInt(o1.get(i));
-        final int rw = Byte.toUnsignedInt(o2.get(i));
+        final int lw = Byte.toUnsignedInt(o1.get(start1 + i));
+        final int rw = Byte.toUnsignedInt(o2.get(start2 + i));
         final int result = Integer.compareUnsigned(lw, rw);
         if (result != 0) {
           return result;
@@ -154,8 +156,8 @@ public final class ByteBufferProxy {
       // From the LMDB docs for MDB_INTEGER_KEY
       // numeric keys in native byte order: either unsigned int or size_t. The keys must all be of
       // the same size.
-      final int len1 = o1.limit();
-      final int len2 = o2.limit();
+      final int len1 = o1.remaining();
+      final int len2 = o2.remaining();
       if (len1 != len2) {
         throw new RuntimeException(
             "Length mismatch, len1: "
@@ -183,12 +185,12 @@ public final class ByteBufferProxy {
     }
 
     private static long nativeLong(final ByteBuffer buffer) {
-      final long value = buffer.getLong(0);
+      final long value = buffer.getLong(buffer.position());
       return buffer.order() == NATIVE_ORDER ? value : Long.reverseBytes(value);
     }
 
     private static int nativeInt(final ByteBuffer buffer) {
-      final int value = buffer.getInt(0);
+      final int value = buffer.getInt(buffer.position());
       return buffer.order() == NATIVE_ORDER ? value : Integer.reverseBytes(value);
     }
 

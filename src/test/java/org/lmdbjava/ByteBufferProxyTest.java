@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Integer.BYTES;
@@ -49,6 +48,7 @@ import jnr.ffi.Pointer;
 import jnr.ffi.provider.MemoryManager;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava.ByteBufferProxy.AbstractByteBufferProxy;
 import org.lmdbjava.ByteBufferProxy.BufferMustBeDirectException;
 import org.lmdbjava.Env.ReadersFullException;
 
@@ -79,6 +79,20 @@ public final class ByteBufferProxyTest {
               }
             })
         .isInstanceOf(BufferMustBeDirectException.class);
+  }
+
+  @Test
+  void comparatorsCompareFromPosition() {
+    final ByteBuffer padded = allocateDirect(1 + Long.BYTES).order(ByteOrder.nativeOrder());
+    padded.put((byte) 9).putLong(2L).flip().position(1);
+    final ByteBuffer plain = allocateDirect(Long.BYTES).order(ByteOrder.nativeOrder());
+    plain.putLong(0, 2L);
+    final ByteBuffer larger = allocateDirect(Long.BYTES).order(ByteOrder.nativeOrder());
+    larger.putLong(0, 3L);
+
+    assertThat(AbstractByteBufferProxy.compareLexicographically(padded, plain)).isZero();
+    assertThat(AbstractByteBufferProxy.compareAsIntegerKeys(padded, plain)).isZero();
+    assertThat(AbstractByteBufferProxy.compareAsIntegerKeys(padded, larger)).isNegative();
   }
 
   @Test
