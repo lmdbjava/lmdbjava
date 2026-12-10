@@ -147,10 +147,6 @@ public final class Env<T> implements AutoCloseable {
     comparators.remove(dbi.address());
   }
 
-  ComparatorCallback callbackComparator(final Pointer dbi) {
-    return comparators.get(dbi.address());
-  }
-
   /**
    * Close the handle.
    *
@@ -406,8 +402,7 @@ public final class Env<T> implements AutoCloseable {
 
   /**
    * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons ({@link
-   *     Dbi#iterate(Txn, KeyRange)} says when LMDB compares them instead). If null, LMDB's
+   * @param comparator custom comparator for cursor start/stop key comparisons. If null, LMDB's
    *     comparator will be used.
    * @param flags to open the database with
    * @return a database that is ready to use
@@ -428,9 +423,8 @@ public final class Env<T> implements AutoCloseable {
 
   /**
    * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons ({@link
-   *     Dbi#iterate(Txn, KeyRange)} says when LMDB compares them instead) and optionally for LMDB
-   *     to call back to. If null, LMDB's comparator will be used.
+   * @param comparator custom comparator for cursor start/stop key comparisons and optionally for
+   *     LMDB to call back to. If null, LMDB's comparator will be used.
    * @param nativeCb whether LMDB native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use

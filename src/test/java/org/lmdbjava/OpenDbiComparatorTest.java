@@ -160,44 +160,6 @@ final class OpenDbiComparatorTest {
     assertThat(proxy.compares.get()).isZero();
   }
 
-  // LMDB keeps one comparator per database, so a Dbi opened without one still sees keys in the
-  // order of a callback comparator another Dbi set, and its range bounds must follow that order.
-  @Test
-  void callbackComparatorSetByAnotherDbiIsRespected() {
-    final Dbi<byte[]> owner =
-        env.createDbi()
-            .setDbName("db")
-            .withCallbackComparator(flags -> PROXY_BA.getComparator(flags).reversed())
-            .setDbiFlags(MDB_CREATE)
-            .open();
-    put(owner, "a", "b", "c", "d", "e");
-    final Dbi<byte[]> plain = env.openDbi("db");
-    // Keys are ordered e, d, c, b, a.
-    assertThat(closed(owner, "d", "b")).containsExactly("d", "c", "b");
-    assertThat(closed(plain, "d", "b")).containsExactly("d", "c", "b");
-  }
-
-  // An explicit comparator is bypassed too: LMDB orders keys with the other Dbi's callback.
-  @Test
-  void explicitComparatorBypassedForCallbackSetByAnotherDbi() {
-    final Dbi<byte[]> owner =
-        env.createDbi()
-            .setDbName("db")
-            .withCallbackComparator(flags -> PROXY_BA.getComparator(flags).reversed())
-            .setDbiFlags(MDB_CREATE)
-            .open();
-    put(owner, "a", "b", "c", "d", "e");
-    final AtomicInteger explicitCompares = new AtomicInteger();
-    final Comparator<byte[]> explicit =
-        (a, b) -> {
-          explicitCompares.incrementAndGet();
-          return ByteArrayProxy.compareLexicographically(a, b);
-        };
-    final Dbi<byte[]> other = env.openDbi("db", explicit, MDB_CREATE);
-    assertThat(closed(other, "d", "b")).containsExactly("d", "c", "b");
-    assertThat(explicitCompares.get()).isZero();
-  }
-
   private static byte[] nativeInt(final int value) {
     return ByteBuffer.allocate(Integer.BYTES).order(ByteOrder.nativeOrder()).putInt(value).array();
   }

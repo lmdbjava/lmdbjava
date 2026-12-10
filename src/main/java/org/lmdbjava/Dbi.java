@@ -55,8 +55,6 @@ public final class Dbi<T> {
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private final Comparator<T> comparator;
-  // The comparator this Dbi set for LMDB to call back to, or null
-  private final ComparatorCallback callback;
   private final Env<T> env;
   private final byte[] name;
   private final Pointer ptr;
@@ -107,11 +105,9 @@ public final class Dbi<T> {
             : comparatorFactory.create(DbiFlagSet.of(storedFlags(txn)));
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
-      callback = createCallbackComparator(proxy);
+      final ComparatorCallback callback = createCallbackComparator(proxy);
       LIB.mdb_set_compare(txn.pointer(), ptr, callback);
       env.keepComparator(ptr, callback);
-    } else {
-      callback = null;
     }
   }
 
@@ -361,8 +357,9 @@ public final class Dbi<T> {
    * Iterate the database in accordance with the provided {@link KeyRange}.
    *
    * <p>The range's keys are compared with this {@link Dbi}'s Java comparator if it has one, or
-   * otherwise by LMDB. LMDB keeps one comparator per database, so if another {@link Dbi} has set a
-   * callback comparator on this database, LMDB compares them, using that callback.
+   * otherwise by LMDB. LMDB keeps one comparator per database, so every {@link Dbi} opened on a
+   * database must use the same comparator setup: if one sets a callback comparator, the others'
+   * range comparisons will not follow the order LMDB uses.
    *
    * @param txn transaction handle (not null; not committed)
    * @param range range of acceptable keys (not null)
@@ -375,7 +372,7 @@ public final class Dbi<T> {
       env.checkNotClosed();
       txn.checkReady();
     }
-    return new CursorIterable<>(txn, this, range, rangeComparator(), proxy);
+    return new CursorIterable<>(txn, this, range, comparator, proxy);
   }
 
   /**
@@ -447,16 +444,6 @@ public final class Dbi<T> {
       iterable.close();
       throw e;
     }
-  }
-
-  /**
-   * The comparator for {@link CursorIterable} to check range bounds with, or null to have LMDB
-   * check them. LMDB keeps one comparator per database, so if another {@link Dbi} has set a
-   * callback comparator on this database, only LMDB is sure to compare as it orders keys.
-   */
-  private Comparator<T> rangeComparator() {
-    final ComparatorCallback current = env.callbackComparator(ptr);
-    return current == null || current == callback ? comparator : null;
   }
 
   /**
