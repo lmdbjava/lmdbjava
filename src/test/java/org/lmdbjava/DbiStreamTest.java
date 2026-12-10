@@ -24,6 +24,7 @@ import static org.lmdbjava.TestUtils.bb;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -115,12 +116,26 @@ final class DbiStreamTest {
     }
   }
 
+  // Every element is the same reused holder, so the spliterator must never hand a batch of them to
+  // another part of the pipeline. The JDK's iterator spliterator would, giving [5, 5, 5, 5, 5].
   @Test
-  void parallelStillVisitsEachEntryOnceInOrder() {
+  void neverSplits() {
     try (Txn<ByteBuffer> txn = env.txnRead();
         Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
-      assertThat(stream.parallel().map(kv -> kv.key().getInt(0)).collect(Collectors.toList()))
-          .containsExactly(1, 2, 3, 4, 5);
+      assertThat(stream.spliterator().trySplit()).isNull();
+    }
+  }
+
+  @Test
+  void copiesCanBeSorted() {
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
+      assertThat(
+              stream
+                  .map(kv -> kv.key().getInt(0))
+                  .sorted(Comparator.reverseOrder())
+                  .collect(Collectors.toList()))
+          .containsExactly(5, 4, 3, 2, 1);
     }
   }
 }
