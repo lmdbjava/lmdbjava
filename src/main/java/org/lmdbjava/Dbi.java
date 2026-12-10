@@ -371,6 +371,40 @@ public final class Dbi<T> {
   }
 
   /**
+   * Pass every entry in this database, forwards, to {@code entryConsumer}. See {@link #forEach(Txn,
+   * KeyRange, EntryConsumer)}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param entryConsumer receives each key and value (not null)
+   */
+  public void forEach(final Txn<T> txn, final EntryConsumer<T> entryConsumer) {
+    forEach(txn, KeyRange.all(), entryConsumer);
+  }
+
+  /**
+   * Pass each entry in this database within the given {@link KeyRange}, in the range's order, to
+   * {@code entryConsumer}.
+   *
+   * <p>This iterates as {@link #iterate(Txn, KeyRange)} does, but opens and closes the cursor
+   * itself, so there is nothing to close. The key and value buffers passed to {@code entryConsumer}
+   * are reused for every entry and only valid during that call; copy them if they are needed
+   * afterwards. If {@code entryConsumer} throws, iteration stops and the exception propagates.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param range range of keys to visit (not null)
+   * @param entryConsumer receives each key and value (not null)
+   */
+  public void forEach(
+      final Txn<T> txn, final KeyRange<T> range, final EntryConsumer<T> entryConsumer) {
+    requireNonNull(entryConsumer);
+    try (CursorIterable<T> iterable = iterate(txn, range)) {
+      for (final CursorIterable.KeyVal<T> entry : iterable) {
+        entryConsumer.accept(entry.key(), entry.val());
+      }
+    }
+  }
+
+  /**
    * Stream every entry in this database, forwards. See {@link #stream(Txn, KeyRange)}.
    *
    * @param txn transaction handle (not null; not committed)

@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
@@ -625,6 +627,88 @@ public final class Env<T> implements AutoCloseable {
   public Txn<T> txnWrite() {
     checkNotClosed();
     return new Txn<>(this, null, proxy, TxnFlagSet.EMPTY);
+  }
+
+  /**
+   * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
+   * throws.
+   *
+   * <p>Buffers obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
+   * Object)}, point into LMDB-owned memory that is only valid until the transaction closes, so copy
+   * any data needed afterwards inside {@code work}. {@code byte[]} buffers are already copies.
+   *
+   * @param work the work to run (not null)
+   */
+  public void read(final Consumer<Txn<T>> work) {
+    requireNonNull(work);
+    try (Txn<T> txn = txnRead()) {
+      work.accept(txn);
+    }
+  }
+
+  /**
+   * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
+   * throws, and returns its result.
+   *
+   * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
+   * value returned by {@link Dbi#get(Txn, Object)}: that memory is only valid until the transaction
+   * closes, which happens before this method returns. Return a copy instead. {@code byte[]} buffers
+   * are already copies.
+   *
+   * @param work the work to run (not null)
+   * @param <R> result type
+   * @return the result of {@code work}
+   */
+  public <R> R readValue(final Function<Txn<T>, R> work) {
+    requireNonNull(work);
+    try (Txn<T> txn = txnRead()) {
+      return work.apply(txn);
+    }
+  }
+
+  /**
+   * Runs {@code work} in a new read-write transaction, then commits it.
+   *
+   * <p>If {@code work} throws, the transaction is aborted and the exception propagates, so throwing
+   * is the way to discard the writes. If {@code work} commits or aborts the transaction itself, it
+   * is not committed again.
+   *
+   * @param work the work to run (not null)
+   */
+  public void write(final Consumer<Txn<T>> work) {
+    requireNonNull(work);
+    try (Txn<T> txn = txnWrite()) {
+      work.accept(txn);
+      commitIfReady(txn);
+    }
+  }
+
+  /**
+   * Runs {@code work} in a new read-write transaction, commits it and returns the result of {@code
+   * work}.
+   *
+   * <p>If {@code work} throws, the transaction is aborted and the exception propagates, so throwing
+   * is the way to discard the writes. If {@code work} commits or aborts the transaction itself, it
+   * is not committed again. As with {@link #readValue(Function)}, the result must not be, or
+   * contain, a buffer obtained from the transaction.
+   *
+   * @param work the work to run (not null)
+   * @param <R> result type
+   * @return the result of {@code work}
+   */
+  public <R> R writeValue(final Function<Txn<T>, R> work) {
+    requireNonNull(work);
+    try (Txn<T> txn = txnWrite()) {
+      final R result = work.apply(txn);
+      commitIfReady(txn);
+      return result;
+    }
+  }
+
+  private static void commitIfReady(final Txn<?> txn) {
+    if (txn.getState() == Txn.State.READY) {
+      txn.commit();
+    }
   }
 
   TxnCounter txnCounter() {
