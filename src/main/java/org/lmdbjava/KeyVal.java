@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -38,6 +38,7 @@ final class KeyVal<T> implements AutoCloseable {
   private final Pointer ptrKey;
   private final Pointer ptrVal;
   private T v;
+  private Pointer valCopy;
 
   KeyVal(final BufferProxy<T> proxy) {
     requireNonNull(proxy);
@@ -55,6 +56,7 @@ final class KeyVal<T> implements AutoCloseable {
       return;
     }
     closed = true;
+    valCopy = null;
     proxy.deallocate(k);
     proxy.deallocate(v);
   }
@@ -112,7 +114,7 @@ final class KeyVal<T> implements AutoCloseable {
   Pointer valInMulti(final T val, final int elements) {
     final long ptrVal2SizeOff = MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE;
     ptrArray.putLong(ptrVal2SizeOff, elements); // ptrVal2.size
-    proxy.in(val, ptrVal); // ptrVal1.data
+    valCopy = proxy.in(val, ptrVal); // ptrVal1.data
     final long totalBufferSize = ptrVal.getLong(STRUCT_FIELD_OFFSET_SIZE);
     final long elemSize = totalBufferSize / elements;
     ptrVal.putLong(STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
