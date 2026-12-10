@@ -42,6 +42,15 @@ public final class DbiBuilder<T> {
   }
 
   /**
+   * The comparators used by {@link Stage2#withDefaultComparator()}: the proxy's Java comparator for
+   * the database's stored flags, or none for {@link DbiFlags#MDB_REVERSEKEY}.
+   */
+  static <T> ComparatorFactory<T> defaultComparatorFactory(final BufferProxy<T> proxy) {
+    // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
+    return flags -> flags.isSet(MDB_REVERSEKEY) ? null : proxy.getComparator(flags);
+  }
+
+  /**
    * Create the {@link Dbi} with the passed name.
    *
    * <p>The name will be converted into bytes using {@link StandardCharsets#UTF_8}.
@@ -366,9 +375,7 @@ public final class DbiBuilder<T> {
         final DbiBuilder<T> dbiBuilder, final ComparatorType comparatorType) {
       switch (comparatorType) {
         case DEFAULT:
-          // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
-          return flags ->
-              flags.isSet(MDB_REVERSEKEY) ? null : dbiBuilder.proxy.getComparator(flags);
+          return defaultComparatorFactory(dbiBuilder.proxy);
         case CALLBACK:
         case ITERATOR:
           return flags ->

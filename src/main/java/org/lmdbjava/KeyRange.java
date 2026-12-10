@@ -327,6 +327,11 @@ public final class KeyRange<T> {
    * is unbounded. The result is an ordinary range whose {@link #getType()} is the matching {@link
    * KeyRangeType}.
    *
+   * <p>The range's buffer type is taken from the first key set. If that key's declared type is a
+   * subtype of the {@link Dbi}'s buffer type, such as an {@code UnsafeBuffer} for a {@code
+   * Dbi<DirectBuffer>}, name the buffer type: {@code
+   * KeyRange.builder().<DirectBuffer>startInclusive(key)}.
+   *
    * @return a new builder (never null)
    */
   public static Builder builder() {
