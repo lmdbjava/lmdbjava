@@ -77,8 +77,8 @@ public final class Txn<T> implements AutoCloseable {
   /**
    * Aborts this transaction.
    *
-   * <p>LMDB's {@code mdb_txn_abort} first aborts and frees any open child transaction, so that child
-   * and its own descendants are then done and closing them makes no further native call.
+   * <p>LMDB's {@code mdb_txn_abort} first aborts and frees any open child transaction, so that
+   * child and its own descendants are then done and closing them makes no further native call.
    */
   public void abort() {
     if (SHOULD_CHECK) {

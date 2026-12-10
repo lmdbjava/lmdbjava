@@ -140,7 +140,9 @@ final class ByteBufHeapBufferTest {
     }
   }
 
-  /** The key found by {@code MDB_GET_BOTH} must survive garbage collection of the heap key's copy. */
+  /**
+   * The key found by {@code MDB_GET_BOTH} must survive garbage collection of the heap key's copy.
+   */
   @Test
   void cursorKeyAfterGetBothWithHeapKey() throws InterruptedException {
     try (Env<ByteBuf> env = openEnv()) {
