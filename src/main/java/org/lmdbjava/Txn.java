@@ -114,7 +114,7 @@ public final class Txn<T> implements AutoCloseable {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
-    if (state == READY) {
+    if (state == READY || state == RESET) {
       end();
       LIB.mdb_txn_abort(ptr);
     }

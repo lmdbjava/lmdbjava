@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.KeyRange.closed;
 import static org.lmdbjava.TestUtils.DB_1;
@@ -277,6 +278,22 @@ public final class TxnTest {
     txnRead.close();
     env.close();
     txnRead.close();
+  }
+
+  @Test
+  void txCloseAfterResetFreesReaderSlot() {
+    try (Env<ByteBuffer> notls =
+        create()
+            .setMapSize(256, ByteUnit.KIBIBYTES)
+            .setMaxReaders(1)
+            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+            .open(tempDir.createTempFile())) {
+      for (int i = 0; i < 3; i++) {
+        final Txn<ByteBuffer> txn = notls.txnRead();
+        txn.reset();
+        txn.close();
+      }
+    }
   }
 
   @Test
