@@ -55,6 +55,8 @@ public final class Dbi<T> {
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private final Comparator<T> comparator;
+  // Whether keys are in LMDB's default order, which prefix ranges rely on
+  private final boolean defaultKeyOrder;
   private final Env<T> env;
   private final byte[] name;
   private final Pointer ptr;
@@ -99,10 +101,13 @@ public final class Dbi<T> {
     ptr = dbiPtr.getPointer(0);
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
+    final List<DbiFlags> storedFlags = storedFlags(txn);
     this.comparator =
-        comparatorFactory == null
-            ? null
-            : comparatorFactory.create(DbiFlagSet.of(storedFlags(txn)));
+        comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    this.defaultKeyOrder =
+        !nativeCb
+            && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
+            && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final ComparatorCallback callback = createCallbackComparator(proxy);
@@ -364,6 +369,11 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @param range range of acceptable keys (not null)
    * @return iterator (never null)
+   * @throws IllegalArgumentException if the range is a prefix range and this database does not use
+   *     LMDB's default key order: it has {@link DbiFlags#MDB_REVERSEKEY} or {@link
+   *     DbiFlags#MDB_INTEGERKEY}, or this {@link Dbi} set a callback comparator. LMDB keeps one
+   *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
+   *     database is not detected, and prefix ranges must not be used on such a database.
    */
   public CursorIterable<T> iterate(final Txn<T> txn, final KeyRange<T> range) {
     if (SHOULD_CHECK) {
@@ -371,6 +381,11 @@ public final class Dbi<T> {
       requireNonNull(range);
       env.checkNotClosed();
       txn.checkReady();
+    }
+    if (!defaultKeyOrder && range.getType().isPrefix()) {
+      throw new IllegalArgumentException(
+          "Prefix ranges need LMDB's default key order, so are not supported for databases with "
+              + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");
     }
     return new CursorIterable<>(txn, this, range, comparator, proxy);
   }

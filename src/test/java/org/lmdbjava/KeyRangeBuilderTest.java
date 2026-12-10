@@ -100,7 +100,12 @@ final class KeyRangeBuilderTest {
         Arguments.of(
             "openBackward",
             KeyRange.builder().startExclusive(HIGH).stopExclusive(LOW).reverse().build(),
-            KeyRange.openBackward(HIGH, LOW)));
+            KeyRange.openBackward(HIGH, LOW)),
+        Arguments.of("prefix", KeyRange.builder().prefix(LOW).build(), KeyRange.prefix(LOW)),
+        Arguments.of(
+            "prefixBackward",
+            KeyRange.builder().prefix(LOW).reverse().build(),
+            KeyRange.prefixBackward(LOW)));
   }
 
   @ParameterizedTest(name = "{0}")

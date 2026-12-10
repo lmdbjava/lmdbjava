@@ -22,7 +22,9 @@ import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.UnsafeAccess.UNSAFE;
 
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -58,6 +60,18 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   private static final String FIELD_NAME_LENGTH = "length";
   private static final String NAME = "io.netty.buffer.PooledUnsafeDirectByteBuf";
   private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
+
+  /**
+   * Per-thread scratch buffer for {@link #prefixSuccessor}, grown as needed. It wraps a JDK direct
+   * buffer so the memory is reclaimed by GC and never needs releasing.
+   */
+  private static final ThreadLocal<ByteBuf> SUCCESSOR =
+      ThreadLocal.withInitial(() -> newSuccessor(64));
+
+  private static ByteBuf newSuccessor(final int capacity) {
+    return Unpooled.wrappedBuffer(ByteBuffer.allocateDirect(capacity));
+  }
+
   private final long lengthOffset;
   private final long addressOffset;
 
@@ -259,5 +273,47 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
     UNSAFE.putInt(buffer, lengthOffset, size);
     buffer.clear().writerIndex(size);
     return buffer;
+  }
+
+  @Override
+  boolean isEmpty(final ByteBuf buffer) {
+    return buffer.readableBytes() == 0;
+  }
+
+  @Override
+  protected boolean containsPrefix(final ByteBuf buffer, final ByteBuf prefixBuffer) {
+    final int length = prefixBuffer.readableBytes();
+    if (buffer.readableBytes() < length) {
+      return false;
+    }
+    return ByteBufUtil.equals(
+        buffer, buffer.readerIndex(), prefixBuffer, prefixBuffer.readerIndex(), length);
+  }
+
+  @Override
+  protected ByteBuf prefixSuccessor(final ByteBuf buffer) {
+    if (buffer == null) {
+      return null;
+    }
+    final int start = buffer.readerIndex();
+    for (int i = buffer.writerIndex() - 1; i >= start; i--) {
+      final byte b = buffer.getByte(i);
+      if (b != (byte) 0xFF) {
+        // Drop any trailing 0xFF bytes and increment the new last byte, giving the tight prefix
+        // successor (e.g. {0x01,0xFF} -> {0x02}).
+        final int length = i - start + 1;
+        ByteBuf successor = SUCCESSOR.get();
+        if (successor.capacity() < length) {
+          successor = newSuccessor(Math.max(length, successor.capacity() * 2));
+          SUCCESSOR.set(successor);
+        }
+        successor.setIndex(0, length);
+        successor.setBytes(0, buffer, start, length);
+        successor.setByte(length - 1, (byte) (b + 1));
+        return successor;
+      }
+    }
+    // Empty, or every byte is 0xFF: no successor exists.
+    return null;
   }
 }

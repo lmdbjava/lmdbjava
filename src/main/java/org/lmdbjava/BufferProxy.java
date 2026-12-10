@@ -161,4 +161,59 @@ public abstract class BufferProxy<T> {
   final Key<T> key() {
     return new Key<>(this);
   }
+
+  /**
+   * Test whether a buffer starts with the bytes of a prefix buffer. Used by prefix iteration (see
+   * {@link KeyRange#prefix(Object)}) for every entry visited, so implementations should be fast and
+   * should not allocate.
+   *
+   * <p>For both arguments, the bytes considered are those this proxy passes to LMDB in {@link
+   * #in(Object, Pointer)}, e.g. from position to limit for a {@link java.nio.ByteBuffer}. Bytes are
+   * compared for equality only, so signedness does not matter. The result must not depend on either
+   * buffer's byte order, which may differ between them: compare bytes, or read multi-byte words in
+   * one fixed order. Neither buffer may be modified.
+   *
+   * @param buffer the buffer to test (not null)
+   * @param prefixBuffer the prefix to look for (not null)
+   * @return true if the leading bytes of {@code buffer} equal all the bytes of {@code
+   *     prefixBuffer}; an empty prefix matches any buffer
+   */
+  protected abstract boolean containsPrefix(T buffer, T prefixBuffer);
+
+  /**
+   * Create the prefix successor of a buffer: the shortest key that is greater than every key
+   * starting with the buffer's bytes, using LMDB's default unsigned lexicographic byte order.
+   * Backward prefix iteration (see {@link KeyRange#prefixBackward(Object)}) seeks to it and then
+   * steps backward.
+   *
+   * <p>Drop any trailing {@code 0xFF} bytes, then increment the new last byte. For example {@code
+   * {0x01,0x02}} gives {@code {0x01,0x03}} and {@code {0x01,0xFF}} gives {@code {0x02}}. Return
+   * null if the buffer is empty or every byte is {@code 0xFF}, as no successor exists. The bytes
+   * considered are those this proxy passes to LMDB in {@link #in(Object, Pointer)}, and the input
+   * buffer must not be modified.
+   *
+   * <p>The result must be usable as a key with {@link #in(Object, Pointer)}. To avoid allocating on
+   * every backward prefix scan, implementations may return a per-thread scratch buffer. Callers
+   * must therefore use the result immediately, on the same thread, and must not release or retain
+   * it: it is only valid until the next call on that thread.
+   *
+   * @param buffer the prefix buffer (may be null, which gives null)
+   * @return the prefix successor, or null if none exists
+   */
+  protected abstract T prefixSuccessor(T buffer);
+
+  /**
+   * Whether a buffer has no bytes to pass to LMDB. The built-in proxies override this with a cheap
+   * check. This default asks {@link #in(Object, Pointer)} what size it would pass, so it always
+   * agrees with what LMDB receives, at the cost of a small native allocation.
+   *
+   * @param buffer the buffer to test (not null)
+   * @return true if the buffer is empty
+   */
+  boolean isEmpty(final T buffer) {
+    final Pointer val =
+        Library.RUNTIME.getMemoryManager().allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
+    in(buffer, val);
+    return val.getLong(STRUCT_FIELD_OFFSET_SIZE) == 0;
+  }
 }

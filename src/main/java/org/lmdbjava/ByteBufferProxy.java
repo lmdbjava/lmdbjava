@@ -102,6 +102,9 @@ public final class ByteBufferProxy {
     private static final ThreadLocal<ArrayDeque<ByteBuffer>> BUFFERS =
         withInitial(() -> new ArrayDeque<>(16));
 
+    /** Per-thread scratch buffer for {@link #prefixSuccessor}, grown as needed. */
+    private static final ThreadLocal<ByteBuffer> SUCCESSOR = withInitial(() -> allocateDirect(64));
+
     /**
      * Lexicographically compare two buffers.
      *
@@ -248,6 +251,68 @@ public final class ByteBufferProxy {
       final byte[] dest = new byte[buffer.limit()];
       buffer.get(dest, 0, buffer.limit());
       return dest;
+    }
+
+    @Override
+    boolean isEmpty(final ByteBuffer buffer) {
+      return buffer.remaining() == 0;
+    }
+
+    @Override
+    protected boolean containsPrefix(final ByteBuffer buffer, final ByteBuffer prefixBuffer) {
+      final int length = prefixBuffer.remaining();
+      if (buffer.remaining() < length) {
+        return false;
+      }
+      final int p1 = buffer.position();
+      final int p2 = prefixBuffer.position();
+      // getLong reads in each buffer's own byte order, which may differ, so read both words as
+      // big-endian before comparing them.
+      final boolean reverse1 = buffer.order() == LITTLE_ENDIAN;
+      final boolean reverse2 = prefixBuffer.order() == LITTLE_ENDIAN;
+      final int words = length / Long.BYTES * Long.BYTES;
+      for (int i = 0; i < words; i += Long.BYTES) {
+        final long w1 = buffer.getLong(p1 + i);
+        final long w2 = prefixBuffer.getLong(p2 + i);
+        if ((reverse1 ? reverseBytes(w1) : w1) != (reverse2 ? reverseBytes(w2) : w2)) {
+          return false;
+        }
+      }
+      for (int i = words; i < length; i++) {
+        if (buffer.get(p1 + i) != prefixBuffer.get(p2 + i)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    @Override
+    protected ByteBuffer prefixSuccessor(final ByteBuffer buffer) {
+      if (buffer == null) {
+        return null;
+      }
+      final int start = buffer.position();
+      for (int i = buffer.limit() - 1; i >= start; i--) {
+        final byte b = buffer.get(i);
+        if (b != (byte) 0xFF) {
+          // Drop any trailing 0xFF bytes and increment the new last byte, giving the tight prefix
+          // successor (e.g. {0x01,0xFF} -> {0x02}).
+          final int length = i - start + 1;
+          ByteBuffer successor = SUCCESSOR.get();
+          if (successor.capacity() < length) {
+            successor = allocateDirect(Math.max(length, successor.capacity() * 2));
+            SUCCESSOR.set(successor);
+          }
+          successor.clear().limit(length);
+          for (int j = 0; j < length - 1; j++) {
+            successor.put(j, buffer.get(start + j));
+          }
+          successor.put(length - 1, (byte) (b + 1));
+          return successor;
+        }
+      }
+      // Empty, or every byte is 0xFF: no successor exists.
+      return null;
     }
   }
 

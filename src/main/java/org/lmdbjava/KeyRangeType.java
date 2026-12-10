@@ -208,7 +208,27 @@ public enum KeyRangeType {
    * 2. With a range of 8 - 4, the keys would be 6 and 4. With a range of 9 - 4, the keys would be
    * 8, 6 and 4.
    */
-  BACKWARD_OPEN_CLOSED(false, true, false, true, true);
+  BACKWARD_OPEN_CLOSED(false, true, false, true, true),
+  /**
+   * Iterate forward over every key that starts with the bytes of the passed prefix.
+   *
+   * <p>The "start" value is required and is the prefix; an empty prefix matches every key. The
+   * "stop" value is ignored. Prefix ranges rely on LMDB's default unsigned lexicographic key order,
+   * so are not supported for databases with {@link DbiFlags#MDB_REVERSEKEY}, {@link
+   * DbiFlags#MDB_INTEGERKEY} or a native callback comparator.
+   *
+   * <p>In an example table with keys {@code [1,1]}, {@code [1,2]}, {@code [2,1]} and {@code [2,2]}
+   * and a prefix of {@code [1]}, the returned keys would be {@code [1,1]} and {@code [1,2]}.
+   */
+  FORWARD_PREFIX(true, true, true, false, false),
+  /**
+   * Iterate backward over every key that starts with the bytes of the passed prefix. See {@link
+   * #FORWARD_PREFIX}.
+   *
+   * <p>In the {@link #FORWARD_PREFIX} example table and with a prefix of {@code [1]}, the returned
+   * keys would be {@code [1,2]} and {@code [1,1]}.
+   */
+  BACKWARD_PREFIX(false, true, true, false, false);
 
   private final boolean directionForward;
   private final boolean startKeyRequired;
@@ -274,5 +294,15 @@ public enum KeyRangeType {
    */
   public boolean isStopKeyInclusive() {
     return stopKeyInclusive;
+  }
+
+  /**
+   * Whether this is a prefix range, {@link #FORWARD_PREFIX} or {@link #BACKWARD_PREFIX}, whose
+   * "start" key is the prefix.
+   *
+   * @return true for a prefix range
+   */
+  public boolean isPrefix() {
+    return this == FORWARD_PREFIX || this == BACKWARD_PREFIX;
   }
 }

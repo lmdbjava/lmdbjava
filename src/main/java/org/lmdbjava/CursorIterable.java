@@ -40,6 +40,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private final KeyVal<T> entry;
   private boolean iteratorReturned;
   private final KeyRange<T> range;
+  private final BufferProxy<T> proxy;
 
   CursorIterable(
       final Txn<T> txn,
@@ -49,6 +50,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       final BufferProxy<T> proxy) {
     this.cursor = dbi.openCursor(txn);
     this.range = range;
+    this.proxy = proxy;
     this.entry = new KeyVal<>();
 
     try {
@@ -98,6 +100,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private final class RangeIterator implements Iterator<KeyVal<T>> {
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
+    private final boolean prefixRange = type.isPrefix();
     private boolean positioned;
     private boolean pending;
     private boolean exhausted;
@@ -150,7 +153,32 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       if (!type.isStartKeyRequired()) {
         return forward ? cursor.first() : cursor.last();
       }
+      if (prefixRange) {
+        return positionPrefix();
+      }
       return forward ? positionForward() : positionBackward();
+    }
+
+    /**
+     * Moves to the first key with the prefix in iteration order, or to a key without it if there is
+     * none, which {@link #withinStop()} then rejects.
+     */
+    private boolean positionPrefix() {
+      final T prefix = range.getStart();
+      if (proxy.isEmpty(prefix)) {
+        return forward ? cursor.first() : cursor.last();
+      }
+      if (forward) {
+        // The prefix itself sorts before every key that starts with it.
+        return cursor.get(prefix, MDB_SET_RANGE);
+      }
+      // Seek to the first key after every key with the prefix, then step back onto the last one.
+      // The successor may be a per-thread scratch buffer, so it is used straight away.
+      final T successor = proxy.prefixSuccessor(prefix);
+      if (successor != null && cursor.get(successor, MDB_SET_RANGE)) {
+        return cursor.prev();
+      }
+      return cursor.last();
     }
 
     private boolean positionForward() {
@@ -183,7 +211,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     private boolean withinStop() {
       if (!type.isStopKeyRequired()) {
-        return true;
+        // Prefix ranges have no stop key: they end at the first key without the prefix.
+        return !prefixRange || proxy.containsPrefix(cursor.key(), range.getStart());
       }
       final int c = rangeComparator.compareToStopKey();
       if (forward) {
@@ -287,7 +316,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       // Allocate buffers for use with the start/stop keys if required.
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
-      startKey = createKey(range.getStart(), proxy);
+      // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
+      startKey = range.getType().isPrefix() ? null : createKey(range.getStart(), proxy);
       stopKey = createKey(range.getStop(), proxy);
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
