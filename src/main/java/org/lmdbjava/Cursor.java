@@ -34,7 +34,13 @@ import jnr.ffi.Pointer;
 import jnr.ffi.byref.NativeLongByReference;
 
 /**
- * A cursor handle.
+ * A cursor handle for iterating through the key-value pairs of a {@link Dbi}.
+ *
+ * <p>A cursor belongs to a {@link Txn}. LMDB frees a read-write transaction's cursors when it
+ * commits or aborts, so {@link #close()} is optional for them, but if called it must be before the
+ * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
+ * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
+ * cursor, for example with try-with-resources, is good practice.
  *
  * @param <T> buffer type
  */

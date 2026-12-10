@@ -51,7 +51,17 @@ import org.lmdbjava.Library.MDB_envinfo;
 import org.lmdbjava.Library.MDB_stat;
 
 /**
- * LMDB environment.
+ * An LMDB environment, holding one or more databases ({@link Dbi}s). It supports one write
+ * transaction at a time and many concurrent read transactions.
+ *
+ * <p><strong>Warning:</strong> LMDB's performance comes from direct memory access, which requires
+ * strict adherence to the contracts of environments, databases, transactions and cursors. Misusing
+ * them can crash the JVM rather than throw an exception.
+ *
+ * <p>By default LmdbJava checks some of these contracts, for example refusing to close an
+ * environment with open transactions. These checks are a diagnostic aid, not a guarantee, and may
+ * be disabled with the {@link #DISABLE_CHECKS_PROP} system property. The caller remains responsible
+ * for not closing an environment while it is in use.
  *
  * @param <T> buffer type
  */
@@ -153,10 +163,24 @@ public final class Env<T> implements AutoCloseable {
    * <p>Will silently return if already closed or never opened. Concurrent calls close the native
    * environment once.
    *
-   * <p>All transactions and cursors must be closed first, and no other thread may be using this
-   * environment. Otherwise the JVM may crash, possibly later and on another thread. {@link
-   * AlreadyClosedException} reports some later uses of a closed environment, but it is a
-   * diagnostic, not a guarantee.
+   * <p>Before and during this call, the caller must ensure that:
+   *
+   * <ul>
+   *   <li>every {@link Txn} obtained from this environment has been closed, and when one was closed
+   *       on another thread, that close happens-before this call
+   *   <li>no other thread is using this environment or any handle derived from it, including
+   *       opening a transaction or reading with {@link Dbi#get}
+   * </ul>
+   *
+   * <p>Breaking this contract is undefined behaviour that can crash the JVM, possibly later and on
+   * another thread, rather than throw an exception. {@code mdb_env_close} unmaps the memory map, so
+   * a transaction still starting or in use on another thread reads freed memory. If an environment
+   * must be closed while readers may be active, serialise the close against them in the
+   * application, for example with a read-write lock where each reader holds the read lock for the
+   * whole of its transaction and the close holds the write lock.
+   *
+   * <p>{@link AlreadyClosedException} and {@link EnvInUseException} report some misuse when checks
+   * are enabled, but they are a diagnostic, not a guarantee.
    *
    * @throws EnvInUseException if checks are enabled and transactions are still open
    */
