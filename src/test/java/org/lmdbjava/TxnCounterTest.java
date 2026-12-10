@@ -89,6 +89,15 @@ final class TxnCounterTest {
   }
 
   @Test
+  void childEndedWithParentNoLongerCounted() {
+    final Txn<ByteBuffer> txn = env.txnWrite();
+    env.txn(txn);
+    txn.commit();
+    env.close();
+    assertThat(env.isClosed()).isTrue();
+  }
+
+  @Test
   void abortedTxnNoLongerCounted() {
     final Txn<ByteBuffer> txn = env.txnRead();
     txn.abort();
