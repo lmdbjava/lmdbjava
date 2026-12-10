@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -56,8 +56,11 @@ public final class Txn<T> implements AutoCloseable {
     }
     this.env = env;
     this.parent = parent;
-    if (parent != null && parent.isReadOnly() != this.readOnly) {
-      throw new IncompatibleParent();
+    if (parent != null) {
+      parent.checkReady();
+      if (parent.isReadOnly() != this.readOnly) {
+        throw new IncompatibleParent();
+      }
     }
     final Pointer txnPtr = allocateDirect(RUNTIME, ADDRESS);
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;

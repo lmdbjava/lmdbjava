@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static com.jakewharton.byteunits.BinaryByteUnit.KIBIBYTES;
@@ -321,6 +320,16 @@ public final class TxnTest {
               }
             })
         .isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void txParentDeniedIfParentCommitted() {
+    try (Txn<ByteBuffer> txRoot = env.txnWrite()) {
+      txRoot.commit();
+      try (Txn<ByteBuffer> txLive = env.txnWrite()) {
+        assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(NotReadyException.class);
+      }
+    }
   }
 
   @Test

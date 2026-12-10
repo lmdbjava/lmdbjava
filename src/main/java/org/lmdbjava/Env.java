@@ -414,9 +414,14 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Obtain a transaction with the requested parent and flags.
    *
+   * <p>A parent must be ready. LMDB frees a committed or aborted transaction, and the next
+   * transaction may reuse its memory, so a child begun on it would be nested in that unrelated
+   * transaction.
+   *
    * @param parent parent transaction (may be null if no parent)
    * @param flags applicable flags (eg for a reusable, read-only transaction)
    * @return a transaction (never null)
+   * @throws Txn.NotReadyException if the parent has been committed or aborted
    */
   public Txn<T> txn(final Txn<T> parent, final TxnFlags... flags) {
     if (closed) {
