@@ -15,6 +15,12 @@
  */
 package org.lmdbjava;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
+import static org.lmdbjava.Env.create;
+import static org.lmdbjava.TestUtils.DB_1;
+
 import java.nio.ByteOrder;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -26,8 +32,21 @@ import org.agrona.MutableDirectBuffer;
 import org.agrona.concurrent.UnsafeBuffer;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava.ByteBufferProxy.BufferMustBeDirectException;
 
 class DirectBufferProxyTest {
+
+  @Test
+  void buffersMustBeDirect() {
+    try (TempDir tempDir = new TempDir();
+        Env<DirectBuffer> env = create(PROXY_DB).setMaxReaders(1).open(tempDir.createTempDir())) {
+      final Dbi<DirectBuffer> db =
+          env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final UnsafeBuffer key = new UnsafeBuffer(new byte[Integer.BYTES]);
+      final UnsafeBuffer val = new UnsafeBuffer(new byte[Integer.BYTES]);
+      assertThatThrownBy(() -> db.put(key, val)).isInstanceOf(BufferMustBeDirectException.class);
+    }
+  }
 
   @Test
   public void verifyComparators_int() {
