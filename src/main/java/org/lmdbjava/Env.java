@@ -686,8 +686,8 @@ public final class Env<T> implements AutoCloseable {
    * The environment cannot close while its transactions are open.
    *
    * <p>Thrown only when checks are enabled. A transaction closed on another thread counts as open
-   * until that close happens-before {@link Env#close()}, for example through {@link
-   * Thread#join()} or {@link java.util.concurrent.ExecutorService#awaitTermination}.
+   * until that close happens-before {@link Env#close()}, for example through {@link Thread#join()}
+   * or {@link java.util.concurrent.ExecutorService#awaitTermination}.
    */
   public static final class EnvInUseException extends LmdbException {
 
@@ -706,8 +706,8 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Object has already been closed and the operation is therefore prohibited.
    *
-   * <p>Detection is best-effort: it is not reliable when another thread closes the {@link Env},
-   * and does not occur when checks are disabled.
+   * <p>Detection is best-effort: it is not reliable when another thread closes the {@link Env}, and
+   * does not occur when checks are disabled.
    */
   public static final class AlreadyClosedException extends LmdbException {
 

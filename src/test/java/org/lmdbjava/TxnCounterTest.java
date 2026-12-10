@@ -30,10 +30,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
-import org.lmdbjava.Env.AlreadyClosedException;
-import org.lmdbjava.Env.EnvInUseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Env.EnvInUseException;
 
 final class TxnCounterTest {
 

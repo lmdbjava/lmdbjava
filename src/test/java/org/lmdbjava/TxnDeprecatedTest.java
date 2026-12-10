@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.IncompatibleParent;
 
