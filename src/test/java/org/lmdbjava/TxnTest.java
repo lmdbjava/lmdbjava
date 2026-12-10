@@ -311,6 +311,36 @@ public final class TxnTest {
   }
 
   @Test
+  void txChildEndsWithParentAbort() {
+    final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
+    try (Txn<ByteBuffer> txRoot = env.txnWrite();
+        Txn<ByteBuffer> txChild = env.txn(txRoot)) {
+      db.put(txChild, bb(1), bb(1));
+      txRoot.abort();
+      assertThat(txChild.getState()).isEqualTo(DONE);
+    }
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      assertThat(db.get(txn, bb(1))).isNull();
+    }
+  }
+
+  @Test
+  void txChildEndsWithParentCommit() {
+    final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
+    try (Txn<ByteBuffer> txRoot = env.txnWrite();
+        Txn<ByteBuffer> txChild = env.txn(txRoot);
+        Txn<ByteBuffer> txGrandchild = env.txn(txChild)) {
+      db.put(txGrandchild, bb(1), bb(1));
+      txRoot.commit();
+      assertThat(txChild.getState()).isEqualTo(DONE);
+      assertThat(txGrandchild.getState()).isEqualTo(DONE);
+    }
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      assertThat(db.get(txn, bb(1))).isNotNull();
+    }
+  }
+
+  @Test
   void txParentDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {

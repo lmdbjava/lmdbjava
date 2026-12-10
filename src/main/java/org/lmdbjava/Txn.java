@@ -44,6 +44,7 @@ public final class Txn<T> implements AutoCloseable {
   private final Pointer ptr;
   private final boolean readOnly;
   private final Env<T> env;
+  private Txn<T> child;
   private State state;
 
   Txn(final Env<T> env, final Txn<T> parent, final BufferProxy<T> proxy, final TxnFlags... flags) {
@@ -66,22 +67,31 @@ public final class Txn<T> implements AutoCloseable {
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;
     checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flagsMask, txnPtr));
     ptr = txnPtr.getPointer(0);
+    if (parent != null) {
+      parent.child = this;
+    }
 
     state = READY;
   }
 
-  /** Aborts this transaction. */
+  /**
+   * Aborts this transaction.
+   *
+   * <p>LMDB's {@code mdb_txn_abort} first aborts and frees any open child transaction, so that child
+   * and its own descendants are then done and closing them makes no further native call.
+   */
   public void abort() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
     checkReady();
-    state = DONE;
+    end();
     LIB.mdb_txn_abort(ptr);
   }
 
   /**
-   * Closes this transaction by aborting if not already committed.
+   * Closes this transaction by aborting if not already committed. As with {@link #abort()}, any
+   * open child transaction is then done.
    *
    * <p>Closing the transaction will invoke {@link BufferProxy#deallocate(java.lang.Object)} for
    * each read-only buffer (ie the key and value).
@@ -95,19 +105,25 @@ public final class Txn<T> implements AutoCloseable {
       return;
     }
     if (state == READY) {
+      end();
       LIB.mdb_txn_abort(ptr);
     }
     keyVal.close();
     state = RELEASED;
   }
 
-  /** Commits this transaction. */
+  /**
+   * Commits this transaction.
+   *
+   * <p>LMDB's {@code mdb_txn_commit} first commits and frees any open child transaction, so that
+   * child and its own descendants are then done and closing them makes no further native call.
+   */
   public void commit() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
     checkReady();
-    state = DONE;
+    end();
     checkRc(LIB.mdb_txn_commit(ptr));
   }
 
@@ -234,6 +250,16 @@ public final class Txn<T> implements AutoCloseable {
    */
   State getState() {
     return state;
+  }
+
+  private void end() {
+    state = DONE;
+    if (child != null) {
+      child.end();
+    }
+    if (parent != null && parent.child == this) {
+      parent.child = null;
+    }
   }
 
   KeyVal<T> kv() {
