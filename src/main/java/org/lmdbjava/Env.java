@@ -147,6 +147,10 @@ public final class Env<T> implements AutoCloseable {
     comparators.remove(dbi.address());
   }
 
+  ComparatorCallback callbackComparator(final Pointer dbi) {
+    return comparators.get(dbi.address());
+  }
+
   /**
    * Close the handle.
    *
@@ -389,16 +393,21 @@ public final class Env<T> implements AutoCloseable {
    * @return a database that is ready to use
    * @deprecated Instead use {@link Env#createDbi()}
    *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and default
-   *     {@link Comparator} that is not invoked from native code.
+   *     {@link Comparator} that is not invoked from native code, as {@link
+   *     DbiBuilder.Stage2#withDefaultComparator()} does.
+   *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
+   *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
+   *     order.
    */
   @Deprecated()
   public Dbi<T> openDbi(final String name, final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), null, false, flags);
+    return openDbi(Dbi.getNameBytes(name), flags);
   }
 
   /**
    * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons. If null, LMDB's
+   * @param comparator custom comparator for cursor start/stop key comparisons ({@link
+   *     Dbi#iterate(Txn, KeyRange)} says when LMDB compares them instead). If null, LMDB's
    *     comparator will be used.
    * @param flags to open the database with
    * @return a database that is ready to use
@@ -419,8 +428,9 @@ public final class Env<T> implements AutoCloseable {
 
   /**
    * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons and optionally for
-   *     LMDB to call back to. If null, LMDB's comparator will be used.
+   * @param comparator custom comparator for cursor start/stop key comparisons ({@link
+   *     Dbi#iterate(Txn, KeyRange)} says when LMDB compares them instead) and optionally for LMDB
+   *     to call back to. If null, LMDB's comparator will be used.
    * @param nativeCb whether LMDB native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
@@ -446,11 +456,14 @@ public final class Env<T> implements AutoCloseable {
    * @return a database that is ready to use
    * @deprecated Instead use {@link Env#createDbi()}
    *     <p>Convenience method that opens a {@link Dbi} with a default {@link Comparator} that is
-   *     not invoked from native code.
+   *     not invoked from native code, as {@link DbiBuilder.Stage2#withDefaultComparator()} does.
+   *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
+   *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
+   *     order.
    */
   @Deprecated()
   public Dbi<T> openDbi(final byte[] name, final DbiFlags... flags) {
-    return openDbi(name, null, false, flags);
+    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(proxy), false, flags);
   }
 
   /**
@@ -486,9 +499,17 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
+    return openDbiInOwnTxn(name, factory(comparator), nativeCb, flags);
+  }
+
+  private Dbi<T> openDbiInOwnTxn(
+      final byte[] name,
+      final ComparatorFactory<T> comparatorFactory,
+      final boolean nativeCb,
+      final DbiFlags... flags) {
     try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
       final Dbi<T> dbi =
-          new Dbi<>(this, txn, name, factory(comparator), nativeCb, proxy, DbiFlagSet.of(flags));
+          new Dbi<>(this, txn, name, comparatorFactory, nativeCb, proxy, DbiFlagSet.of(flags));
       txn.commit(); // even RO Txns require a commit to retain Dbi in Env
       return dbi;
     }
@@ -511,9 +532,9 @@ public final class Env<T> implements AutoCloseable {
    *     <code>true</code>. This is usually avoided due to the overhead of native code calling back
    *     into Java. It is instead highly recommended to set the correct {@link DbiFlags} to allow
    *     the native library to correctly order the intended keys.
-   *     <p>A default comparator will be provided if <code>null</code> is passed as the comparator.
-   *     If a custom comparator is provided, it must strictly match the lexicographical order of
-   *     keys in the native LMDB database.
+   *     <p>If <code>null</code> is passed as the comparator, LMDB compares start/stop keys. If a
+   *     custom comparator is provided, it must strictly match the lexicographical order of keys in
+   *     the native LMDB database.
    *     <p>This method (and its overloaded convenience variants) must not be called from concurrent
    *     threads.
    */
