@@ -120,6 +120,16 @@ public final class DbiTest {
   }
 
   @Test
+  void reserveRejectedForByteArrays() {
+    final Dbi<byte[]> db =
+        envBa.createDbi().setDbName(DB_1).withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+    try (Txn<byte[]> txn = envBa.txnWrite()) {
+      assertThatThrownBy(() -> db.reserve(txn, new byte[] {1}, 8))
+          .isInstanceOf(UnsupportedOperationException.class);
+    }
+  }
+
+  @Test
   void nameWithNulRejected() {
     final byte[] name = {'a', 0, 'b'};
     assertThatThrownBy(

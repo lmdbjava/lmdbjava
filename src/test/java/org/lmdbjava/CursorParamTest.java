@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
@@ -107,10 +106,13 @@ public final class CursorParamTest {
           c.put(set(1), set(2), MDB_NOOVERWRITE);
           c.put(set(3), set(4));
           c.put(set(5), set(6));
-          // we cannot set the value for ByteArrayProxy
-          // but the key is still valid.
-          final T valForKey7 = c.reserve(set(7), BYTES);
-          set(valForKey7, 8);
+          // byte arrays cannot refer to LMDB memory, so cannot reserve
+          if (this instanceof ByteArrayRunner) {
+            c.put(set(7), set(8));
+          } else {
+            final T valForKey7 = c.reserve(set(7), BYTES);
+            set(valForKey7, 8);
+          }
 
           // check MDB_SET operations
           final T key3 = set(3);
@@ -120,9 +122,7 @@ public final class CursorParamTest {
           final T key6 = set(6);
           assertThat(c.get(key6, MDB_SET_RANGE)).isTrue();
           assertThat(get(c.key())).isEqualTo(7);
-          if (!(this instanceof ByteArrayRunner)) {
-            assertThat(get(c.val())).isEqualTo(8);
-          }
+          assertThat(get(c.val())).isEqualTo(8);
           final T key999 = set(999);
           assertThat(c.get(key999, MDB_SET_KEY)).isFalse();
 
@@ -147,9 +147,7 @@ public final class CursorParamTest {
           // are valid within same txn and across cursor movement
           // MDB_LAST
           assertThat(mdb1).isEqualTo(7);
-          if (!(this instanceof ByteArrayRunner)) {
-            assertThat(mdb2).isEqualTo(8);
-          }
+          assertThat(mdb2).isEqualTo(8);
 
           // MDB_PREV
           assertThat(mdb3).isEqualTo(5);
@@ -157,9 +155,7 @@ public final class CursorParamTest {
 
           // MDB_NEXT
           assertThat(mdb5).isEqualTo(7);
-          if (!(this instanceof ByteArrayRunner)) {
-            assertThat(mdb6).isEqualTo(8);
-          }
+          assertThat(mdb6).isEqualTo(8);
 
           // MDB_FIRST
           assertThat(mdb7).isEqualTo(1);

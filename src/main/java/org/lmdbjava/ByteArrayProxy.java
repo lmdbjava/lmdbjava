@@ -140,8 +140,8 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   @Override
   protected Pointer in(final byte[] buffer, final int size, final Pointer ptr) {
-    // cannot reserve for byte arrays
-    return null;
+    throw new UnsupportedOperationException(
+        "MDB_RESERVE is not supported for byte arrays, which cannot refer to LMDB memory");
   }
 
   @Override
