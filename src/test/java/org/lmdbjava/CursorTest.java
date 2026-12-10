@@ -93,6 +93,22 @@ public final class CursorTest {
   }
 
   @Test
+  void closedCursorRejectsPutMultiple() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
+            .open();
+    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      final Cursor<ByteBuffer> c = db.openCursor(txn);
+      c.close();
+      assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), 1, MDB_MULTIPLE))
+          .isInstanceOf(ClosedException.class);
+    }
+  }
+
+  @Test
   void closedEnvRejectsSeekFirstCall() {
     assertThatThrownBy(
             () -> {

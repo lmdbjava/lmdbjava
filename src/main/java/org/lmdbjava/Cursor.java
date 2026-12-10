@@ -374,6 +374,7 @@ public final class Cursor<T> implements AutoCloseable {
       requireNonNull(key);
       requireNonNull(val);
       env.checkNotClosed();
+      checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
       if (!putFlagSet.isSet(MDB_MULTIPLE)) {
