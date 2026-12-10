@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.SeekOp.MDB_NEXT_NODUP;
 
 import java.util.Comparator;
 import java.util.Iterator;
@@ -40,6 +41,13 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private boolean iteratorReturned;
   private final KeyRange<T> range;
   private final BufferProxy<T> proxy;
+  // In a read-only transaction LMDB returns keys at fixed addresses in the memory map, so the end
+  // of a long range is found once, with a second cursor, and then recognised by its key's address
+  private static final int COMPARISONS_BEFORE_ADDRESS = 32;
+  private final boolean stopByAddress;
+  private final Txn<T> txn;
+  private final Dbi<T> dbi;
+  private final Comparator<T> comparator;
 
   CursorIterable(
       final Txn<T> txn,
@@ -50,20 +58,27 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     this.cursor = dbi.openCursor(txn);
     this.range = range;
     this.proxy = proxy;
+    this.stopByAddress = txn.isReadOnly() && range.getType().isStopKeyRequired();
+    this.txn = txn;
+    this.dbi = dbi;
+    this.comparator = comparator;
     this.entry = new KeyVal<>();
 
     try {
-      if (comparator != null) {
-        // User supplied Java-side comparator so use that
-        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor);
-      } else {
-        // No Java-side comparator, so call down to LMDB to do the comparison
-        this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
-      }
+      this.rangeComparator = rangeComparator(cursor);
     } catch (final RuntimeException | Error e) {
       cursor.close();
       throw e;
     }
+  }
+
+  private RangeComparator rangeComparator(final Cursor<T> c) {
+    if (comparator != null) {
+      // User supplied Java-side comparator so use that
+      return new JavaRangeComparator<>(range, comparator, c);
+    }
+    // No Java-side comparator, so call down to LMDB to do the comparison
+    return new LmdbRangeComparator<>(txn, dbi, c, range, proxy);
   }
 
   @Override
@@ -100,6 +115,11 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
+    private final org.lmdbjava.KeyVal<T> cursorKeyVal = cursor.keyVal();
+    private int comparisonsLeft = COMPARISONS_BEFORE_ADDRESS;
+    private boolean stopAddressKnown;
+    // Key address of the first entry past the stop key, or 0 if there is none
+    private long stopAddress;
     private boolean positioned;
     private boolean pending;
     private boolean exhausted;
@@ -109,9 +129,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     public boolean hasNext() {
       if (!pending && !exhausted) {
         removable = false;
-        final boolean found = positioned ? step() : position();
-        positioned = true;
-        pending = found && withinStop();
+        if (positioned) {
+          pending = step() && withinStop();
+        } else {
+          positioned = true;
+          pending = position() && withinStop();
+        }
         exhausted = !pending;
       }
       return pending;
@@ -210,7 +233,57 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       return found;
     }
 
+    /**
+     * Find the key address of the first entry, in iteration order, whose key is past the stop key,
+     * or 0 if there is none. A second cursor is used, so this one keeps its place.
+     */
+    private long findStopAddress() {
+      try (Cursor<T> c = dbi.openCursor(txn);
+          RangeComparator cmp = rangeComparator(c)) {
+        final boolean inclusive = type.isStopKeyInclusive();
+        boolean found = c.get(range.getStop(), MDB_SET_RANGE);
+        if (forward) {
+          // Found the first key >= stop, which ends the range unless it equals an inclusive stop
+          if (found && inclusive && cmp.compareToStopKey() == 0) {
+            found = c.seek(MDB_NEXT_NODUP);
+          }
+        } else if (!found) {
+          // Every key is below the stop key, so the range ends at the last
+          found = c.last();
+        } else if (inclusive || cmp.compareToStopKey() != 0) {
+          // The key before the first key >= stop ends the range, unless an exclusive stop is found
+          found = c.prev();
+        }
+        return found ? c.keyVal().keyAddress() : 0;
+      } catch (final RuntimeException e) {
+        throw e;
+      } catch (final Exception e) {
+        throw new IllegalStateException(e);
+      }
+    }
+
     private boolean withinStop() {
+      if (!stopByAddress) {
+        return withinStopByComparison();
+      }
+      if (stopAddressKnown) {
+        // Map addresses are never 0, so with no entry past the stop key every entry is within it
+        return cursorKeyVal.keyAddress() != stopAddress;
+      }
+      return withinStopCounting();
+    }
+
+    /** Short ranges are compared throughout; long ones switch to comparing addresses. */
+    private boolean withinStopCounting() {
+      final boolean within = withinStopByComparison();
+      if (within && --comparisonsLeft == 0) {
+        stopAddress = findStopAddress();
+        stopAddressKnown = true;
+      }
+      return within;
+    }
+
+    private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
         return !prefixRange || proxy.containsPrefix(cursor.key(), range.getStart());
