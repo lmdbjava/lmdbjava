@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,9 +23,6 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
 
   /** An immutable empty {@link DbiFlagSet}. */
   DbiFlagSet EMPTY = DbiFlagSetImpl.EMPTY;
-
-  /** The set of {@link DbiFlags} that indicate unsigned integer keys are being used. */
-  DbiFlagSet INTEGER_KEY_FLAGS = DbiFlagSet.of(DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_INTEGERDUP);
 
   /**
    * Gets the immutable empty {@link DbiFlagSet} instance.

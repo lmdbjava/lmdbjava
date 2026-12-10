@@ -39,6 +39,7 @@ import java.util.List;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
 import jnr.ffi.byref.PointerByReference;
+import org.lmdbjava.DbiBuilder.ComparatorFactory;
 import org.lmdbjava.Library.ComparatorCallback;
 import org.lmdbjava.Library.MDB_stat;
 
@@ -71,13 +72,13 @@ public final class Dbi<T> {
       final Env<T> env,
       final Txn<T> txn,
       final byte[] name,
-      final Comparator<T> comparator,
+      final ComparatorFactory<T> comparatorFactory,
       final boolean nativeCb,
       final BufferProxy<T> proxy,
       final DbiFlagSet dbiFlagSet) {
 
     if (SHOULD_CHECK) {
-      if (nativeCb && comparator == null) {
+      if (nativeCb && comparatorFactory == null) {
         throw new IllegalArgumentException("Is nativeCb is true, you must supply a comparator");
       }
       requireNonNull(env);
@@ -90,11 +91,16 @@ public final class Dbi<T> {
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
     this.proxy = proxy;
-    this.comparator = comparator;
     this.dbiFlagSet = dbiFlagSet;
     final Pointer dbiPtr = allocateDirect(RUNTIME, ADDRESS);
     checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiPtr));
     ptr = dbiPtr.getPointer(0);
+    // An existing database keeps the flags it was created with, whatever flags were requested,
+    // so its comparator must be chosen from the flags LMDB stored
+    this.comparator =
+        comparatorFactory == null
+            ? null
+            : comparatorFactory.create(DbiFlagSet.of(storedFlags(txn)));
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final ComparatorCallback callback = createCallbackComparator(proxy);
@@ -369,10 +375,13 @@ public final class Dbi<T> {
    * @return the list of flags this Dbi was created with
    */
   public List<DbiFlags> listFlags(final Txn<T> txn) {
-    // TODO we could just return what is in dbiFlagSet, rather than hitting LMDB.
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
+    return storedFlags(txn);
+  }
+
+  private List<DbiFlags> storedFlags(final Txn<T> txn) {
     final IntByReference resultPtr = new IntByReference();
     checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, resultPtr));
 

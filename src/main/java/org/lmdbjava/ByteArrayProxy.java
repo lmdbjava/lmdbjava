@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,9 +16,11 @@
 package org.lmdbjava;
 
 import static java.lang.Math.min;
+import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Library.RUNTIME;
 
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Comparator;
 import jnr.ffi.Pointer;
@@ -65,6 +67,44 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
     return o1.length - o2.length;
   }
 
+  /**
+   * Compare two byte arrays holding unsigned integer keys in native byte order, as used by {@link
+   * DbiFlags#MDB_INTEGERKEY}.
+   *
+   * @param o1 left operand (required)
+   * @param o2 right operand (required)
+   * @return as specified by {@link Comparable} interface
+   */
+  public static int compareAsIntegerKeys(final byte[] o1, final byte[] o2) {
+    requireNonNull(o1);
+    requireNonNull(o2);
+    if (o1.length != o2.length) {
+      throw new RuntimeException(
+          "Length mismatch, len1: "
+              + o1.length
+              + ", len2: "
+              + o2.length
+              + ". Lengths must be identical and either 4 or 8 bytes.");
+    }
+    if (o1.length == Long.BYTES) {
+      return Long.compareUnsigned(nativeValue(o1), nativeValue(o2));
+    } else if (o1.length == Integer.BYTES) {
+      return Integer.compareUnsigned((int) nativeValue(o1), (int) nativeValue(o2));
+    } else {
+      return compareLexicographically(o1, o2);
+    }
+  }
+
+  private static long nativeValue(final byte[] bytes) {
+    final boolean littleEndian = ByteOrder.nativeOrder() == LITTLE_ENDIAN;
+    long value = 0;
+    for (int i = 0; i < bytes.length; i++) {
+      final int index = littleEndian ? bytes.length - 1 - i : i;
+      value = (value << Byte.SIZE) | Byte.toUnsignedInt(bytes[index]);
+    }
+    return value;
+  }
+
   @Override
   protected byte[] allocate() {
     return new byte[0];
@@ -82,7 +122,11 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   @Override
   public Comparator<byte[]> getComparator(final DbiFlagSet dbiFlagSet) {
-    return ByteArrayProxy::compareLexicographically;
+    if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
+      return ByteArrayProxy::compareAsIntegerKeys;
+    } else {
+      return ByteArrayProxy::compareLexicographically;
+    }
   }
 
   @Override

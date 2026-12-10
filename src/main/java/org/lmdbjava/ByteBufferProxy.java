@@ -229,7 +229,7 @@ public final class ByteBufferProxy {
 
     @Override
     public Comparator<ByteBuffer> getComparator(final DbiFlagSet dbiFlagSet) {
-      if (dbiFlagSet.areAnySet(DbiFlagSet.INTEGER_KEY_FLAGS)) {
+      if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
         return AbstractByteBufferProxy::compareAsIntegerKeys;
       } else {
         return AbstractByteBufferProxy::compareLexicographically;

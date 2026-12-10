@@ -43,6 +43,7 @@ import java.util.stream.Collectors;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
 import jnr.ffi.byref.PointerByReference;
+import org.lmdbjava.DbiBuilder.ComparatorFactory;
 import org.lmdbjava.Library.ComparatorCallback;
 import org.lmdbjava.Library.MDB_envinfo;
 import org.lmdbjava.Library.MDB_stat;
@@ -130,6 +131,10 @@ public final class Env<T> implements AutoCloseable {
   @Deprecated
   public static Env<ByteBuffer> open(final File path, final int size, final EnvFlags... flags) {
     return new Builder<>(PROXY_OPTIMAL).setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
+  }
+
+  private static <T> ComparatorFactory<T> factory(final Comparator<T> comparator) {
+    return comparator == null ? null : flags -> comparator;
   }
 
   void keepComparator(final Pointer dbi, final ComparatorCallback comparator) {
@@ -481,7 +486,7 @@ public final class Env<T> implements AutoCloseable {
       final DbiFlags... flags) {
     try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
       final Dbi<T> dbi =
-          new Dbi<>(this, txn, name, comparator, nativeCb, proxy, DbiFlagSet.of(flags));
+          new Dbi<>(this, txn, name, factory(comparator), nativeCb, proxy, DbiFlagSet.of(flags));
       txn.commit(); // even RO Txns require a commit to retain Dbi in Env
       return dbi;
     }
@@ -517,7 +522,7 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    return new Dbi<>(this, txn, name, comparator, nativeCb, proxy, DbiFlagSet.of(flags));
+    return new Dbi<>(this, txn, name, factory(comparator), nativeCb, proxy, DbiFlagSet.of(flags));
   }
 
   /**

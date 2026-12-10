@@ -187,7 +187,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
   @Override
   public Comparator<ByteBuf> getComparator(final DbiFlagSet dbiFlagSet) {
-    if (dbiFlagSet.areAnySet(DbiFlagSet.INTEGER_KEY_FLAGS)) {
+    if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
       return ByteBufProxy::compareAsIntegerKeys;
     } else {
       return ByteBufProxy::compareLexicographically;

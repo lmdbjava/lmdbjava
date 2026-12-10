@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 package org.lmdbjava;
+
+import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -221,6 +223,9 @@ public final class DbiBuilder<T> {
      * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
      * Stage3#addDbiFlag(DbiFlags)}.
      *
+     * <p>An existing database keeps the flags it was created with, so these flags only take effect
+     * when the database is created.
+     *
      * @param dbiFlags to open the database with. A null {@link Collection} will just clear all set
      *     flags. Null items are ignored.
      * @return This builder instance.
@@ -239,6 +244,9 @@ public final class DbiBuilder<T> {
      * <p>Clears all flags currently set by previous calls to {@link
      * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
      * Stage3#addDbiFlag(DbiFlags)}.
+     *
+     * <p>An existing database keeps the flags it was created with, so these flags only take effect
+     * when the database is created.
      *
      * @param dbiFlags to open the database with. A null array will just clear all set flags. Null
      *     items are ignored.
@@ -259,6 +267,9 @@ public final class DbiBuilder<T> {
      * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
      * Stage3#addDbiFlag(DbiFlags)}.
      *
+     * <p>An existing database keeps the flags it was created with, so these flags only take effect
+     * when the database is created.
+     *
      * @param dbiFlagSet to open the database with. A null value will just clear all set flags.
      * @return This builder instance.
      */
@@ -275,6 +286,9 @@ public final class DbiBuilder<T> {
      * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
      * Stage3#addDbiFlag(DbiFlags)}.
      *
+     * <p>An existing database keeps the flags it was created with, so these flags only take effect
+     * when the database is created.
+     *
      * @param dbiFlag to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
      */
@@ -287,6 +301,9 @@ public final class DbiBuilder<T> {
      * Adds a dbiFlag to those flags already added to this builder by {@link
      * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
      * Stage3#addDbiFlag(DbiFlags)}.
+     *
+     * <p>An existing database keeps the flags it was created with, so these flags only take effect
+     * when the database is created.
      *
      * @param dbiFlagSet to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
@@ -345,43 +362,35 @@ public final class DbiBuilder<T> {
       return dbiBuilder.readOnly ? dbiBuilder.env.txnRead() : dbiBuilder.env.txnWrite();
     }
 
-    private Comparator<T> getComparator(
-        final DbiBuilder<T> dbiBuilder,
-        final ComparatorType comparatorType,
-        final DbiFlagSet dbiFlagSet) {
-      Comparator<T> comparator = null;
+    private ComparatorFactory<T> getComparatorFactory(
+        final DbiBuilder<T> dbiBuilder, final ComparatorType comparatorType) {
       switch (comparatorType) {
         case DEFAULT:
-          // Get the appropriate default CursorIterable comparator based on the DbiFlags,
-          // e.g. MDB_INTEGERKEY may benefit from an optimised comparator.
-          comparator = dbiBuilder.proxy.getComparator(dbiFlagSet);
-          break;
+          // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
+          return flags ->
+              flags.isSet(MDB_REVERSEKEY) ? null : dbiBuilder.proxy.getComparator(flags);
         case CALLBACK:
         case ITERATOR:
-          comparator = stage2.comparatorFactory.create(dbiFlagSet);
-          Objects.requireNonNull(comparator, "comparatorFactory returned null");
-          break;
+          return flags ->
+              Objects.requireNonNull(
+                  stage2.comparatorFactory.create(flags), "comparatorFactory returned null");
         case NATIVE:
-          break;
+          return null;
         default:
           throw new IllegalStateException("Unexpected comparatorType " + comparatorType);
       }
-      return comparator;
     }
 
     private Dbi<T> openDbi(final Txn<T> txn, final DbiBuilder<T> dbiBuilder) {
-      final DbiFlagSet dbiFlagSet = flagSetBuilder.build();
       final ComparatorType comparatorType = stage2.comparatorType;
-      final Comparator<T> comparator = getComparator(dbiBuilder, comparatorType, dbiFlagSet);
-      final boolean useNativeCallback = comparatorType == ComparatorType.CALLBACK;
       return new Dbi<>(
           dbiBuilder.env,
           txn,
           dbiBuilder.name,
-          comparator,
-          useNativeCallback,
+          getComparatorFactory(dbiBuilder, comparatorType),
+          comparatorType == ComparatorType.CALLBACK,
           dbiBuilder.proxy,
-          dbiFlagSet);
+          flagSetBuilder.build());
     }
   }
 
