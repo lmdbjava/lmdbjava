@@ -200,7 +200,21 @@ final class TxnCounterTest {
       readers.add(t);
       t.start();
     }
+    final CountDownLatch holding = new CountDownLatch(1);
+    final CountDownLatch refusedOnce = new CountDownLatch(1);
+    final Thread holder =
+        new Thread(
+            () -> {
+              try (Txn<ByteBuffer> txn = env.txnRead()) {
+                holding.countDown();
+                refusedOnce.await();
+              } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            });
+    holder.start();
     running.await();
+    holding.await();
     while (reads.get() < 10_000) {
       Thread.yield();
     }
@@ -210,9 +224,11 @@ final class TxnCounterTest {
         env.close();
       } catch (final EnvInUseException e) {
         refused++;
+        refusedOnce.countDown();
       }
     }
     stop.set(true);
+    holder.join();
     for (final Thread t : readers) {
       t.join();
     }
