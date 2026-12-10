@@ -36,6 +36,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import jnr.ffi.Pointer;
 import jnr.ffi.byref.IntByReference;
 import jnr.ffi.byref.PointerByReference;
@@ -399,6 +401,43 @@ public final class Dbi<T> {
       for (final CursorIterable.KeyVal<T> entry : iterable) {
         entryConsumer.accept(entry.key(), entry.val());
       }
+    }
+  }
+
+  /**
+   * Stream every entry in this database, forwards. See {@link #stream(Txn, KeyRange)}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @return a stream that must be closed (never null)
+   */
+  public Stream<CursorIterable.KeyVal<T>> stream(final Txn<T> txn) {
+    return stream(txn, KeyRange.all());
+  }
+
+  /**
+   * Stream the entries in this database within the given {@link KeyRange}, in the range's order.
+   *
+   * <p>The stream iterates as {@link #iterate(Txn, KeyRange)} does and holds a cursor open, so it
+   * must be closed, ideally with try-with-resources, and before {@code txn} is committed or
+   * aborted. It is valid only within {@code txn}.
+   *
+   * <p>Every element is the same {@link CursorIterable.KeyVal} holder, whose key and value change
+   * as the stream advances, so copy any key or value needed beyond the current element. For the
+   * same reason the stream is sequential and does not split: calling {@link Stream#parallel()} on
+   * it does not run it in parallel. It is {@code ORDERED} but not {@code SORTED}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param range range of keys to stream (not null)
+   * @return a stream that must be closed (never null)
+   */
+  public Stream<CursorIterable.KeyVal<T>> stream(final Txn<T> txn, final KeyRange<T> range) {
+    final CursorIterable<T> iterable = iterate(txn, range);
+    try {
+      return StreamSupport.stream(new CursorSpliterator<>(iterable.iterator()), false)
+          .onClose(iterable::close);
+    } catch (final RuntimeException | Error e) {
+      iterable.close();
+      throw e;
     }
   }
 
