@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.util.Arrays.asList;
@@ -356,6 +355,7 @@ public final class CursorIterableTest {
                 try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
                   final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
 
+                  txn.abort();
                   env.close();
                   c.next();
                 }
@@ -376,6 +376,7 @@ public final class CursorIterableTest {
                   final KeyVal<ByteBuffer> keyVal = c.next();
                   assertThat(keyVal).isNotNull();
 
+                  txn.abort();
                   env.close();
                   c.remove();
                 }
@@ -393,6 +394,7 @@ public final class CursorIterableTest {
                 try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
                   final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
 
+                  txn.abort();
                   env.close();
                   c.hasNext();
                 }
@@ -410,6 +412,7 @@ public final class CursorIterableTest {
                 try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
                   final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
 
+                  txn.abort();
                   env.close();
                   c.forEachRemaining(keyVal -> {});
                 }

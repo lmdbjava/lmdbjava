@@ -68,6 +68,7 @@ public final class Env<T> implements AutoCloseable {
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
   private boolean closed;
+  private final TxnCounter txnCounter = new TxnCounter();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final BufferProxy<T> proxy;
@@ -137,11 +138,16 @@ public final class Env<T> implements AutoCloseable {
    * environment. Otherwise the JVM may crash, possibly later and on another thread. {@link
    * AlreadyClosedException} reports some later uses of a closed environment, but it is a
    * diagnostic, not a guarantee.
+   *
+   * @throws EnvInUseException if checks are enabled and transactions are still open
    */
   @Override
   public synchronized void close() {
     if (closed) {
       return;
+    }
+    if (SHOULD_CHECK) {
+      txnCounter.close();
     }
     closed = true;
     LIB.mdb_env_close(ptr);
@@ -592,6 +598,10 @@ public final class Env<T> implements AutoCloseable {
     return new Txn<>(this, null, proxy, TxnFlagSet.EMPTY);
   }
 
+  TxnCounter txnCounter() {
+    return txnCounter;
+  }
+
   Pointer pointer() {
     return ptr;
   }
@@ -657,6 +667,27 @@ public final class Env<T> implements AutoCloseable {
         + ", envFlagSet="
         + envFlagSet
         + '}';
+  }
+
+  /**
+   * The environment cannot close while its transactions are open.
+   *
+   * <p>Thrown only when checks are enabled. A transaction closed on another thread counts as open
+   * until that close happens-before {@link Env#close()}, for example through {@link
+   * Thread#join()} or {@link java.util.concurrent.ExecutorService#awaitTermination}.
+   */
+  public static final class EnvInUseException extends LmdbException {
+
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates a new instance.
+     *
+     * @param open number of open transactions
+     */
+    public EnvInUseException(final long open) {
+      super("Environment has " + open + " open transactions");
+    }
   }
 
   /**

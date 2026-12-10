@@ -823,6 +823,7 @@ public final class DbiTest {
         workBeforeEnvClosed.accept(db, txn);
       }
 
+      txn.abort();
       env.close();
 
       if (workAfterEnvClose != null) {

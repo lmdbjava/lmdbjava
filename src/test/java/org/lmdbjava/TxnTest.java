@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Dbi.BadValueSizeException;
 import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.EnvIsReadOnly;
 import org.lmdbjava.Txn.IncompatibleParent;
 import org.lmdbjava.Txn.NotReadyException;
@@ -134,7 +135,9 @@ public final class TxnTest {
     env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Env<ByteBuffer> roEnv =
         create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
-      assertThat(roEnv.txnRead()).isNotNull();
+      try (Txn<ByteBuffer> txn = roEnv.txnRead()) {
+        assertThat(txn).isNotNull();
+      }
     }
   }
 
@@ -272,6 +275,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.close();
             })
@@ -283,6 +287,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.commit();
             })
@@ -294,6 +299,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.commit();
               env.close();
               txnRead.abort();
             })
@@ -305,6 +311,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Txn<ByteBuffer> txnRead = env.txnRead();
+              txnRead.abort();
               env.close();
               txnRead.reset();
             })
@@ -348,7 +355,7 @@ public final class TxnTest {
                 assertThat(txChild.getParent()).isEqualTo(txRoot);
               }
             })
-        .isInstanceOf(AlreadyClosedException.class);
+        .isInstanceOf(EnvInUseException.class);
   }
 
   @Test

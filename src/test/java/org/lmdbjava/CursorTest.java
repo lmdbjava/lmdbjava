@@ -613,6 +613,7 @@ public final class CursorTest {
           workBeforeEnvClosed.accept(c);
         }
 
+        txn.abort();
         env.close();
 
         if (workAfterEnvClose != null) {

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Env.AlreadyClosedException;
+import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.IncompatibleParent;
 
 /**
@@ -91,7 +91,7 @@ public final class TxnDeprecatedTest {
                 assertThat(txChild.getParent()).isEqualTo(txRoot);
               }
             })
-        .isInstanceOf(AlreadyClosedException.class);
+        .isInstanceOf(EnvInUseException.class);
   }
 
   @Test

@@ -41,6 +41,7 @@ public final class Txn<T> implements AutoCloseable {
   private final boolean readOnly;
   private final Env<T> env;
   private State state;
+  private boolean counted;
 
   Txn(final Env<T> env, final Txn<T> parent, final BufferProxy<T> proxy, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -56,6 +57,10 @@ public final class Txn<T> implements AutoCloseable {
     if (parent != null && parent.isReadOnly() != this.readOnly) {
       throw new IncompatibleParent();
     }
+    if (SHOULD_CHECK) {
+      env.txnCounter().acquire();
+      counted = true;
+    }
     this.keyVal = proxy.keyVal();
     final Pointer txnPtr = keyVal.pointerKey();
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;
@@ -63,6 +68,7 @@ public final class Txn<T> implements AutoCloseable {
       checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
     } catch (final RuntimeException e) {
       keyVal.close();
+      release();
       throw e;
     }
     ptr = txnPtr.getPointer(0);
@@ -78,6 +84,7 @@ public final class Txn<T> implements AutoCloseable {
     checkReady();
     state = DONE;
     LIB.mdb_txn_abort(ptr);
+    release();
   }
 
   /**
@@ -99,6 +106,7 @@ public final class Txn<T> implements AutoCloseable {
     }
     keyVal.close();
     state = RELEASED;
+    release();
   }
 
   /** Commits this transaction. */
@@ -108,7 +116,11 @@ public final class Txn<T> implements AutoCloseable {
     }
     checkReady();
     state = DONE;
-    checkRc(LIB.mdb_txn_commit(ptr));
+    try {
+      checkRc(LIB.mdb_txn_commit(ptr));
+    } finally {
+      release();
+    }
   }
 
   /**
@@ -231,6 +243,13 @@ public final class Txn<T> implements AutoCloseable {
 
   Pointer pointer() {
     return ptr;
+  }
+
+  private void release() {
+    if (counted) {
+      counted = false;
+      env.txnCounter().release();
+    }
   }
 
   /** Transaction must abort, has a child, or is invalid. */
