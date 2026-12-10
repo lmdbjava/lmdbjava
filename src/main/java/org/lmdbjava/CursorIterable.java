@@ -96,9 +96,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     iteratorReturned = true;
 
     return new Iterator<KeyVal<T>>() {
+      private boolean removable;
+
       @Override
       public boolean hasNext() {
         while (state != RELEASED && state != TERMINATED) {
+          removable = false;
           update();
         }
         return state == RELEASED;
@@ -110,11 +113,22 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
           throw new NoSuchElementException();
         }
         state = REQUIRES_NEXT_OP;
+        removable = true;
         return entry;
       }
 
+      /**
+       * Deletes the entry last returned by {@link #next()}.
+       *
+       * @throws IllegalStateException if {@link #next()} has not been called since the last remove,
+       *     or {@link #hasNext()} has since moved the cursor past that entry
+       */
       @Override
       public void remove() {
+        if (!removable) {
+          throw new IllegalStateException("remove() must follow next() without hasNext()");
+        }
+        removable = false;
         cursor.delete(PutFlags.EMPTY);
       }
     };

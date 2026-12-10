@@ -365,6 +365,37 @@ public final class CursorIterableTest {
   }
 
   @Test
+  void removeAfterHasNextRejected() {
+    final Dbi<ByteBuffer> db = getDb();
+    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
+        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+        c.next();
+        assertThat(c.hasNext()).isTrue();
+        assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
+      }
+      txn.commit();
+    }
+    verify(db, all(), 2, 4, 6, 8);
+  }
+
+  @Test
+  void removeTwiceRejected() {
+    final Dbi<ByteBuffer> db = getDb();
+    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
+        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+        assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
+        c.next();
+        c.remove();
+        assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
+      }
+      txn.commit();
+    }
+    verify(db, all(), 4, 6, 8);
+  }
+
+  @Test
   void removeWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
