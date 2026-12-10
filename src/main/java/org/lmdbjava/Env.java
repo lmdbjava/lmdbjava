@@ -132,6 +132,11 @@ public final class Env<T> implements AutoCloseable {
    *
    * <p>Will silently return if already closed or never opened. Concurrent calls close the native
    * environment once.
+   *
+   * <p>All transactions and cursors must be closed first, and no other thread may be using this
+   * environment. Otherwise the JVM may crash, possibly later and on another thread. {@link
+   * AlreadyClosedException} reports some later uses of a closed environment, but it is a
+   * diagnostic, not a guarantee.
    */
   @Override
   public synchronized void close() {
@@ -654,7 +659,12 @@ public final class Env<T> implements AutoCloseable {
         + '}';
   }
 
-  /** Object has already been closed and the operation is therefore prohibited. */
+  /**
+   * Object has already been closed and the operation is therefore prohibited.
+   *
+   * <p>Detection is best-effort: it is not reliable when another thread closes the {@link Env},
+   * and does not occur when checks are disabled.
+   */
   public static final class AlreadyClosedException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
