@@ -85,6 +85,7 @@ public final class Dbi<T> {
       requireNonNull(proxy);
       requireNonNull(dbiFlagSet);
       txn.checkReady();
+      checkNoNul(name);
     }
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
@@ -99,6 +100,17 @@ public final class Dbi<T> {
       final ComparatorCallback callback = createCallbackComparator(proxy);
       LIB.mdb_set_compare(txn.pointer(), ptr, callback);
       env.keepComparator(ptr, callback);
+    }
+  }
+
+  private static void checkNoNul(final byte[] name) {
+    if (name == null) {
+      return;
+    }
+    for (final byte b : name) {
+      if (b == 0) {
+        throw new IllegalArgumentException("Database name must not contain a NUL byte");
+      }
     }
   }
 

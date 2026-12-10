@@ -120,6 +120,19 @@ public final class DbiTest {
   }
 
   @Test
+  void nameWithNulRejected() {
+    final byte[] name = {'a', 0, 'b'};
+    assertThatThrownBy(
+            () ->
+                env.createDbi()
+                    .setDbName(name)
+                    .withDefaultComparator()
+                    .addDbiFlag(MDB_CREATE)
+                    .open())
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void constructorArgsNullEnv() {
     assertThatThrownBy(
             () -> {
