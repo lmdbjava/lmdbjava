@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -143,6 +143,7 @@ public final class Env<T> implements AutoCloseable {
    * @param flags special options for this copy
    */
   public void copy(final File path, final CopyFlags... flags) {
+    checkNotClosed();
     requireNonNull(path);
     validatePath(path);
     final int flagsMask = mask(true, flags);
@@ -183,6 +184,7 @@ public final class Env<T> implements AutoCloseable {
    * @param mapSize the new size, in bytes
    */
   public void setMapSize(final long mapSize) {
+    checkNotClosed();
     checkRc(LIB.mdb_env_set_mapsize(ptr, mapSize));
   }
 
@@ -480,6 +482,7 @@ public final class Env<T> implements AutoCloseable {
    * @return 0 on success, non-zero on failure
    */
   public int readerCheck() {
+    checkNotClosed();
     final IntByReference resultPtr = new IntByReference();
     checkRc(LIB.mdb_reader_check(ptr, resultPtr));
     return resultPtr.intValue();

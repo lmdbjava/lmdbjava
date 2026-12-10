@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static com.jakewharton.byteunits.BinaryByteUnit.KIBIBYTES;
@@ -109,6 +108,21 @@ public final class EnvTest {
   }
 
   @Test
+  void cannotCopyOnceClosed() {
+    assertThatThrownBy(
+            () -> {
+              FileUtil.useTempFile(
+                  file -> {
+                    final Env<ByteBuffer> env =
+                        create().setMaxReaders(1).open(file.toFile(), MDB_NOSUBDIR);
+                    env.close();
+                    env.copy(file.resolveSibling(file.getFileName() + ".copy").toFile());
+                  });
+            })
+        .isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
   void cannotInfoOnceClosed() {
     assertThatThrownBy(
             () -> {
@@ -147,6 +161,36 @@ public final class EnvTest {
               builder.setMapSize(size);
             })
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void cannotReaderCheckOnceClosed() {
+    assertThatThrownBy(
+            () -> {
+              FileUtil.useTempFile(
+                  file -> {
+                    final Env<ByteBuffer> env =
+                        create().setMaxReaders(1).open(file.toFile(), MDB_NOSUBDIR);
+                    env.close();
+                    env.readerCheck();
+                  });
+            })
+        .isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void cannotSetMapSizeOnceClosed() {
+    assertThatThrownBy(
+            () -> {
+              FileUtil.useTempFile(
+                  file -> {
+                    final Env<ByteBuffer> env =
+                        create().setMaxReaders(1).open(file.toFile(), MDB_NOSUBDIR);
+                    env.close();
+                    env.setMapSize(KIBIBYTES.toBytes(256));
+                  });
+            })
+        .isInstanceOf(AlreadyClosedException.class);
   }
 
   @Test
