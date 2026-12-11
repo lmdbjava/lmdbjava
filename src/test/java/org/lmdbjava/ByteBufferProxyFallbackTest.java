@@ -22,11 +22,10 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,20 +71,18 @@ public final class ByteBufferProxyFallbackTest {
     cmd.add(System.getProperty("java.class.path"));
     cmd.add(Child.class.getName());
     cmd.add(tmp.resolve("db").toString());
-    final Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-    final String output = read(process.getInputStream());
-    assertThat(process.waitFor(60, TimeUnit.SECONDS)).as(output).isTrue();
-    assertThat(process.exitValue()).as(output).isZero();
-    return output;
-  }
-
-  private static String read(final InputStream in) throws IOException {
-    final ByteArrayOutputStream out = new ByteArrayOutputStream();
-    final byte[] chunk = new byte[4096];
-    for (int n; (n = in.read(chunk)) != -1; ) {
-      out.write(chunk, 0, n);
+    final File log = tmp.resolve("child.log").toFile();
+    final Process process =
+        new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start();
+    try {
+      final boolean exited = process.waitFor(60, TimeUnit.SECONDS);
+      final String output = new String(Files.readAllBytes(log.toPath()), UTF_8);
+      assertThat(exited).as("child timed out: " + output).isTrue();
+      assertThat(process.exitValue()).as(output).isZero();
+      return output;
+    } finally {
+      process.destroyForcibly();
     }
-    return new String(out.toByteArray(), UTF_8);
   }
 
   private static int javaFeatureVersion() {
