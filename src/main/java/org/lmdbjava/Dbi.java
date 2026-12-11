@@ -18,6 +18,7 @@ package org.lmdbjava;
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.ref.Reference.reachabilityFence;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
@@ -230,13 +231,13 @@ public final class Dbi {
       data = kv.pointerVal();
     }
     final int rc = LIB.mdb_del(txn.pointer(), ptr, kv.pointerKey(), data);
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
-    ReferenceUtil.reachabilityFence0(val);
+    reachabilityFence(key);
+    reachabilityFence(val);
     return true;
   }
 
@@ -302,8 +303,8 @@ public final class Dbi {
     final KeyVal kv = txn.kv();
     kv.keyIn(key);
     final int rc = LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal());
-    ReferenceUtil.reachabilityFence0(kv);
-    ReferenceUtil.reachabilityFence0(key);
+    reachabilityFence(kv);
+    reachabilityFence(key);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
@@ -604,7 +605,7 @@ public final class Dbi {
     kv.in(key, val);
     final int rc =
         LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -613,8 +614,8 @@ public final class Dbi {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
-    ReferenceUtil.reachabilityFence0(val);
+    reachabilityFence(key);
+    reachabilityFence(val);
     return true;
   }
 
@@ -647,9 +648,9 @@ public final class Dbi {
     kv.valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
     final int rc = LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), flags);
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
+    reachabilityFence(key);
     return txn.val();
   }
 

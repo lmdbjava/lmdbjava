@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.ref.Reference.reachabilityFence;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
@@ -162,15 +163,15 @@ public final class Cursor implements AutoCloseable {
     kv.in(key, data);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
       return false;
     }
 
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
-    ReferenceUtil.reachabilityFence0(data);
+    reachabilityFence(key);
+    reachabilityFence(data);
     return true;
   }
 
@@ -190,14 +191,14 @@ public final class Cursor implements AutoCloseable {
     kv.keyIn(key);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
       return false;
     }
 
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
+    reachabilityFence(key);
     return true;
   }
 
@@ -289,7 +290,7 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.in(key, val);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, putFlagSet.getMask());
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -298,8 +299,8 @@ public final class Cursor implements AutoCloseable {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
-    ReferenceUtil.reachabilityFence0(val);
+    reachabilityFence(key);
+    reachabilityFence(val);
     return true;
   }
 
@@ -355,10 +356,10 @@ public final class Cursor implements AutoCloseable {
     final KeyVal txnKv = txn.kv();
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
     final int rc = LIB.mdb_cursor_put(ptrCursor, txnKv.pointerKey(), dataPtr, putFlagSet.getMask());
-    ReferenceUtil.reachabilityFence0(txnKv);
+    reachabilityFence(txnKv);
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
-    ReferenceUtil.reachabilityFence0(val);
+    reachabilityFence(key);
+    reachabilityFence(val);
   }
 
   /**
@@ -430,9 +431,9 @@ public final class Cursor implements AutoCloseable {
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, flagsMask);
-    ReferenceUtil.reachabilityFence0(kv);
+    reachabilityFence(kv);
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(key);
+    reachabilityFence(key);
     return val();
   }
 

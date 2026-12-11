@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.ref.Reference.reachabilityFence;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
@@ -299,8 +300,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       cursor.keyVal().keyIn(key);
       final boolean found = found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, SET_RANGE));
       // The cursor holds the scratch buffer a heap key is copied into.
-      ReferenceUtil.reachabilityFence0(cursor);
-      ReferenceUtil.reachabilityFence0(key);
+      reachabilityFence(cursor);
+      reachabilityFence(key);
       return found;
     }
 
