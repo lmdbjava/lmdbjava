@@ -69,6 +69,27 @@ public final class CallbackComparatorTest {
     }
   }
 
+  @Test
+  void getDbiNamesKeepsUnnamedCallback() {
+    try (TempDir tempDir = new TempDir();
+        Env<ByteBuffer> env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final Dbi<ByteBuffer> db =
+          env.createDbi().withoutDbName().withCallbackComparator(f -> NATURAL.reversed()).open();
+      db.put(bb(0), bb(0));
+      env.getDbiNames();
+      db.put(bb(1), bb(1));
+      try (Txn<ByteBuffer> txn = env.txnRead();
+          Cursor<ByteBuffer> cursor = db.openCursor(txn)) {
+        assertThat(cursor.first()).isTrue();
+        assertThat(cursor.key().getInt(0)).isEqualTo(1);
+      }
+    }
+  }
+
   private static Dbi<ByteBuffer> open(
       final Env<ByteBuffer> env, final String name, final Comparator<ByteBuffer> comparator) {
     return env.createDbi()

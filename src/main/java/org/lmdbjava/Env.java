@@ -83,6 +83,8 @@ public final class Env<T> implements AutoCloseable {
    */
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
+  private static final Pointer MAIN_DBI = Pointer.wrap(RUNTIME, 1);
+
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
   private final Map<Long, ComparatorCallback> comparators = new ConcurrentHashMap<>();
@@ -282,9 +284,11 @@ public final class Env<T> implements AutoCloseable {
   public List<byte[]> getDbiNames() {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
+    // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
     try (final Txn<T> readTxn = txnRead()) {
-      final Dbi<T> unnamedDb = new Dbi<>(this, readTxn, null, proxy, DbiFlagSet.EMPTY);
-      try (final Cursor<T> cursor = unnamedDb.openCursor(readTxn)) {
+      final PointerByReference cursorPtr = new PointerByReference();
+      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
+      try (final Cursor<T> cursor = new Cursor<>(cursorPtr.getValue(), readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
