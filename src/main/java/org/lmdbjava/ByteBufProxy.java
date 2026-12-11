@@ -58,6 +58,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   private static final int BUFFER_RETRIES = 10;
   private static final String FIELD_NAME_ADDRESS = "memoryAddress";
   private static final String FIELD_NAME_LENGTH = "length";
+  private static final String FIELD_NAME_MAX_CAPACITY = "maxCapacity";
   private static final String NAME = "io.netty.buffer.PooledUnsafeDirectByteBuf";
   private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
 
@@ -74,6 +75,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
   private final long lengthOffset;
   private final long addressOffset;
+  private final long maxCapacityOffset;
 
   private final PooledByteBufAllocator nettyAllocator;
 
@@ -95,8 +97,10 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
       initBuf.release();
       final Field address = findField(NAME, FIELD_NAME_ADDRESS);
       final Field length = findField(NAME, FIELD_NAME_LENGTH);
+      final Field maxCapacity = findField(NAME, FIELD_NAME_MAX_CAPACITY);
       addressOffset = UNSAFE.objectFieldOffset(address);
       lengthOffset = UNSAFE.objectFieldOffset(length);
+      maxCapacityOffset = UNSAFE.objectFieldOffset(maxCapacity);
     } catch (final SecurityException e) {
       throw new LmdbException("Field access error", e);
     }
@@ -271,6 +275,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
     final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
     UNSAFE.putLong(buffer, addressOffset, addr);
     UNSAFE.putInt(buffer, lengthOffset, size);
+    UNSAFE.putInt(buffer, maxCapacityOffset, size);
     buffer.clear().writerIndex(size);
     return buffer;
   }

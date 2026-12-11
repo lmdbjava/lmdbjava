@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,10 @@
  */
 package org.lmdbjava;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import java.nio.ByteOrder;
@@ -27,6 +31,26 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class ByteBufProxyTest {
+
+  @Test
+  void reservedBufferRejectsWritesPastReservation() {
+    final TempDir tempDir = new TempDir();
+    try (Env<ByteBuf> env =
+        Env.create(PROXY_NETTY).setMapSize(1_048_576).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi<ByteBuf> db =
+          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+      final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(8).writeLong(1);
+      try (Txn<ByteBuf> txn = env.txnWrite()) {
+        final ByteBuf val = db.reserve(txn, key, Long.BYTES);
+        val.clear().writeLong(2);
+        assertThatThrownBy(() -> val.writeLong(3)).isInstanceOf(IndexOutOfBoundsException.class);
+      } finally {
+        key.release();
+      }
+    } finally {
+      tempDir.cleanup();
+    }
+  }
 
   @Test
   public void verifyComparators_int() {
