@@ -18,13 +18,17 @@ package org.lmdbjava;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
+import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.util.Objects.requireNonNull;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.Comparator;
 
 /** {@link Comparator}s that match the orders LMDB stores keys in. */
 public final class KeyComparators {
+
+  private static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
   private KeyComparators() {}
 
@@ -38,18 +42,24 @@ public final class KeyComparators {
   public static int compareLexicographically(final MemorySegment o1, final MemorySegment o2) {
     requireNonNull(o1);
     requireNonNull(o2);
-    final long index = o1.mismatch(o2);
-    if (index == -1) {
-      return 0;
+    final long length = Math.min(o1.byteSize(), o2.byteSize());
+    final long words = length & ~(Long.BYTES - 1);
+    for (long i = 0; i < words; i += Long.BYTES) {
+      final long w1 = o1.get(LONG_BE, i);
+      final long w2 = o2.get(LONG_BE, i);
+      if (w1 != w2) {
+        return Long.compareUnsigned(w1, w2);
+      }
     }
-    if (index == o1.byteSize()) {
-      return -1;
+    for (long i = words; i < length; i++) {
+      final int c =
+          Integer.compare(
+              Byte.toUnsignedInt(o1.get(JAVA_BYTE, i)), Byte.toUnsignedInt(o2.get(JAVA_BYTE, i)));
+      if (c != 0) {
+        return c;
+      }
     }
-    if (index == o2.byteSize()) {
-      return 1;
-    }
-    return Integer.compare(
-        Byte.toUnsignedInt(o1.get(JAVA_BYTE, index)), Byte.toUnsignedInt(o2.get(JAVA_BYTE, index)));
+    return Long.compare(o1.byteSize(), o2.byteSize());
   }
 
   /**
