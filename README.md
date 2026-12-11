@@ -51,8 +51,12 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 
 ### Versions
 
-LMDB 1.x [cannot open files](http://www.lmdb.tech/doc/upgrading.html) created by
-LMDB 0.9.
+Each LmdbJava release embeds the LMDB version shown below, and LmdbJava 0.x will
+continue to use LMDB 0.9. LMDB 1.x uses a
+[new file format](http://www.lmdb.tech/doc/upgrading.html), so moving to a future
+LmdbJava release based on it will be a deliberate step. Existing databases can then
+be migrated with LMDB's own
+[command line tools](https://github.com/lmdbjava/native#command-line-tools).
 
 | LmdbJava | Embedded LMDB | Minimum Java |
 |----------|---------------|--------------|
