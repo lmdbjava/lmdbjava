@@ -90,6 +90,7 @@ public final class Dbi<T> {
       requireNonNull(proxy);
       requireNonNull(dbiFlagSet);
       txn.checkReady();
+      txn.checkEnv(env);
       checkNoNul(name);
     }
     this.env = env;
@@ -114,6 +115,11 @@ public final class Dbi<T> {
       LIB.mdb_set_compare(txn.pointer(), ptr, callback);
       env.keepComparator(ptr, callback);
     }
+  }
+
+  private void checkTxn(final Txn<T> txn) {
+    txn.checkReady();
+    txn.checkEnv(env);
   }
 
   private static void checkNoNul(final byte[] name) {
@@ -204,7 +210,7 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
-      txn.checkReady();
+      checkTxn(txn);
       txn.checkWritesAllowed();
     }
 
@@ -252,7 +258,7 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
       txn.checkWritesAllowed();
     }
     if (delete) {
@@ -280,7 +286,7 @@ public final class Dbi<T> {
       requireNonNull(txn);
       requireNonNull(key);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
     }
     final Pointer transientKey = txn.kv().keyIn(key);
     final int rc = LIB.mdb_get(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal());
@@ -380,7 +386,7 @@ public final class Dbi<T> {
       requireNonNull(txn);
       requireNonNull(range);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
     }
     if (!defaultKeyOrder && range.getType().isPrefix()) {
       throw new IllegalArgumentException(
@@ -512,7 +518,7 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
     }
     final PointerByReference cursorPtr = new PointerByReference();
     checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr));
@@ -591,7 +597,7 @@ public final class Dbi<T> {
       requireNonNull(key);
       requireNonNull(val);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
@@ -636,7 +642,7 @@ public final class Dbi<T> {
       requireNonNull(txn);
       requireNonNull(key);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
       txn.checkWritesAllowed();
     }
     final Pointer transientKey = txn.kv().keyIn(key);
@@ -660,7 +666,7 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
-      txn.checkReady();
+      checkTxn(txn);
     }
     final MDB_stat stat = new MDB_stat(RUNTIME);
     checkRc(LIB.mdb_stat(txn.pointer(), ptr, stat));

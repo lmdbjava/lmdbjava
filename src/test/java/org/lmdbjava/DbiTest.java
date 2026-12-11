@@ -103,6 +103,19 @@ public final class DbiTest {
   }
 
   @Test
+  void dbiRejectsTxnFromAnotherEnv() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Env<ByteBuffer> other =
+            create().setMaxDbs(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
+        Txn<ByteBuffer> txn = other.txnWrite()) {
+      assertThatThrownBy(() -> db.put(txn, bb(1), bb(2)))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> db.openCursor(txn)).isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void close() {
     assertThatThrownBy(
             () -> {

@@ -423,6 +423,7 @@ public final class Cursor<T> implements AutoCloseable {
       this.txn.checkReadOnly(); // existing
       newTxn.checkReadOnly();
       newTxn.checkReady();
+      newTxn.checkEnv(env);
     }
     checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
     this.txn = newTxn;

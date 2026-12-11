@@ -57,7 +57,7 @@ public final class Txn<T> implements AutoCloseable {
     this.parent = parent;
     if (parent != null) {
       parent.checkReady();
-      if (parent.isReadOnly() != this.readOnly) {
+      if (parent.env != env || parent.isReadOnly() != this.readOnly) {
         throw new IncompatibleParent();
       }
     }
@@ -248,6 +248,12 @@ public final class Txn<T> implements AutoCloseable {
   void checkReady() {
     if (state != READY) {
       throw new NotReadyException();
+    }
+  }
+
+  void checkEnv(final Env<T> expected) {
+    if (env != expected) {
+      throw new IllegalArgumentException("Transaction belongs to another Env");
     }
   }
 

@@ -438,6 +438,15 @@ public final class TxnTest {
   }
 
   @Test
+  void txParentFromAnotherEnvIncompatible() {
+    try (Env<ByteBuffer> other =
+            create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
+        Txn<ByteBuffer> txRoot = other.txnWrite()) {
+      assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
+    }
+  }
+
+  @Test
   void txParentRWChildROIncompatible() {
     assertThatThrownBy(
             () -> {
