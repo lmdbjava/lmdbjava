@@ -15,28 +15,22 @@
  */
 package org.lmdbjava;
 
-import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 
 import com.google.common.primitives.SignedBytes;
 import com.google.common.primitives.UnsignedBytes;
-import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.stream.Stream;
-import org.agrona.DirectBuffer;
-import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -67,11 +61,9 @@ public final class ComparatorTest {
         ParameterDeclarations parameters, ExtensionContext context) {
       return Stream.of(
           Arguments.argumentSet("StringRunner", new StringRunner()),
-          Arguments.argumentSet("DirectBufferRunner", new DirectBufferRunner()),
           Arguments.argumentSet("ByteArrayRunner", new ByteArrayRunner()),
           Arguments.argumentSet("UnsignedByteArrayRunner", new UnsignedByteArrayRunner()),
           Arguments.argumentSet("ByteBufferRunner", new ByteBufferRunner()),
-          Arguments.argumentSet("NettyRunner", new NettyRunner()),
           Arguments.argumentSet("GuavaUnsignedBytes", new GuavaUnsignedBytes()),
           Arguments.argumentSet("GuavaSignedBytes", new GuavaSignedBytes()));
     }
@@ -85,7 +77,7 @@ public final class ComparatorTest {
   }
 
   static Stream<BufferProxy<?>> proxies() {
-    return Stream.of(PROXY_OPTIMAL, PROXY_SAFE, PROXY_BA, PROXY_DB, PROXY_NETTY);
+    return Stream.of(PROXY_OPTIMAL, PROXY_SAFE, PROXY_BA);
   }
 
   private static byte[] buffer(final int... bytes) {
@@ -210,16 +202,6 @@ public final class ComparatorTest {
   }
 
   /** Tests {@link DirectBufferProxy}. */
-  private static final class DirectBufferRunner implements ComparatorRunner {
-
-    @Override
-    public int compare(final byte[] o1, final byte[] o2) {
-      final DirectBuffer o1b = new UnsafeBuffer(o1);
-      final DirectBuffer o2b = new UnsafeBuffer(o2);
-      final Comparator<DirectBuffer> c = PROXY_DB.getComparator();
-      return c.compare(o1b, o2b);
-    }
-  }
 
   /** Tests using Guava's {@link SignedBytes} comparator. */
   private static final class GuavaSignedBytes implements ComparatorRunner {
@@ -242,18 +224,6 @@ public final class ComparatorTest {
   }
 
   /** Tests {@link ByteBufProxy}. */
-  private static final class NettyRunner implements ComparatorRunner {
-
-    @Override
-    public int compare(final byte[] o1, final byte[] o2) {
-      final ByteBuf o1b = DEFAULT.directBuffer(o1.length);
-      final ByteBuf o2b = DEFAULT.directBuffer(o2.length);
-      o1b.writeBytes(o1);
-      o2b.writeBytes(o2);
-      final Comparator<ByteBuf> c = PROXY_NETTY.getComparator();
-      return c.compare(o1b, o2b);
-    }
-  }
 
   /**
    * Tests {@link String} by providing a reference implementation of what a comparator involving

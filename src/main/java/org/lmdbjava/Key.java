@@ -17,10 +17,9 @@ package org.lmdbjava;
 
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.BufferProxy.MDB_VAL_STRUCT_SIZE;
-import static org.lmdbjava.Library.RUNTIME;
 
-import jnr.ffi.Pointer;
-import jnr.ffi.provider.MemoryManager;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 
 /**
  * Represents off-heap memory holding a key only. Equivalent to {@link KeyVal} without the val part.
@@ -29,18 +28,17 @@ import jnr.ffi.provider.MemoryManager;
  */
 final class Key<T> implements AutoCloseable {
 
-  private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
   private boolean closed;
   private final T k;
-  private Pointer keyCopy;
+  private MemorySegment keyCopy;
   private final BufferProxy<T> proxy;
-  private final Pointer ptrKey;
+  private final MemorySegment ptrKey;
 
   Key(final BufferProxy<T> proxy) {
     requireNonNull(proxy);
     this.proxy = proxy;
     this.k = proxy.allocate();
-    ptrKey = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
+    ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
   }
 
   @Override
@@ -57,7 +55,7 @@ final class Key<T> implements AutoCloseable {
     keyCopy = proxy.in(key, ptrKey);
   }
 
-  Pointer pointer() {
+  MemorySegment pointer() {
     return ptrKey;
   }
 }

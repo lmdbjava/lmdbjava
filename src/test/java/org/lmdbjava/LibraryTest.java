@@ -15,15 +15,11 @@
  */
 package org.lmdbjava;
 
-import static java.lang.Long.BYTES;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
-import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
 import java.io.File;
 import org.junit.jupiter.api.Test;
-import org.lmdbjava.Library.MDB_envinfo;
 
 /** Test {@link Library}. */
 public final class LibraryTest {
@@ -36,7 +32,6 @@ public final class LibraryTest {
 
   @Test
   void extractWithoutContextClassLoader() {
-    assumeFalse(TargetName.IS_EXTERNAL);
     final Thread thread = Thread.currentThread();
     final ClassLoader context = thread.getContextClassLoader();
     thread.setContextClassLoader(null);
@@ -50,9 +45,9 @@ public final class LibraryTest {
   }
 
   @Test
-  void structureFieldOrder() {
-    final MDB_envinfo v = new MDB_envinfo(RUNTIME);
-    assertThat(v.f0_me_mapaddr.offset()).isEqualTo(0L);
-    assertThat(v.f1_me_mapsize.offset()).isEqualTo(BYTES);
+  void structureLayouts() {
+    assertThat(Library.MDB_VAL.byteSize()).isEqualTo(16L);
+    assertThat(Library.MDB_ENVINFO.byteSize()).isEqualTo(40L);
+    assertThat(Library.MDB_STAT.byteSize()).isEqualTo(40L);
   }
 }

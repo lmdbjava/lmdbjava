@@ -20,17 +20,13 @@ import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
@@ -42,8 +38,6 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.agrona.DirectBuffer;
-import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -110,30 +104,6 @@ final class CursorIterablePrefixTest {
                 b -> {
                   final byte[] array = new byte[b.remaining()];
                   b.duplicate().get(array);
-                  return array;
-                })),
-        Arguments.of(
-            new Buffers<DirectBuffer>(
-                "DirectBuffer",
-                PROXY_DB,
-                b -> {
-                  final UnsafeBuffer buffer = new UnsafeBuffer(ByteBuffer.allocateDirect(b.length));
-                  buffer.putBytes(0, b);
-                  return buffer;
-                },
-                b -> {
-                  final byte[] array = new byte[b.capacity()];
-                  b.getBytes(0, array);
-                  return array;
-                })),
-        Arguments.of(
-            new Buffers<ByteBuf>(
-                "ByteBuf",
-                PROXY_NETTY,
-                b -> Unpooled.directBuffer(b.length).writeBytes(b),
-                b -> {
-                  final byte[] array = new byte[b.readableBytes()];
-                  b.getBytes(b.readerIndex(), array);
                   return array;
                 })));
   }

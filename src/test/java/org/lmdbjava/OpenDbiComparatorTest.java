@@ -22,13 +22,13 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import jnr.ffi.Pointer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,17 +90,17 @@ final class OpenDbiComparatorTest {
     }
 
     @Override
-    protected Pointer in(final byte[] buffer, final Pointer ptr) {
+    protected MemorySegment in(final byte[] buffer, final MemorySegment ptr) {
       return PROXY_BA.in(buffer, ptr);
     }
 
     @Override
-    protected Pointer in(final byte[] buffer, final int size, final Pointer ptr) {
+    protected MemorySegment in(final byte[] buffer, final int size, final MemorySegment ptr) {
       return PROXY_BA.in(buffer, size, ptr);
     }
 
     @Override
-    protected byte[] out(final byte[] buffer, final Pointer ptr) {
+    protected byte[] out(final byte[] buffer, final MemorySegment ptr) {
       return PROXY_BA.out(buffer, ptr);
     }
 

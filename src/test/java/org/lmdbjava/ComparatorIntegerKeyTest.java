@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,26 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
-import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 
-import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Comparator;
 import java.util.Random;
 import java.util.stream.Stream;
-import org.agrona.DirectBuffer;
-import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,11 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 public final class ComparatorIntegerKeyTest {
 
   static Stream<Arguments> comparatorProvider() {
-    return Stream.of(
-        Arguments.argumentSet("LongRunner", new DirectBufferRunner()),
-        Arguments.argumentSet("DirectBufferRunner", new DirectBufferRunner()),
-        Arguments.argumentSet("ByteBufferRunner", new ByteBufferRunner()),
-        Arguments.argumentSet("NettyRunner", new NettyRunner()));
+    return Stream.of(Arguments.argumentSet("ByteBufferRunner", new ByteBufferRunner()));
   }
 
   private static byte[] buffer(final int... bytes) {
@@ -268,73 +257,8 @@ public final class ComparatorIntegerKeyTest {
   }
 
   /** Tests {@link DirectBufferProxy}. */
-  private static final class DirectBufferRunner implements ComparatorRunner {
-    private static final Comparator<DirectBuffer> COMPARATOR =
-        PROXY_DB.getComparator(DbiFlags.MDB_INTEGERKEY);
-
-    @Override
-    public int compare(long long1, long long2) {
-      final UnsafeBuffer o1b = new UnsafeBuffer(new byte[Long.BYTES]);
-      final UnsafeBuffer o2b = new UnsafeBuffer(new byte[Long.BYTES]);
-      o1b.putLong(0, long1, ByteOrder.nativeOrder());
-      o2b.putLong(0, long2, ByteOrder.nativeOrder());
-      return COMPARATOR.compare(o1b, o2b);
-    }
-
-    @Override
-    public int compare(int int1, int int2) {
-      final UnsafeBuffer o1b = new UnsafeBuffer(new byte[Integer.BYTES]);
-      final UnsafeBuffer o2b = new UnsafeBuffer(new byte[Integer.BYTES]);
-      o1b.putInt(0, int1, ByteOrder.nativeOrder());
-      o2b.putInt(0, int2, ByteOrder.nativeOrder());
-      return COMPARATOR.compare(o1b, o2b);
-    }
-  }
 
   /** Tests {@link ByteBufProxy}. */
-  private static final class NettyRunner implements ComparatorRunner {
-
-    private static final Comparator<ByteBuf> COMPARATOR =
-        PROXY_NETTY.getComparator(DbiFlags.MDB_INTEGERKEY);
-
-    @Override
-    public int compare(long long1, long long2) {
-      final ByteBuf o1b = DEFAULT.directBuffer(Long.BYTES);
-      final ByteBuf o2b = DEFAULT.directBuffer(Long.BYTES);
-      if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        o1b.writeLongLE(long1);
-        o2b.writeLongLE(long2);
-      } else {
-        o1b.writeLong(long1);
-        o2b.writeLong(long2);
-      }
-      o1b.resetReaderIndex();
-      o2b.resetReaderIndex();
-      final int res = COMPARATOR.compare(o1b, o2b);
-      o1b.release();
-      o2b.release();
-      return res;
-    }
-
-    @Override
-    public int compare(int int1, int int2) {
-      final ByteBuf o1b = DEFAULT.directBuffer(Integer.BYTES);
-      final ByteBuf o2b = DEFAULT.directBuffer(Integer.BYTES);
-      if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-        o1b.writeIntLE(int1);
-        o2b.writeIntLE(int2);
-      } else {
-        o1b.writeInt(int1);
-        o2b.writeInt(int2);
-      }
-      o1b.resetReaderIndex();
-      o2b.resetReaderIndex();
-      final int res = COMPARATOR.compare(o1b, o2b);
-      o1b.release();
-      o2b.release();
-      return res;
-    }
-  }
 
   /** Interface that can test a {@link BufferProxy} <code>compare</code> method. */
   private interface ComparatorRunner {

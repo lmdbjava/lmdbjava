@@ -15,14 +15,14 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.BufferProxy.MDB_VAL_STRUCT_SIZE;
 import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_DATA;
 import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_SIZE;
-import static org.lmdbjava.Library.RUNTIME;
 
-import jnr.ffi.Pointer;
-import jnr.ffi.provider.MemoryManager;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 
 /**
  * Represents off-heap memory holding a key and value pair.
@@ -31,25 +31,25 @@ import jnr.ffi.provider.MemoryManager;
  */
 final class KeyVal<T> implements AutoCloseable {
 
-  private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
   private boolean closed;
   private T k;
-  private Pointer keyCopy;
+  private MemorySegment keyCopy;
   private final BufferProxy<T> proxy;
-  private final Pointer ptrArray;
-  private final Pointer ptrKey;
-  private final Pointer ptrVal;
+  private final MemorySegment ptrArray;
+  private final MemorySegment ptrKey;
+  private final MemorySegment ptrVal;
   private T v;
-  private Pointer valCopy;
+  private MemorySegment valCopy;
 
   KeyVal(final BufferProxy<T> proxy) {
     requireNonNull(proxy);
     this.proxy = proxy;
     this.k = proxy.allocate();
     this.v = proxy.allocate();
-    ptrKey = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
-    ptrArray = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE * 2, false);
-    ptrVal = ptrArray.slice(0, MDB_VAL_STRUCT_SIZE);
+    final Arena arena = Arena.ofAuto();
+    ptrKey = arena.allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
+    ptrArray = arena.allocate(MDB_VAL_STRUCT_SIZE * 2, Long.BYTES);
+    ptrVal = ptrArray.asSlice(0, MDB_VAL_STRUCT_SIZE);
     clearPointers();
   }
 
@@ -74,17 +74,17 @@ final class KeyVal<T> implements AutoCloseable {
   }
 
   private void clearPointers() {
-    ptrKey.putAddress(STRUCT_FIELD_OFFSET_SIZE, 0);
-    ptrKey.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
-    ptrVal.putAddress(STRUCT_FIELD_OFFSET_SIZE, 0);
-    ptrVal.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
+    ptrKey.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrKey.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
+    ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
   T key() {
     return k;
   }
 
-  Pointer keyIn(final T key) {
+  MemorySegment keyIn(final T key) {
     keyCopy = proxy.in(key, ptrKey);
     return keyCopy;
   }
@@ -94,16 +94,11 @@ final class KeyVal<T> implements AutoCloseable {
     return k;
   }
 
-  Pointer pointerKey() {
+  MemorySegment pointerKey() {
     return ptrKey;
   }
 
-  /** The address LMDB last returned for the key's data. */
-  long keyAddress() {
-    return ptrKey.getAddress(STRUCT_FIELD_OFFSET_DATA);
-  }
-
-  Pointer pointerVal() {
+  MemorySegment pointerVal() {
     return ptrVal;
   }
 
@@ -111,11 +106,11 @@ final class KeyVal<T> implements AutoCloseable {
     return v;
   }
 
-  Pointer valIn(final T val) {
+  MemorySegment valIn(final T val) {
     return proxy.in(val, ptrVal);
   }
 
-  Pointer valIn(final int size) {
+  MemorySegment valIn(final int size) {
     return proxy.in(v, size, ptrVal);
   }
 
@@ -136,13 +131,13 @@ final class KeyVal<T> implements AutoCloseable {
    * @param elements number of data elements the user has provided
    * @return a properly-prepared pointer to an array for the operation
    */
-  Pointer valInMulti(final T val, final int elements) {
+  MemorySegment valInMulti(final T val, final int elements) {
     final long ptrVal2SizeOff = MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE;
-    ptrArray.putAddress(ptrVal2SizeOff, elements); // ptrVal2.size
+    ptrArray.set(JAVA_LONG, ptrVal2SizeOff, elements); // ptrVal2.size
     valCopy = proxy.in(val, ptrVal); // ptrVal1.data
-    final long totalBufferSize = ptrVal.getAddress(STRUCT_FIELD_OFFSET_SIZE);
+    final long totalBufferSize = ptrVal.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
     final long elemSize = totalBufferSize / elements;
-    ptrVal.putAddress(STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
+    ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
 
     return ptrArray;
   }

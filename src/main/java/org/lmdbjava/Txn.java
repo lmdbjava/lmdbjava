@@ -15,6 +15,7 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.ADDRESS;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
@@ -24,8 +25,8 @@ import static org.lmdbjava.Txn.State.RELEASED;
 import static org.lmdbjava.Txn.State.RESET;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
+import java.lang.foreign.MemorySegment;
 import java.util.Objects;
-import jnr.ffi.Pointer;
 
 /**
  * LMDB transaction.
@@ -37,7 +38,7 @@ public final class Txn<T> implements AutoCloseable {
   private final KeyVal<T> keyVal;
   private final Txn<T> parent;
   private final BufferProxy<T> proxy;
-  private final long ptr;
+  private final MemorySegment ptr;
   private final boolean readOnly;
   private final Env<T> env;
   private Txn<T> child;
@@ -70,8 +71,8 @@ public final class Txn<T> implements AutoCloseable {
       release();
       throw e;
     }
-    final Pointer txnPtr = keyVal.pointerKey();
-    final long txnParentPtr = parent == null ? 0L : parent.ptr;
+    final MemorySegment txnPtr = keyVal.pointerKey();
+    final MemorySegment txnParentPtr = parent == null ? MemorySegment.NULL : parent.ptr;
     try {
       checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
     } catch (final RuntimeException e) {
@@ -79,7 +80,7 @@ public final class Txn<T> implements AutoCloseable {
       release();
       throw e;
     }
-    ptr = txnPtr.getAddress(0);
+    ptr = txnPtr.get(ADDRESS, 0);
     if (parent != null) {
       parent.child = this;
     }
@@ -298,7 +299,7 @@ public final class Txn<T> implements AutoCloseable {
     return proxy.keyVal();
   }
 
-  long pointer() {
+  MemorySegment pointer() {
     return ptr;
   }
 

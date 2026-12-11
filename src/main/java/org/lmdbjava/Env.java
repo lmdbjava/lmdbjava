@@ -16,16 +16,19 @@
 package org.lmdbjava;
 
 import static java.lang.Boolean.getBoolean;
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.RUNTIME;
-import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
 import java.io.File;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -43,11 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import jnr.ffi.Pointer;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
-import org.lmdbjava.Library.ComparatorCallback;
-import org.lmdbjava.Library.MDB_envinfo;
-import org.lmdbjava.Library.MDB_stat;
 
 /**
  * An LMDB environment, holding one or more databases ({@link Dbi}s). It supports one write
@@ -70,25 +69,6 @@ public final class Env<T> implements AutoCloseable {
   public static final String DISABLE_CHECKS_PROP = "lmdbjava.disable.checks";
 
   /**
-   * Java system property name for how many entries of a range with a stop key are compared with
-   * that key in a read-only transaction before the rest of the range is ended by key address
-   * instead.
-   *
-   * <ul>
-   *   <li>Not set: 32.
-   *   <li>0: off for every range, whatever a range sets; a deployment-time off switch.
-   *   <li>N &gt; 0: the default for every range. A range can set its own value, including 0 for
-   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
-   * </ul>
-   *
-   * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
-   * IllegalArgumentException} that names this property, whatever the native library version. Ending
-   * by address is used only with LMDB 0.9.x and 1.x, whose read-only transactions keep keys at
-   * fixed addresses, so it is off with any other native library version.
-   */
-  public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
-
-  /**
    * The default {@link Charset} used to convert DB names from a byte[] to a String or to encode a
    * String as a byte[]. Only used if not explicit {@link Charset} is provided.
    */
@@ -102,23 +82,21 @@ public final class Env<T> implements AutoCloseable {
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
   private static final int MAIN_DBI = 1;
-  // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
-  private static final boolean NAMES_END_WITH_NUL = Meta.version().major >= 1;
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
-  private final Map<Integer, ComparatorCallback> comparators = new ConcurrentHashMap<>();
+  private final Map<Integer, MemorySegment> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final BufferProxy<T> proxy;
-  private final long ptr;
+  private final MemorySegment ptr;
   private final boolean readOnly;
   private final Path path;
   private final EnvFlagSet envFlagSet;
 
   private Env(
       final BufferProxy<T> proxy,
-      final long ptr,
+      final MemorySegment ptr,
       final boolean readOnly,
       final boolean noSubDir,
       final Path path,
@@ -171,7 +149,7 @@ public final class Env<T> implements AutoCloseable {
     return comparator == null ? null : flags -> comparator;
   }
 
-  void keepComparator(final int dbi, final ComparatorCallback comparator) {
+  void keepComparator(final int dbi, final MemorySegment comparator) {
     comparators.put(dbi, comparator);
   }
 
@@ -287,7 +265,10 @@ public final class Env<T> implements AutoCloseable {
     requireNonNull(path);
     requireNonNull(flags);
     validatePath(path);
-    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.getMask()));
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
+      checkRc(LIB.mdb_env_copy2(ptr, nativePath, flags.getMask()));
+    }
   }
 
   /**
@@ -306,25 +287,19 @@ public final class Env<T> implements AutoCloseable {
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
     try (final Txn<T> readTxn = txnRead()) {
-      final Pointer cursorSlot = outSlot();
-      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorSlot));
-      try (final Cursor<T> cursor =
-          new Cursor<>(cursorSlot.getAddress(0), readTxn, this, readTxn.newKeyVal())) {
+      final MemorySegment cursorPtr = Arena.ofAuto().allocate(ADDRESS);
+      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
+      try (final Cursor<T> cursor = new Cursor<>(cursorPtr.get(ADDRESS, 0), readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
         do {
           final byte[] name = proxy.getBytes(cursor.key());
-          result.add(withoutNul(name));
+          result.add(name);
         } while (cursor.next());
       }
     }
     return Collections.unmodifiableList(result);
-  }
-
-  private static byte[] withoutNul(final byte[] name) {
-    final int last = name.length - 1;
-    return NAMES_END_WITH_NUL && last >= 0 && name[last] == 0 ? Arrays.copyOf(name, last) : name;
   }
 
   /**
@@ -388,23 +363,17 @@ public final class Env<T> implements AutoCloseable {
     if (closed) {
       throw new AlreadyClosedException();
     }
-    final MDB_envinfo info = new MDB_envinfo(RUNTIME);
-    checkRc(LIB.mdb_env_info(ptr, info));
-
-    final long mapAddress;
-    if (info.f0_me_mapaddr.get() == null) {
-      mapAddress = 0;
-    } else {
-      mapAddress = info.f0_me_mapaddr.get().address();
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment info = arena.allocate(Library.MDB_ENVINFO);
+      checkRc(LIB.mdb_env_info(ptr, info));
+      return new EnvInfo(
+          info.get(JAVA_LONG, 0),
+          info.get(JAVA_LONG, 8),
+          info.get(JAVA_LONG, 16),
+          info.get(JAVA_LONG, 24),
+          info.get(JAVA_INT, 32),
+          info.get(JAVA_INT, 36));
     }
-
-    return new EnvInfo(
-        mapAddress,
-        info.f1_me_mapsize.longValue(),
-        info.f2_me_last_pgno.longValue(),
-        info.f3_me_last_txnid.longValue(),
-        info.f4_me_maxreaders.intValue(),
-        info.f5_me_numreaders.intValue());
   }
 
   /**
@@ -605,15 +574,11 @@ public final class Env<T> implements AutoCloseable {
     if (closed) {
       throw new AlreadyClosedException();
     }
-    final MDB_stat stat = new MDB_stat(RUNTIME);
-    checkRc(LIB.mdb_env_stat(ptr, stat));
-    return new Stat(
-        stat.f0_ms_psize.intValue(),
-        stat.f1_ms_depth.intValue(),
-        stat.f2_ms_branch_pages.longValue(),
-        stat.f3_ms_leaf_pages.longValue(),
-        stat.f4_ms_overflow_pages.longValue(),
-        stat.f5_ms_entries.longValue());
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment stat = arena.allocate(Library.MDB_STAT);
+      checkRc(LIB.mdb_env_stat(ptr, stat));
+      return Stat.of(stat);
+    }
   }
 
   /**
@@ -784,7 +749,7 @@ public final class Env<T> implements AutoCloseable {
     return txnCounter;
   }
 
-  long pointer() {
+  MemorySegment pointer() {
     return ptr;
   }
 
@@ -824,9 +789,11 @@ public final class Env<T> implements AutoCloseable {
    */
   public int readerCheck() {
     checkNotClosed();
-    final Pointer deadSlot = outSlot();
-    checkRc(LIB.mdb_reader_check(ptr, deadSlot));
-    return deadSlot.getInt(0);
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment dead = arena.allocate(JAVA_INT);
+      checkRc(LIB.mdb_reader_check(ptr, dead));
+      return dead.get(JAVA_INT, 0);
+    }
   }
 
   /** For testing use. */
@@ -981,9 +948,12 @@ public final class Env<T> implements AutoCloseable {
         throw new AlreadyOpenException();
       }
       opened = true;
-      final Pointer envSlot = outSlot();
-      checkRc(LIB.mdb_env_create(envSlot));
-      final long ptr = envSlot.getAddress(0);
+      final MemorySegment ptr;
+      try (Arena arena = Arena.ofConfined()) {
+        final MemorySegment envPtr = arena.allocate(ADDRESS);
+        checkRc(LIB.mdb_env_create(envPtr));
+        ptr = envPtr.get(ADDRESS, 0);
+      }
       try {
         checkRc(LIB.mdb_env_set_mapsize(ptr, mapSize));
         checkRc(LIB.mdb_env_set_maxdbs(ptr, maxDbs));
@@ -991,7 +961,10 @@ public final class Env<T> implements AutoCloseable {
         final EnvFlagSet flags = flagSetBuilder.build();
         final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
-        checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.getMask(), mode));
+        try (Arena arena = Arena.ofConfined()) {
+          final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
+          checkRc(LIB.mdb_env_open(ptr, nativePath, flags.getMask(), mode));
+        }
         return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);

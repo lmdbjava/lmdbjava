@@ -15,11 +15,6 @@
  */
 package org.lmdbjava;
 
-import static jnr.constants.ConstantSet.getConstantSet;
-import static org.lmdbjava.Library.LIB;
-
-import jnr.constants.Constant;
-import jnr.constants.ConstantSet;
 import org.lmdbjava.Txn.BadException;
 import org.lmdbjava.Txn.BadReaderLockException;
 import org.lmdbjava.Txn.TxFullException;
@@ -34,13 +29,6 @@ final class ResultCodeMapper {
 
   /** Successful result. */
   static final int MDB_SUCCESS = 0;
-
-  private static final ConstantSet CONSTANTS;
-  private static final String POSIX_ERR_NO = "Errno";
-
-  static {
-    CONSTANTS = getConstantSet(POSIX_ERR_NO);
-  }
 
   private ResultCodeMapper() {}
 
@@ -97,15 +85,6 @@ final class ResultCodeMapper {
         break;
     }
 
-    final Constant constant = CONSTANTS.getConstant(rc);
-    if (constant == null) {
-      // LMDB's own codes are negative, and later LMDB releases add codes not mapped above
-      if (rc < 0) {
-        throw new LmdbNativeException(rc, LIB.mdb_strerror(rc));
-      }
-      throw new IllegalArgumentException("Unknown result code " + rc);
-    }
-    final String msg = constant.name() + " " + constant.toString();
-    throw new LmdbNativeException.ConstantDerivedException(rc, msg);
+    throw new LmdbNativeException.ConstantDerivedException(rc, Library.LIB.mdb_strerror(rc));
   }
 }

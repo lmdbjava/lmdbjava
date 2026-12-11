@@ -28,15 +28,15 @@ import static org.lmdbjava.ByteBufferProxy.AbstractByteBufferProxy.findField;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
-import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 import static org.lmdbjava.UnsafeAccess.ALLOW_UNSAFE;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -50,9 +50,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import jnr.ffi.Pointer;
-import jnr.ffi.provider.MemoryManager;
-import org.agrona.DirectBuffer;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.ByteBufferProxy.AbstractByteBufferProxy;
@@ -62,8 +59,6 @@ import org.lmdbjava.Env.ReadersFullException;
 /** Test {@link ByteBufferProxy}. */
 public final class ByteBufferProxyTest {
 
-  static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
-
   @Test
   void buffersClosedOnAnotherThreadStayBounded() throws Exception {
     final ExecutorService opener = Executors.newSingleThreadExecutor();
@@ -72,18 +67,11 @@ public final class ByteBufferProxyTest {
             create()
                 .setMaxReaders(1)
                 .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
-                .open(tempDir.createTempFile());
-        Env<DirectBuffer> envDb =
-            create(PROXY_DB)
-                .setMaxReaders(1)
-                .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
                 .open(tempDir.createTempFile())) {
       for (int i = 0; i < 100; i++) {
         opener.submit(env::txnRead).get().close();
-        opener.submit(envDb::txnRead).get().close();
       }
       assertThat(AbstractByteBufferProxy.BUFFERS.get()).hasSizeLessThanOrEqualTo(BUFFER_POOL_SIZE);
-      assertThat(DirectBufferProxy.BUFFERS.get()).hasSizeLessThanOrEqualTo(BUFFER_POOL_SIZE);
     } finally {
       opener.shutdown();
     }
@@ -363,7 +351,7 @@ public final class ByteBufferProxyTest {
     b.flip();
     b.position(BYTES); // skip 1
 
-    final Pointer p = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
+    final MemorySegment p = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
     v.in(b, p);
 
     final ByteBuffer bb = allocateDirect(1);

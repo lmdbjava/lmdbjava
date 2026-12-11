@@ -18,32 +18,27 @@ package org.lmdbjava;
 import static java.io.File.createTempFile;
 import static java.lang.System.getProperty;
 import static java.lang.Thread.currentThread;
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
-import static jnr.ffi.LibraryLoader.create;
-import static jnr.ffi.Runtime.getRuntime;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.foreign.AddressLayout;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.invoke.MethodHandle;
 import java.nio.file.Files;
-import jnr.ffi.Memory;
-import jnr.ffi.Pointer;
-import jnr.ffi.Struct;
-import jnr.ffi.annotations.Delegate;
-import jnr.ffi.annotations.Encoding;
-import jnr.ffi.annotations.IgnoreError;
-import jnr.ffi.annotations.In;
-import jnr.ffi.annotations.Out;
-import jnr.ffi.types.intptr_t;
-import jnr.ffi.types.mode_t;
-import jnr.ffi.types.size_t;
+import java.nio.file.Path;
 
-/**
- * JNR-FFI interface to LMDB.
- *
- * <p>For performance reasons pointers are used rather than structs.
- */
+/** Foreign Function and Memory API binding to LMDB. */
 final class Library {
 
   /**
@@ -59,41 +54,117 @@ final class Library {
   static final String EXTRACT_DIR =
       getProperty(LMDB_EXTRACT_DIR_PROP, getProperty("java.io.tmpdir"));
 
-  static final Lmdb LIB;
-  static final jnr.ffi.Runtime RUNTIME;
+  static final Lmdb LIB = new Lmdb();
 
-  /**
-   * <code>mdb_txn_commit2</code> flag: keep the transaction handle if the commit fails, so it must
-   * then be freed with <code>mdb_txn_abort</code> (<code>MDB_TXN_KEEP</code>, LMDB 0.9.38).
-   */
-  static final int MDB_TXN_KEEP = 0x40;
+  /** {@code MDB_val}: a {@code size_t} size followed by a data pointer. */
+  static final MemoryLayout MDB_VAL = MemoryLayout.structLayout(JAVA_LONG, ADDRESS);
 
-  /** Bytes in an out slot: enough for any value LMDB writes through an out parameter. */
-  static final int OUT_SLOT_SIZE = 8;
+  /** A pointer to an {@code MDB_val}, as passed to a comparator. */
+  static final AddressLayout MDB_VAL_PTR = ADDRESS.withTargetLayout(MDB_VAL);
 
-  static {
-    final String libToLoad;
+  /** {@code MDB_envinfo}. */
+  static final MemoryLayout MDB_ENVINFO =
+      MemoryLayout.structLayout(ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
 
-    if (TargetName.IS_EXTERNAL) {
-      libToLoad = TargetName.RESOLVED_FILENAME;
-    } else {
-      libToLoad = extract(TargetName.RESOLVED_FILENAME);
-    }
+  /** {@code MDB_stat}. */
+  static final MemoryLayout MDB_STAT =
+      MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
 
-    LIB = create(Lmdb.class).load(libToLoad);
-    RUNTIME = getRuntime(LIB);
-  }
+  /** {@code int (*MDB_cmp_func)(const MDB_val *a, const MDB_val *b)}. */
+  static final FunctionDescriptor CMP_FUNC =
+      FunctionDescriptor.of(JAVA_INT, MDB_VAL_PTR, MDB_VAL_PTR);
+
+  private static final Linker LINKER = Linker.nativeLinker();
+  private static final SymbolLookup LOOKUP = lookup();
+
+  private static final MethodHandle CURSOR_CLOSE = handle("mdb_cursor_close", ADDRESS);
+  private static final MethodHandle CURSOR_COUNT =
+      function("mdb_cursor_count", JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle CURSOR_DEL =
+      function("mdb_cursor_del", JAVA_INT, ADDRESS, JAVA_INT);
+  private static final MethodHandle CURSOR_GET =
+      function("mdb_cursor_get", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+  private static final MethodHandle CURSOR_OPEN =
+      function("mdb_cursor_open", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle CURSOR_PUT =
+      function("mdb_cursor_put", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+  private static final MethodHandle CURSOR_RENEW =
+      function("mdb_cursor_renew", JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle CMP =
+      function("mdb_cmp", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle DBI_CLOSE = handle("mdb_dbi_close", ADDRESS, JAVA_INT);
+  private static final MethodHandle DBI_FLAGS =
+      function("mdb_dbi_flags", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle DBI_OPEN =
+      function("mdb_dbi_open", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle DEL =
+      function("mdb_del", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle DROP =
+      function("mdb_drop", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT);
+  private static final MethodHandle ENV_CLOSE = handle("mdb_env_close", ADDRESS);
+  private static final MethodHandle ENV_COPY2 =
+      function("mdb_env_copy2", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT);
+  private static final MethodHandle ENV_CREATE = function("mdb_env_create", JAVA_INT, ADDRESS);
+  private static final MethodHandle ENV_GET_MAXKEYSIZE =
+      function("mdb_env_get_maxkeysize", JAVA_INT, ADDRESS);
+  private static final MethodHandle ENV_INFO = function("mdb_env_info", JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle ENV_OPEN =
+      function("mdb_env_open", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT);
+  private static final MethodHandle ENV_SET_MAPSIZE =
+      function("mdb_env_set_mapsize", JAVA_INT, ADDRESS, JAVA_LONG);
+  private static final MethodHandle ENV_SET_MAXDBS =
+      function("mdb_env_set_maxdbs", JAVA_INT, ADDRESS, JAVA_INT);
+  private static final MethodHandle ENV_SET_MAXREADERS =
+      function("mdb_env_set_maxreaders", JAVA_INT, ADDRESS, JAVA_INT);
+  private static final MethodHandle ENV_STAT = function("mdb_env_stat", JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle ENV_SYNC =
+      function("mdb_env_sync", JAVA_INT, ADDRESS, JAVA_INT);
+  private static final MethodHandle GET =
+      function("mdb_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle PUT =
+      function("mdb_put", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT);
+  private static final MethodHandle READER_CHECK =
+      function("mdb_reader_check", JAVA_INT, ADDRESS, ADDRESS);
+  private static final MethodHandle SET_COMPARE =
+      function("mdb_set_compare", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle STAT =
+      function("mdb_stat", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle STRERROR = function("mdb_strerror", ADDRESS, JAVA_INT);
+  private static final MethodHandle TXN_ABORT = handle("mdb_txn_abort", ADDRESS);
+  private static final MethodHandle TXN_BEGIN =
+      function("mdb_txn_begin", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS);
+  private static final MethodHandle TXN_COMMIT = function("mdb_txn_commit", JAVA_INT, ADDRESS);
+  private static final MethodHandle TXN_ID = function("mdb_txn_id", JAVA_LONG, ADDRESS);
+  private static final MethodHandle TXN_RENEW = function("mdb_txn_renew", JAVA_INT, ADDRESS);
+  private static final MethodHandle TXN_RESET = handle("mdb_txn_reset", ADDRESS);
+  private static final MethodHandle VERSION =
+      function("mdb_version", ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
   private Library() {}
 
-  /**
-   * Returns a new out slot for a binding's <code>@Out Pointer</code> parameter. It is Java heap
-   * memory that jnr-ffi copies back after the call, as the <code>ByReference</code> types did.
-   *
-   * @return an out slot of {@link #OUT_SLOT_SIZE} bytes
-   */
-  static Pointer outSlot() {
-    return Memory.allocate(RUNTIME, OUT_SLOT_SIZE);
+  private static SymbolLookup lookup() {
+    final String name = TargetName.RESOLVED_FILENAME;
+    if (!TargetName.IS_EXTERNAL) {
+      return SymbolLookup.libraryLookup(Path.of(extract(name)), Arena.global());
+    }
+    final boolean bareName =
+        name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('.') < 0;
+    return SymbolLookup.libraryLookup(
+        bareName ? System.mapLibraryName(name) : name, Arena.global());
+  }
+
+  private static MethodHandle function(
+      final String name, final MemoryLayout result, final MemoryLayout... args) {
+    return LINKER.downcallHandle(
+        LOOKUP.find(name).orElseThrow(), FunctionDescriptor.of(result, args));
+  }
+
+  private static MethodHandle handle(final String name, final MemoryLayout... args) {
+    return LINKER.downcallHandle(LOOKUP.find(name).orElseThrow(), FunctionDescriptor.ofVoid(args));
+  }
+
+  static MemorySegment upcall(final MethodHandle target, final Arena arena) {
+    return LINKER.upcallStub(target, CMP_FUNC, arena);
   }
 
   static String extract(final String name) {
@@ -127,289 +198,339 @@ final class Library {
     return in != null ? in : Library.class.getClassLoader().getResourceAsStream(name);
   }
 
-  /** Structure to wrap a native <code>MDB_envinfo</code>. Not for external use. */
-  public static final class MDB_envinfo extends Struct {
-
-    public final Pointer f0_me_mapaddr;
-    public final size_t f1_me_mapsize;
-    public final size_t f2_me_last_pgno;
-    public final size_t f3_me_last_txnid;
-    public final u_int32_t f4_me_maxreaders;
-    public final u_int32_t f5_me_numreaders;
-
-    MDB_envinfo(final jnr.ffi.Runtime runtime) {
-      super(runtime);
-      this.f0_me_mapaddr = new Pointer();
-      this.f1_me_mapsize = new size_t();
-      this.f2_me_last_pgno = new size_t();
-      this.f3_me_last_txnid = new size_t();
-      this.f4_me_maxreaders = new u_int32_t();
-      this.f5_me_numreaders = new u_int32_t();
+  private static RuntimeException rethrow(final Throwable t) {
+    if (t instanceof RuntimeException e) {
+      return e;
     }
-  }
-
-  /** Structure to wrap a native <code>MDB_stat</code>. Not for external use. */
-  public static final class MDB_stat extends Struct {
-
-    public final u_int32_t f0_ms_psize;
-    public final u_int32_t f1_ms_depth;
-    public final size_t f2_ms_branch_pages;
-    public final size_t f3_ms_leaf_pages;
-    public final size_t f4_ms_overflow_pages;
-    public final size_t f5_ms_entries;
-
-    MDB_stat(final jnr.ffi.Runtime runtime) {
-      super(runtime);
-      this.f0_ms_psize = new u_int32_t();
-      this.f1_ms_depth = new u_int32_t();
-      this.f2_ms_branch_pages = new size_t();
-      this.f3_ms_leaf_pages = new size_t();
-      this.f4_ms_overflow_pages = new size_t();
-      this.f5_ms_entries = new size_t();
+    if (t instanceof Error e) {
+      throw e;
     }
+    return new LmdbException("Native call failed", t);
   }
 
-  /**
-   * Comparator callback for <code>mdb_set_compare</code> and <code>mdb_set_dupsort</code>, matching
-   * <code>MDB_cmp_func</code>.
-   */
-  public interface ComparatorCallback {
+  /** The LMDB C functions, with {@code MDB_dbi} passed as an {@code int}. */
+  static final class Lmdb {
 
-    @Delegate
-    int compare(@In Pointer keyA, @In Pointer keyB);
-  }
+    private Lmdb() {}
 
-  /** Message callback for <code>mdb_reader_list</code>, matching <code>MDB_msg_func</code>. */
-  public interface MsgCallback {
+    void mdb_cursor_close(final MemorySegment cursor) {
+      try {
+        CURSOR_CLOSE.invokeExact(cursor);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @Delegate
-    int message(@In Pointer msg, @intptr_t long ctx);
-  }
+    int mdb_cursor_count(final MemorySegment cursor, final MemorySegment countp) {
+      try {
+        return (int) CURSOR_COUNT.invokeExact(cursor, countp);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-  /**
-   * Assertion callback for <code>mdb_env_set_assert</code>, matching <code>MDB_assert_func</code>.
-   */
-  public interface AssertCallback {
+    int mdb_cursor_del(final MemorySegment cursor, final int flags) {
+      try {
+        return (int) CURSOR_DEL.invokeExact(cursor, flags);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @Delegate
-    void assertion(@intptr_t long env, @In Pointer msg);
-  }
+    int mdb_cursor_get(
+        final MemorySegment cursor, final MemorySegment k, final MemorySegment v, final int op) {
+      try {
+        return (int) CURSOR_GET.invokeExact(cursor, k, v, op);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-  /** Relocation callback for <code>mdb_set_relfunc</code>, matching <code>MDB_rel_func</code>. */
-  public interface RelCallback {
+    int mdb_cursor_open(final MemorySegment txn, final int dbi, final MemorySegment cursorPtr) {
+      try {
+        return (int) CURSOR_OPEN.invokeExact(txn, dbi, cursorPtr);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @Delegate
-    void relocate(
-        Pointer item, @intptr_t long oldptr, @intptr_t long newptr, @intptr_t long relctx);
-  }
+    int mdb_cursor_put(
+        final MemorySegment cursor,
+        final MemorySegment key,
+        final MemorySegment data,
+        final int flags) {
+      try {
+        return (int) CURSOR_PUT.invokeExact(cursor, key, data, flags);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-  /**
-   * JNR API for every function in <code>lmdb.h</code> (LMDB 0.9.38). Not for external use.
-   *
-   * <p>Each C type has one Java form:
-   *
-   * <ul>
-   *   <li><code>MDB_env *</code>, <code>MDB_txn *</code>, <code>MDB_cursor *</code> and <code>
-   *       void *
-   *       </code> context values are opaque, so they are <code>@intptr_t long</code>.
-   *   <li><code>MDB_dbi</code>, <code>unsigned int</code> and <code>MDB_cursor_op</code> are <code>
-   *       int</code>; <code>size_t</code> is <code>@size_t long</code>.
-   *   <li>Out parameters (<code>T **</code> and <code>T *</code>) are <code>@Out Pointer</code>
-   *       slots supplied by the caller, at least 8 bytes long. The caller reads the C width from
-   *       the slot.
-   *   <li><code>MDB_val *</code> arguments are <code>Pointer</code>s marked <code>@In</code>,
-   *       <code>
-   *       @Out</code> or neither, following the <code>[in]</code>, <code>[out]</code> and <code>
-   *       [in,out]</code> tags in <code>lmdb.h</code>.
-   *   <li><code>mdb_filehandle_t</code> is an <code>int</code> on POSIX and a <code>HANDLE</code>
-   *       on Windows. It is <code>@intptr_t long</code>, which holds a <code>HANDLE</code> and
-   *       which the 64-bit calling conventions accept where C takes an <code>int</code>.
-   *   <li>No LMDB function reports through errno, so every method is <code>@IgnoreError</code>.
-   * </ul>
-   *
-   * <p>LMDB keeps the callbacks passed to {@code mdb_set_compare}, {@code mdb_set_dupsort}, {@code
-   * mdb_set_relfunc} and {@code mdb_env_set_assert} after the call returns. The caller must keep
-   * each callback object strongly reachable until the database or environment is closed, as {@link
-   * Env} does for comparators: once jnr-ffi's closure is collected, LMDB would call freed code.
-   */
-  public interface Lmdb {
+    int mdb_cursor_renew(final MemorySegment txn, final MemorySegment cursor) {
+      try {
+        return (int) CURSOR_RENEW.invokeExact(txn, cursor);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cmp(@intptr_t long txn, int dbi, @In Pointer a, @In Pointer b);
+    int mdb_cmp(
+        final MemorySegment txn, final int dbi, final MemorySegment a, final MemorySegment b) {
+      try {
+        return (int) CMP.invokeExact(txn, dbi, a, b);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    void mdb_cursor_close(@intptr_t long cursor);
+    void mdb_dbi_close(final MemorySegment env, final int dbi) {
+      try {
+        DBI_CLOSE.invokeExact(env, dbi);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_count(@intptr_t long cursor, @Out Pointer countSlot);
+    int mdb_dbi_flags(final MemorySegment txn, final int dbi, final MemorySegment flags) {
+      try {
+        return (int) DBI_FLAGS.invokeExact(txn, dbi, flags);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_dbi(@intptr_t long cursor);
+    int mdb_dbi_open(
+        final MemorySegment txn,
+        final MemorySegment name,
+        final int flags,
+        final MemorySegment dbiPtr) {
+      try {
+        return (int) DBI_OPEN.invokeExact(txn, name, flags, dbiPtr);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_del(@intptr_t long cursor, int flags);
+    int mdb_del(
+        final MemorySegment txn, final int dbi, final MemorySegment key, final MemorySegment data) {
+      try {
+        return (int) DEL.invokeExact(txn, dbi, key, data);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_get(@intptr_t long cursor, Pointer key, Pointer data, int op);
+    int mdb_drop(final MemorySegment txn, final int dbi, final int del) {
+      try {
+        return (int) DROP.invokeExact(txn, dbi, del);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_open(@intptr_t long txn, int dbi, @Out Pointer cursorSlot);
+    void mdb_env_close(final MemorySegment env) {
+      try {
+        ENV_CLOSE.invokeExact(env);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_put(@intptr_t long cursor, @In Pointer key, Pointer data, int flags);
+    int mdb_env_copy2(final MemorySegment env, final MemorySegment path, final int flags) {
+      try {
+        return (int) ENV_COPY2.invokeExact(env, path, flags);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_cursor_renew(@intptr_t long txn, @intptr_t long cursor);
+    int mdb_env_create(final MemorySegment envPtr) {
+      try {
+        return (int) ENV_CREATE.invokeExact(envPtr);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    @intptr_t
-    long mdb_cursor_txn(@intptr_t long cursor);
+    int mdb_env_get_maxkeysize(final MemorySegment env) {
+      try {
+        return (int) ENV_GET_MAXKEYSIZE.invokeExact(env);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    void mdb_dbi_close(@intptr_t long env, int dbi);
+    int mdb_env_info(final MemorySegment env, final MemorySegment info) {
+      try {
+        return (int) ENV_INFO.invokeExact(env, info);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_dbi_flags(@intptr_t long txn, int dbi, @Out Pointer flagsSlot);
-
-    @IgnoreError
-    int mdb_dbi_open(@intptr_t long txn, @In byte[] name, int flags, @Out Pointer dbiSlot);
-
-    @IgnoreError
-    int mdb_dcmp(@intptr_t long txn, int dbi, @In Pointer a, @In Pointer b);
-
-    @IgnoreError
-    int mdb_del(@intptr_t long txn, int dbi, @In Pointer key, @In Pointer data);
-
-    @IgnoreError
-    int mdb_drop(@intptr_t long txn, int dbi, int del);
-
-    @IgnoreError
-    void mdb_env_close(@intptr_t long env);
-
-    @IgnoreError
-    int mdb_env_copy(@intptr_t long env, @In @Encoding("UTF-8") String path);
-
-    @IgnoreError
-    int mdb_env_copy2(@intptr_t long env, @In @Encoding("UTF-8") String path, int flags);
-
-    @IgnoreError
-    int mdb_env_copyfd(@intptr_t long env, @intptr_t long fd);
-
-    @IgnoreError
-    int mdb_env_copyfd2(@intptr_t long env, @intptr_t long fd, int flags);
-
-    @IgnoreError
-    int mdb_env_create(@Out Pointer envSlot);
-
-    @IgnoreError
-    int mdb_env_get_fd(@intptr_t long env, @Out Pointer fdSlot);
-
-    @IgnoreError
-    int mdb_env_get_flags(@intptr_t long env, @Out Pointer flagsSlot);
-
-    @IgnoreError
-    int mdb_env_get_maxkeysize(@intptr_t long env);
-
-    @IgnoreError
-    int mdb_env_get_maxreaders(@intptr_t long env, @Out Pointer readersSlot);
-
-    @IgnoreError
-    int mdb_env_get_path(@intptr_t long env, @Out Pointer pathSlot);
-
-    @IgnoreError
-    @intptr_t
-    long mdb_env_get_userctx(@intptr_t long env);
-
-    @IgnoreError
-    int mdb_env_info(@intptr_t long env, @Out MDB_envinfo info);
-
-    @IgnoreError
     int mdb_env_open(
-        @intptr_t long env, @In @Encoding("UTF-8") String path, int flags, @mode_t int mode);
+        final MemorySegment env, final MemorySegment path, final int flags, final int mode) {
+      try {
+        return (int) ENV_OPEN.invokeExact(env, path, flags, mode);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_assert(@intptr_t long env, AssertCallback func);
+    int mdb_env_set_mapsize(final MemorySegment env, final long size) {
+      try {
+        return (int) ENV_SET_MAPSIZE.invokeExact(env, size);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_flags(@intptr_t long env, int flags, int onoff);
+    int mdb_env_set_maxdbs(final MemorySegment env, final int dbs) {
+      try {
+        return (int) ENV_SET_MAXDBS.invokeExact(env, dbs);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_mapsize(@intptr_t long env, @size_t long size);
+    int mdb_env_set_maxreaders(final MemorySegment env, final int readers) {
+      try {
+        return (int) ENV_SET_MAXREADERS.invokeExact(env, readers);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_maxdbs(@intptr_t long env, int dbs);
+    int mdb_env_stat(final MemorySegment env, final MemorySegment stat) {
+      try {
+        return (int) ENV_STAT.invokeExact(env, stat);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_maxreaders(@intptr_t long env, int readers);
+    int mdb_env_sync(final MemorySegment env, final int force) {
+      try {
+        return (int) ENV_SYNC.invokeExact(env, force);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_set_userctx(@intptr_t long env, @intptr_t long ctx);
+    int mdb_get(
+        final MemorySegment txn, final int dbi, final MemorySegment key, final MemorySegment data) {
+      try {
+        return (int) GET.invokeExact(txn, dbi, key, data);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_stat(@intptr_t long env, @Out MDB_stat stat);
+    int mdb_put(
+        final MemorySegment txn,
+        final int dbi,
+        final MemorySegment key,
+        final MemorySegment data,
+        final int flags) {
+      try {
+        return (int) PUT.invokeExact(txn, dbi, key, data, flags);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_env_sync(@intptr_t long env, int force);
+    int mdb_reader_check(final MemorySegment env, final MemorySegment dead) {
+      try {
+        return (int) READER_CHECK.invokeExact(env, dead);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_get(@intptr_t long txn, int dbi, @In Pointer key, @Out Pointer data);
+    int mdb_set_compare(final MemorySegment txn, final int dbi, final MemorySegment cmp) {
+      try {
+        return (int) SET_COMPARE.invokeExact(txn, dbi, cmp);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_put(@intptr_t long txn, int dbi, @In Pointer key, Pointer data, int flags);
+    int mdb_stat(final MemorySegment txn, final int dbi, final MemorySegment stat) {
+      try {
+        return (int) STAT.invokeExact(txn, dbi, stat);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_reader_check(@intptr_t long env, @Out Pointer deadSlot);
+    String mdb_strerror(final int rc) {
+      try {
+        final MemorySegment msg = (MemorySegment) STRERROR.invokeExact(rc);
+        return msg.reinterpret(Long.MAX_VALUE).getString(0);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_reader_list(@intptr_t long env, MsgCallback func, @intptr_t long ctx);
+    void mdb_txn_abort(final MemorySegment txn) {
+      try {
+        TXN_ABORT.invokeExact(txn);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_set_compare(@intptr_t long txn, int dbi, ComparatorCallback cmp);
+    int mdb_txn_begin(
+        final MemorySegment env,
+        final MemorySegment parent,
+        final int flags,
+        final MemorySegment txnPtr) {
+      try {
+        return (int) TXN_BEGIN.invokeExact(env, parent, flags, txnPtr);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_set_dupsort(@intptr_t long txn, int dbi, ComparatorCallback cmp);
+    int mdb_txn_commit(final MemorySegment txn) {
+      try {
+        return (int) TXN_COMMIT.invokeExact(txn);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_set_relctx(@intptr_t long txn, int dbi, @intptr_t long ctx);
+    long mdb_txn_id(final MemorySegment txn) {
+      try {
+        return (long) TXN_ID.invokeExact(txn);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_set_relfunc(@intptr_t long txn, int dbi, RelCallback rel);
+    int mdb_txn_renew(final MemorySegment txn) {
+      try {
+        return (int) TXN_RENEW.invokeExact(txn);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    int mdb_stat(@intptr_t long txn, int dbi, @Out MDB_stat stat);
+    void mdb_txn_reset(final MemorySegment txn) {
+      try {
+        TXN_RESET.invokeExact(txn);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
 
-    @IgnoreError
-    @Encoding("UTF-8")
-    String mdb_strerror(int err);
-
-    @IgnoreError
-    void mdb_txn_abort(@intptr_t long txn);
-
-    @IgnoreError
-    int mdb_txn_begin(@intptr_t long env, @intptr_t long parent, int flags, @Out Pointer txnSlot);
-
-    @IgnoreError
-    int mdb_txn_commit(@intptr_t long txn);
-
-    @IgnoreError
-    int mdb_txn_commit2(@intptr_t long txn, int flags);
-
-    @IgnoreError
-    @intptr_t
-    long mdb_txn_env(@intptr_t long txn);
-
-    @IgnoreError
-    @size_t
-    long mdb_txn_id(@intptr_t long txn);
-
-    @IgnoreError
-    int mdb_txn_renew(@intptr_t long txn);
-
-    @IgnoreError
-    void mdb_txn_reset(@intptr_t long txn);
-
-    @IgnoreError
-    @Encoding("UTF-8")
-    String mdb_version(@Out Pointer majorSlot, @Out Pointer minorSlot, @Out Pointer patchSlot);
+    MemorySegment mdb_version(
+        final MemorySegment major, final MemorySegment minor, final MemorySegment patch) {
+      try {
+        return (MemorySegment) VERSION.invokeExact(major, minor, patch);
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
   }
 }

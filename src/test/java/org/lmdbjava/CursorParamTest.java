@@ -19,12 +19,10 @@ import static java.lang.Long.BYTES;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
@@ -36,15 +34,10 @@ import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.SeekOp.MDB_PREV;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
-import static org.lmdbjava.TestUtils.mdb;
-import static org.lmdbjava.TestUtils.nb;
 
-import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.stream.Stream;
-import org.agrona.DirectBuffer;
-import org.agrona.MutableDirectBuffer;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,9 +57,7 @@ public final class CursorParamTest {
           Arguments.argumentSet(
               "ByteBufferRunner(PROXY_OPTIMAL)", new ByteBufferRunner(PROXY_OPTIMAL)),
           Arguments.argumentSet("ByteBufferRunner(PROXY_SAFE)", new ByteBufferRunner(PROXY_SAFE)),
-          Arguments.argumentSet("ByteArrayRunner(PROXY_BA)", new ByteArrayRunner(PROXY_BA)),
-          Arguments.argumentSet("DirectBufferRunner", new DirectBufferRunner()),
-          Arguments.argumentSet("NettyBufferRunner", new NettyBufferRunner()));
+          Arguments.argumentSet("ByteArrayRunner(PROXY_BA)", new ByteArrayRunner(PROXY_BA)));
     }
   }
 
@@ -232,50 +223,8 @@ public final class CursorParamTest {
   }
 
   /** {@link BufferRunner} for Agrona direct buffer. */
-  private static class DirectBufferRunner extends AbstractBufferRunner<DirectBuffer> {
-
-    DirectBufferRunner() {
-      super(PROXY_DB);
-    }
-
-    @Override
-    public int get(final DirectBuffer buff) {
-      return buff.getInt(0);
-    }
-
-    @Override
-    public DirectBuffer set(final int val) {
-      return mdb(val);
-    }
-
-    @Override
-    public void set(final DirectBuffer buff, final int val) {
-      ((MutableDirectBuffer) buff).putInt(0, val);
-    }
-  }
 
   /** {@link BufferRunner} for Netty byte buf. */
-  private static class NettyBufferRunner extends AbstractBufferRunner<ByteBuf> {
-
-    NettyBufferRunner() {
-      super(PROXY_NETTY);
-    }
-
-    @Override
-    public int get(final ByteBuf buff) {
-      return buff.getInt(0);
-    }
-
-    @Override
-    public ByteBuf set(final int val) {
-      return nb(val);
-    }
-
-    @Override
-    public void set(final ByteBuf buff, final int val) {
-      buff.setInt(0, val);
-    }
-  }
 
   /**
    * Adapter to allow different buffers to be tested with this class.

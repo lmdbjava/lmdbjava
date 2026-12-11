@@ -17,8 +17,8 @@ package org.lmdbjava.external;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
-import jnr.ffi.Pointer;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.BufferProxy;
 import org.lmdbjava.DbiFlagSet;
@@ -54,17 +54,17 @@ final class CustomBufferProxyTest {
     }
 
     @Override
-    protected Pointer in(final Object buffer, final Pointer ptr) {
+    protected MemorySegment in(final Object buffer, final MemorySegment ptr) {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    protected Pointer in(final Object buffer, final int size, final Pointer ptr) {
+    protected MemorySegment in(final Object buffer, final int size, final MemorySegment ptr) {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    protected Object out(final Object buffer, final Pointer ptr) {
+    protected Object out(final Object buffer, final MemorySegment ptr) {
       throw new UnsupportedOperationException();
     }
 

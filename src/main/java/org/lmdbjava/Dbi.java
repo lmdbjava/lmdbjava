@@ -15,16 +15,15 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.util.Objects.requireNonNull;
-import static jnr.ffi.Memory.allocateDirect;
-import static jnr.ffi.NativeType.ADDRESS;
 import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.RUNTIME;
-import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.MaskedFlag.isSet;
 import static org.lmdbjava.MaskedFlag.mask;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
@@ -32,6 +31,11 @@ import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,10 +43,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
-import jnr.ffi.Pointer;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
-import org.lmdbjava.Library.ComparatorCallback;
-import org.lmdbjava.Library.MDB_stat;
 
 /**
  * LMDB Database.
@@ -51,6 +52,8 @@ import org.lmdbjava.Library.MDB_stat;
  */
 public final class Dbi<T> {
 
+  private static final MethodHandle CALLBACK = callbackHandle();
+
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private final Comparator<T> comparator;
@@ -58,7 +61,7 @@ public final class Dbi<T> {
   private final boolean defaultKeyOrder;
   private final Env<T> env;
   private final byte[] name;
-  private final int handle;
+  private final int ptr;
   private final BufferProxy<T> proxy;
   private final DbiFlagSet dbiFlagSet;
 
@@ -96,9 +99,13 @@ public final class Dbi<T> {
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
     this.proxy = proxy;
     this.dbiFlagSet = dbiFlagSet;
-    final Pointer dbiSlot = allocateDirect(RUNTIME, ADDRESS);
-    checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiSlot));
-    handle = dbiSlot.getInt(0);
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment nativeName =
+          name == null ? MemorySegment.NULL : nulTerminated(arena, name);
+      final MemorySegment dbiPtr = arena.allocate(JAVA_INT);
+      checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, this.dbiFlagSet.getMask(), dbiPtr));
+      ptr = dbiPtr.get(JAVA_INT, 0);
+    }
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
@@ -110,9 +117,21 @@ public final class Dbi<T> {
             && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
-      final ComparatorCallback callback = createCallbackComparator(proxy);
-      LIB.mdb_set_compare(txn.pointer(), handle, callback);
-      env.keepComparator(handle, callback);
+      final MemorySegment callback = Library.upcall(CALLBACK.bindTo(this), Arena.ofAuto());
+      LIB.mdb_set_compare(txn.pointer(), ptr, callback);
+      env.keepComparator(ptr, callback);
+    }
+  }
+
+  private static MethodHandle callbackHandle() {
+    try {
+      return MethodHandles.lookup()
+          .findVirtual(
+              Dbi.class,
+              "compareCallback",
+              MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class));
+    } catch (final ReflectiveOperationException e) {
+      throw new LmdbException("Comparator callback unavailable", e);
     }
   }
 
@@ -132,19 +151,23 @@ public final class Dbi<T> {
     }
   }
 
-  private ComparatorCallback createCallbackComparator(final BufferProxy<T> proxy) {
-    return (keyA, keyB) -> {
-      final T compKeyA = proxy.out(proxy.allocate(), keyA);
-      final T compKeyB = proxy.out(proxy.allocate(), keyB);
-      final int result = this.comparator.compare(compKeyA, compKeyB);
-      proxy.deallocate(compKeyA);
-      proxy.deallocate(compKeyB);
-      return result;
-    };
+  private static MemorySegment nulTerminated(final Arena arena, final byte[] name) {
+    final MemorySegment segment = arena.allocate(name.length + 1L);
+    MemorySegment.copy(name, 0, segment, JAVA_BYTE, 0, name.length);
+    return segment;
   }
 
-  int handle() {
-    return handle;
+  private int compareCallback(final MemorySegment keyA, final MemorySegment keyB) {
+    final T compKeyA = proxy.out(proxy.allocate(), keyA);
+    final T compKeyB = proxy.out(proxy.allocate(), keyB);
+    final int result = this.comparator.compare(compKeyA, compKeyB);
+    proxy.deallocate(compKeyA);
+    proxy.deallocate(compKeyB);
+    return result;
+  }
+
+  int pointer() {
+    return ptr;
   }
 
   /**
@@ -161,10 +184,10 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
-    LIB.mdb_dbi_close(env.pointer(), handle);
+    LIB.mdb_dbi_close(env.pointer(), ptr);
     // LMDB never closes the unnamed DB, so it keeps calling its comparator
     if (name != null) {
-      env.releaseComparator(handle);
+      env.releaseComparator(ptr);
     }
   }
 
@@ -216,15 +239,15 @@ public final class Dbi<T> {
       txn.checkWritesAllowed();
     }
 
-    final Pointer transientKey = txn.kv().keyIn(key);
+    final MemorySegment transientKey = txn.kv().keyIn(key);
 
-    Pointer data = null;
-    Pointer transientVal = null;
+    MemorySegment data = MemorySegment.NULL;
+    MemorySegment transientVal = null;
     if (val != null) {
       transientVal = txn.kv().valIn(val);
       data = txn.kv().pointerVal();
     }
-    final int rc = LIB.mdb_del(txn.pointer(), handle, txn.kv().pointerKey(), data);
+    final int rc = LIB.mdb_del(txn.pointer(), ptr, txn.kv().pointerKey(), data);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
@@ -267,7 +290,7 @@ public final class Dbi<T> {
       clean();
     }
     final int del = delete ? 1 : 0;
-    checkRc(LIB.mdb_drop(txn.pointer(), handle, del));
+    checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
   }
 
   /**
@@ -290,8 +313,8 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final Pointer transientKey = txn.kv().keyIn(key);
-    final int rc = LIB.mdb_get(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal());
+    final MemorySegment transientKey = txn.kv().keyIn(key);
+    final int rc = LIB.mdb_get(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal());
     if (rc == MDB_NOTFOUND) {
       return null;
     }
@@ -488,10 +511,12 @@ public final class Dbi<T> {
   }
 
   private List<DbiFlags> storedFlags(final Txn<T> txn) {
-    final Pointer flagsSlot = outSlot();
-    checkRc(LIB.mdb_dbi_flags(txn.pointer(), handle, flagsSlot));
-
-    final int flags = flagsSlot.getInt(0);
+    final int flags;
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment resultPtr = arena.allocate(JAVA_INT);
+      checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, resultPtr));
+      flags = resultPtr.get(JAVA_INT, 0);
+    }
 
     final List<DbiFlags> result = new ArrayList<>();
 
@@ -524,17 +549,9 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    // The new cursor's KeyVal holds direct memory, so its key slot receives the MDB_cursor*
-    // without jnr-ffi copying a heap out slot back, as Txn does for mdb_txn_begin.
-    final KeyVal<T> kv = txn.newKeyVal();
-    final Pointer cursorSlot = kv.pointerKey();
-    try {
-      checkRc(LIB.mdb_cursor_open(txn.pointer(), handle, cursorSlot));
-    } catch (final RuntimeException e) {
-      kv.close();
-      throw e;
-    }
-    return new Cursor<>(cursorSlot.getAddress(0), txn, env, kv);
+    final MemorySegment cursorPtr = txn.kv().pointerKey();
+    checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr));
+    return new Cursor<>(cursorPtr.get(ADDRESS, 0), txn, env);
   }
 
   /**
@@ -616,15 +633,11 @@ public final class Dbi<T> {
       }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final Pointer transientKey = txn.kv().keyIn(key);
-    final Pointer transientVal = txn.kv().valIn(val);
+    final MemorySegment transientKey = txn.kv().keyIn(key);
+    final MemorySegment transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
-            txn.pointer(),
-            handle,
-            txn.kv().pointerKey(),
-            txn.kv().pointerVal(),
-            putFlagSet.getMask());
+            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         txn.kv().valOut(); // marked as in,out in LMDB C docs
@@ -664,11 +677,10 @@ public final class Dbi<T> {
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
-    final Pointer transientKey = txn.kv().keyIn(key);
-    final Pointer transientVal = txn.kv().valIn(size);
+    final MemorySegment transientKey = txn.kv().keyIn(key);
+    final MemorySegment transientVal = txn.kv().valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
-    checkRc(
-        LIB.mdb_put(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
+    checkRc(LIB.mdb_put(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
     txn.kv().valOut(); // marked as in,out in LMDB C docs
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
@@ -688,15 +700,11 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final MDB_stat stat = new MDB_stat(RUNTIME);
-    checkRc(LIB.mdb_stat(txn.pointer(), handle, stat));
-    return new Stat(
-        stat.f0_ms_psize.intValue(),
-        stat.f1_ms_depth.intValue(),
-        stat.f2_ms_branch_pages.longValue(),
-        stat.f3_ms_leaf_pages.longValue(),
-        stat.f4_ms_overflow_pages.longValue(),
-        stat.f5_ms_entries.longValue());
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment stat = arena.allocate(Library.MDB_STAT);
+      checkRc(LIB.mdb_stat(txn.pointer(), ptr, stat));
+      return Stat.of(stat);
+    }
   }
 
   private void clean() {

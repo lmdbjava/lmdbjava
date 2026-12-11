@@ -119,7 +119,7 @@ public final class ResultCodeMapperTest {
 
   @Test
   void checkErrUnknownResultCode() {
-    assertThatThrownBy(() -> checkRc(MAX_VALUE)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> checkRc(MAX_VALUE)).isInstanceOf(ConstantDerivedException.class);
   }
 
   @Test

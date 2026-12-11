@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 package org.lmdbjava;
+
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+
+import java.lang.foreign.MemorySegment;
 
 /** Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(org.lmdbjava.Txn)}. */
 public final class Stat {
@@ -49,6 +54,16 @@ public final class Stat {
     this.leafPages = leafPages;
     this.overflowPages = overflowPages;
     this.entries = entries;
+  }
+
+  static Stat of(final MemorySegment stat) {
+    return new Stat(
+        stat.get(JAVA_INT, 0),
+        stat.get(JAVA_INT, 4),
+        stat.get(JAVA_LONG, 8),
+        stat.get(JAVA_LONG, 16),
+        stat.get(JAVA_LONG, 24),
+        stat.get(JAVA_LONG, 32));
   }
 
   @Override

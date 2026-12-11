@@ -15,12 +15,12 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
@@ -30,20 +30,18 @@ import static org.lmdbjava.SeekOp.MDB_FIRST;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.SeekOp.MDB_PREV;
-import static org.lmdbjava.Txn.State.DONE;
-import static org.lmdbjava.Txn.State.RELEASED;
 
-import jnr.ffi.Pointer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 
 /**
  * A cursor handle for iterating through the key-value pairs of a {@link Dbi}.
  *
  * <p>A cursor belongs to a {@link Txn}. LMDB frees a read-write transaction's cursors when it
  * commits or aborts, so {@link #close()} is optional for them, but if called it must be before the
- * transaction ends. A read-only transaction's cursors must always be closed, before the {@link Env}
- * closes and before the transaction commits or aborts, and may be moved to another read-only
- * transaction with {@link #renew(Txn)}. Closing every cursor, for example with try-with-resources,
- * is good practice.
+ * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
+ * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
+ * cursor, for example with try-with-resources, is good practice.
  *
  * @param <T> buffer type
  */
@@ -51,41 +49,36 @@ public final class Cursor<T> implements AutoCloseable {
 
   private boolean closed;
   private final KeyVal<T> kv;
-  private final long ptrCursor;
+  private final MemorySegment ptrCursor;
   private Txn<T> txn;
   private final Env<T> env;
 
-  Cursor(final long ptr, final Txn<T> txn, final Env<T> env, final KeyVal<T> kv) {
+  Cursor(final MemorySegment ptr, final Txn<T> txn, final Env<T> env) {
+    requireNonNull(ptr);
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
-    this.kv = kv;
+    this.kv = txn.newKeyVal();
     this.env = env;
   }
 
   /**
    * Close a cursor handle.
    *
-   * <p>The cursor handle will be freed and must not be used again after this call. Its {@link Env}
-   * must still be open, and its transaction must still be live if it is a write-transaction. A
-   * read-only cursor must be closed before its transaction commits or aborts, though it may be
-   * closed while the transaction is reset (ITS#10791).
+   * <p>The cursor handle will be freed and must not be used again after this call. Its transaction
+   * must still be live if it is a write-transaction. A read-only cursor may be closed after its
+   * transaction or {@link Env} has closed.
    */
   @Override
   public void close() {
     if (closed) {
       return;
     }
-    // LMDB requires every cursor to be closed before its Env
-    env.checkNotClosed();
-    if (!txn.isReadOnly()) {
-      if (SHOULD_CHECK) {
-        txn.checkReady();
-      }
-    } else if (txn.getState() == DONE || txn.getState() == RELEASED) {
-      // LMDB frees a read-only transaction when it commits or aborts, and LMDB 1.x then reads it
-      throw new LmdbException(
-          "A read-only Cursor must be closed before its Txn commits or aborts (ITS#10791)");
+    // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
+    // safe after its transaction or environment has closed
+    if (SHOULD_CHECK && !txn.isReadOnly()) {
+      env.checkNotClosed();
+      txn.checkReady();
     }
     LIB.mdb_cursor_close(ptrCursor);
     closed = true;
@@ -106,10 +99,11 @@ public final class Cursor<T> implements AutoCloseable {
       checkNotClosed();
       txn.checkReady();
     }
-    // size_t is pointer-sized on every platform LMDB is shipped for
-    final Pointer countSlot = outSlot();
-    checkRc(LIB.mdb_cursor_count(ptrCursor, countSlot));
-    return countSlot.getAddress(0);
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment count = arena.allocate(JAVA_LONG);
+      checkRc(LIB.mdb_cursor_count(ptrCursor, count));
+      return count.get(JAVA_LONG, 0);
+    }
   }
 
   /**
@@ -174,8 +168,8 @@ public final class Cursor<T> implements AutoCloseable {
       checkNotClosed();
       txn.checkReady();
     }
-    final Pointer transientKey = kv.keyIn(key);
-    final Pointer transientVal = kv.valIn(data);
+    final MemorySegment transientKey = kv.keyIn(key);
+    final MemorySegment transientVal = kv.valIn(data);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
 
@@ -209,7 +203,7 @@ public final class Cursor<T> implements AutoCloseable {
       checkNotClosed();
       txn.checkReady();
     }
-    final Pointer transientKey = kv.keyIn(key);
+    final MemorySegment transientKey = kv.keyIn(key);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
 
@@ -327,8 +321,8 @@ public final class Cursor<T> implements AutoCloseable {
       }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final Pointer transientKey = kv.keyIn(key);
-    final Pointer transientVal = kv.valIn(val);
+    final MemorySegment transientKey = kv.keyIn(key);
+    final MemorySegment transientVal = kv.valIn(val);
     final int rc =
         LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
@@ -409,8 +403,8 @@ public final class Cursor<T> implements AutoCloseable {
       }
     }
 
-    final Pointer transientKey = txn.kv().keyIn(key);
-    final Pointer dataPtr = txn.kv().valInMulti(val, elements);
+    final MemorySegment transientKey = txn.kv().keyIn(key);
+    final MemorySegment dataPtr = txn.kv().valInMulti(val, elements);
     final int rc =
         LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, putFlagSet.getMask());
     checkRc(rc);
@@ -502,8 +496,8 @@ public final class Cursor<T> implements AutoCloseable {
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final Pointer transientKey = kv.keyIn(key);
-    final Pointer transientVal = kv.valIn(size);
+    final MemorySegment transientKey = kv.keyIn(key);
+    final MemorySegment transientVal = kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     checkRc(LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flagsMask));

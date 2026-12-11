@@ -17,15 +17,10 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
 import java.util.stream.Stream;
-import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -43,9 +38,7 @@ final class BufferProxyPrefixTest {
   static Stream<Arguments> proxies() {
     return Stream.of(
         Arguments.argumentSet("ByteArrayProxy", new ByteArrayAdapter()),
-        Arguments.argumentSet("ByteBufferProxy", new ByteBufferAdapter()),
-        Arguments.argumentSet("DirectBufferProxy", new DirectBufferAdapter()),
-        Arguments.argumentSet("ByteBufProxy", new NettyAdapter()));
+        Arguments.argumentSet("ByteBufferProxy", new ByteBufferAdapter()));
   }
 
   private static byte[] bytes(final int... values) {
@@ -162,71 +155,6 @@ final class BufferProxyPrefixTest {
       final byte[] out = new byte[dup.remaining()];
       dup.get(out);
       return out;
-    }
-  }
-
-  private static final class DirectBufferAdapter implements Adapter {
-
-    private static UnsafeBuffer db(final byte[] bytes) {
-      // Wrap a direct ByteBuffer so DirectBufferProxy can read back its byteBuffer().
-      final ByteBuffer backing = ByteBuffer.allocateDirect(bytes.length);
-      backing.put(bytes);
-      backing.flip();
-      return new UnsafeBuffer(backing);
-    }
-
-    @Override
-    public boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
-      return PROXY_DB.containsPrefix(db(buffer), db(prefix));
-    }
-
-    @Override
-    public byte[] increment(final byte[] buffer) {
-      final org.agrona.DirectBuffer result = PROXY_DB.prefixSuccessor(db(buffer));
-      if (result == null) {
-        return null;
-      }
-      final byte[] out = new byte[result.capacity()];
-      result.getBytes(0, out);
-      return out;
-    }
-  }
-
-  private static final class NettyAdapter implements Adapter {
-
-    private static ByteBuf nb(final byte[] bytes) {
-      // wrappedBuffer gives capacity == content length, which the Netty proxy relies on.
-      return Unpooled.wrappedBuffer(bytes);
-    }
-
-    @Override
-    public boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
-      final ByteBuf b = nb(buffer);
-      final ByteBuf p = nb(prefix);
-      try {
-        return PROXY_NETTY.containsPrefix(b, p);
-      } finally {
-        b.release();
-        p.release();
-      }
-    }
-
-    @Override
-    public byte[] increment(final byte[] buffer) {
-      final ByteBuf b = nb(buffer);
-      try {
-        // The result may be a per-thread scratch buffer, so read its readable bytes and never
-        // release it.
-        final ByteBuf result = PROXY_NETTY.prefixSuccessor(b);
-        if (result == null) {
-          return null;
-        }
-        final byte[] out = new byte[result.readableBytes()];
-        result.getBytes(result.readerIndex(), out);
-        return out;
-      } finally {
-        b.release();
-      }
     }
   }
 }

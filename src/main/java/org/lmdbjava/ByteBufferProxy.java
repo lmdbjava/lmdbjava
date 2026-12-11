@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.Long.reverseBytes;
 import static java.lang.ThreadLocal.withInitial;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.nio.ByteBuffer.allocateDirect;
 import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
@@ -24,13 +25,13 @@ import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.UnsafeAccess.UNSAFE;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.reflect.Field;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
 import java.util.Comparator;
-import jnr.ffi.Pointer;
 
 /**
  * {@link ByteBuffer}-based proxy.
@@ -50,9 +51,8 @@ public final class ByteBufferProxy {
   /**
    * The fastest {@link ByteBuffer} proxy that is available on this platform. This will always be
    * the same instance as {@link #PROXY_SAFE} if the {@link UnsafeAccess#DISABLE_UNSAFE_PROP} has
-   * been set to <code>true</code>, {@link UnsafeAccess} is unavailable, or the JVM denies Unsafe
-   * memory access (for example <code>--sun-misc-unsafe-memory-access=deny</code> on Java 23 and
-   * later). Guaranteed to never be null.
+   * been set to <code>true</code> and/or {@link UnsafeAccess} is unavailable. Guaranteed to never
+   * be null.
    */
   public static final BufferProxy<ByteBuffer> PROXY_OPTIMAL;
 
@@ -71,9 +71,7 @@ public final class ByteBufferProxy {
   private static BufferProxy<ByteBuffer> getProxyOptimal() {
     try {
       return new UnsafeProxy();
-    } catch (final RuntimeException | LinkageError e) {
-      // A failed static initialiser (Unsafe disabled, unavailable or denied) surfaces as an
-      // ExceptionInInitializerError, and as NoClassDefFoundError on any later attempt.
+    } catch (final RuntimeException e) {
       return PROXY_SAFE;
     }
   }
@@ -218,7 +216,7 @@ public final class ByteBufferProxy {
       if (SHOULD_CHECK && !buffer.isDirect()) {
         throw new BufferMustBeDirectException();
       }
-      return ((sun.nio.ch.DirectBuffer) buffer).address() + buffer.position();
+      return MemorySegment.ofBuffer(buffer).address();
     }
 
     @Override
@@ -337,24 +335,24 @@ public final class ByteBufferProxy {
     }
 
     @Override
-    protected Pointer in(final ByteBuffer buffer, final Pointer ptr) {
-      ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, address(buffer));
-      ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, buffer.remaining());
+    protected MemorySegment in(final ByteBuffer buffer, final MemorySegment ptr) {
+      ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, address(buffer));
+      ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, buffer.remaining());
       return null;
     }
 
     @Override
-    protected Pointer in(final ByteBuffer buffer, final int size, final Pointer ptr) {
-      ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, size);
-      ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, address(buffer));
+    protected MemorySegment in(final ByteBuffer buffer, final int size, final MemorySegment ptr) {
+      ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, size);
+      ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, address(buffer));
       return null;
     }
 
     @Override
-    protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
+    protected ByteBuffer out(final ByteBuffer buffer, final MemorySegment ptr) {
       final long ptrAddr = ptr.address();
-      final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-      final int size = bufferSize(ptr.getAddress(STRUCT_FIELD_OFFSET_SIZE));
+      final long addr = ptr.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
+      final int size = bufferSize(ptr.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE));
       try {
         ADDRESS_FIELD.set(buffer, addr);
         CAPACITY_FIELD.set(buffer, size);
@@ -387,7 +385,7 @@ public final class ByteBufferProxy {
     }
 
     @Override
-    protected Pointer in(final ByteBuffer buffer, final Pointer ptr) {
+    protected MemorySegment in(final ByteBuffer buffer, final MemorySegment ptr) {
       final long ptrAddr = ptr.address();
       UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, buffer.remaining());
       UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA, address(buffer));
@@ -395,7 +393,7 @@ public final class ByteBufferProxy {
     }
 
     @Override
-    protected Pointer in(final ByteBuffer buffer, final int size, final Pointer ptr) {
+    protected MemorySegment in(final ByteBuffer buffer, final int size, final MemorySegment ptr) {
       final long ptrAddr = ptr.address();
       UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, size);
       UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA, address(buffer));
@@ -403,7 +401,7 @@ public final class ByteBufferProxy {
     }
 
     @Override
-    protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
+    protected ByteBuffer out(final ByteBuffer buffer, final MemorySegment ptr) {
       final long ptrAddr = ptr.address();
       final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
       final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));

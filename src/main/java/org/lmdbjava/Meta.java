@@ -15,10 +15,11 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.Library.outSlot;
 
-import jnr.ffi.Pointer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 
 /** LMDB metadata functions. */
 public final class Meta {
@@ -33,9 +34,6 @@ public final class Meta {
    * and troubleshooting (eg if the user wishes to see the original LMDB description of the error
    * code, or there is a newer library version etc).
    *
-   * <p>On Windows only LMDB's own (negative) codes are described reliably: LMDB formats system
-   * messages there into a stack buffer that does not outlive the native call.
-   *
    * @param err the error code returned from LMDB
    * @return the description
    */
@@ -49,13 +47,13 @@ public final class Meta {
    * @return the version data
    */
   public static Version version() {
-    final Pointer major = outSlot();
-    final Pointer minor = outSlot();
-    final Pointer patch = outSlot();
-
-    LIB.mdb_version(major, minor, patch);
-
-    return new Version(major.getInt(0), minor.getInt(0), patch.getInt(0));
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment major = arena.allocate(JAVA_INT);
+      final MemorySegment minor = arena.allocate(JAVA_INT);
+      final MemorySegment patch = arena.allocate(JAVA_INT);
+      LIB.mdb_version(major, minor, patch);
+      return new Version(major.get(JAVA_INT, 0), minor.get(JAVA_INT, 0), patch.get(JAVA_INT, 0));
+    }
   }
 
   /** Immutable return value from {@link #version()}. */

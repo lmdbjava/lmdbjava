@@ -15,26 +15,17 @@
  */
 package org.lmdbjava;
 
-import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static java.nio.ByteBuffer.allocateDirect;
-import static org.lmdbjava.Library.RUNTIME;
 
-import io.netty.buffer.ByteBuf;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import jnr.ffi.Pointer;
-import jnr.ffi.provider.MemoryManager;
-import org.agrona.MutableDirectBuffer;
-import org.agrona.concurrent.UnsafeBuffer;
 
 /** Static constants and methods that are convenient when writing LMDB-related tests. */
 final class TestUtils {
@@ -170,39 +161,6 @@ final class TestUtils {
         | InvocationTargetException e) {
       throw new LmdbException("Private construction failed", e);
     }
-  }
-
-  /**
-   * Collects garbage, then fills newly allocated native memory of the given size with -1, so a
-   * native copy freed by the collection is likely overwritten.
-   */
-  static List<Pointer> reuseFreedNativeMemory(final int size) throws InterruptedException {
-    for (int i = 0; i < 5; i++) {
-      System.gc();
-      Thread.sleep(20);
-    }
-    final MemoryManager memMgr = RUNTIME.getMemoryManager();
-    final List<Pointer> held = new ArrayList<>();
-    for (int i = 0; i < 200; i++) {
-      final Pointer p = memMgr.allocateDirect(size);
-      for (int j = 0; j < size; j++) {
-        p.putByte(j, (byte) -1);
-      }
-      held.add(p);
-    }
-    return held;
-  }
-
-  static MutableDirectBuffer mdb(final int value) {
-    final MutableDirectBuffer b = new UnsafeBuffer(allocateDirect(Integer.BYTES));
-    b.putInt(0, value);
-    return b;
-  }
-
-  static ByteBuf nb(final int value) {
-    final ByteBuf b = DEFAULT.directBuffer(Integer.BYTES);
-    b.writeInt(value);
-    return b;
   }
 
   static <T> void doWithReadTxn(final Env<T> env, final Consumer<Txn<T>> work) {

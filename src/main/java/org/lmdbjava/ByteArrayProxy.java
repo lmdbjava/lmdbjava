@@ -16,15 +16,16 @@
 package org.lmdbjava;
 
 import static java.lang.Math.min;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.util.Objects.requireNonNull;
-import static org.lmdbjava.Library.RUNTIME;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Comparator;
-import jnr.ffi.Pointer;
-import jnr.ffi.provider.MemoryManager;
 
 /**
  * Byte array proxy.
@@ -35,8 +36,6 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   /** The byte array proxy. Guaranteed to never be null. */
   public static final BufferProxy<byte[]> PROXY_BA = new ByteArrayProxy();
-
-  private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
 
   private ByteArrayProxy() {}
 
@@ -131,27 +130,27 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
   }
 
   @Override
-  protected Pointer in(final byte[] buffer, final Pointer ptr) {
-    final Pointer pointer = MEM_MGR.allocateDirect(buffer.length);
-    pointer.put(0, buffer, 0, buffer.length);
-    ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, buffer.length);
-    ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, pointer.address());
-    return pointer;
+  protected MemorySegment in(final byte[] buffer, final MemorySegment ptr) {
+    final MemorySegment copy = Arena.ofAuto().allocate(Math.max(1, buffer.length));
+    MemorySegment.copy(buffer, 0, copy, JAVA_BYTE, 0, buffer.length);
+    ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, buffer.length);
+    ptr.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, copy.address());
+    return copy;
   }
 
   @Override
-  protected Pointer in(final byte[] buffer, final int size, final Pointer ptr) {
+  protected MemorySegment in(final byte[] buffer, final int size, final MemorySegment ptr) {
     throw new UnsupportedOperationException(
         "MDB_RESERVE is not supported for byte arrays, which cannot refer to LMDB memory");
   }
 
   @Override
-  protected byte[] out(final byte[] buffer, final Pointer ptr) {
-    final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-    final int size = bufferSize(ptr.getAddress(STRUCT_FIELD_OFFSET_SIZE));
-    final Pointer pointer = MEM_MGR.newPointer(addr, size);
+  protected byte[] out(final byte[] buffer, final MemorySegment ptr) {
+    final long addr = ptr.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
+    final int size = bufferSize(ptr.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE));
     final byte[] bytes = new byte[size];
-    pointer.get(0, bytes, 0, size);
+    MemorySegment.copy(
+        MemorySegment.ofAddress(addr).reinterpret(size), JAVA_BYTE, 0, bytes, 0, size);
     return bytes;
   }
 

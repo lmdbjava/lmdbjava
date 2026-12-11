@@ -17,11 +17,13 @@ package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
 import static java.lang.ThreadLocal.withInitial;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayDeque;
 import java.util.Comparator;
-import jnr.ffi.Pointer;
 
 /**
  * The strategy for mapping memory address to a given buffer type.
@@ -61,7 +63,8 @@ public abstract class BufferProxy<T> {
   }
 
   /**
-   * Allocate a new buffer suitable for passing to {@link #out(java.lang.Object, jnr.ffi.Pointer)}.
+   * Allocate a new buffer suitable for passing to {@link #out(java.lang.Object,
+   * java.lang.foreign.MemorySegment)}.
    *
    * @return a buffer for passing to the <code>out</code> method
    */
@@ -121,7 +124,7 @@ public abstract class BufferProxy<T> {
    * @param ptr the pointer to the <code>MDB_val</code>
    * @return a transient pointer that must be kept alive, or null if none
    */
-  protected abstract Pointer in(T buffer, Pointer ptr);
+  protected abstract MemorySegment in(T buffer, MemorySegment ptr);
 
   /**
    * Called when the <code>MDB_val</code> should be set to reflect the passed buffer.
@@ -131,7 +134,7 @@ public abstract class BufferProxy<T> {
    * @param ptr the pointer to the <code>MDB_val</code>
    * @return a transient pointer that must be kept alive, or null if none
    */
-  protected abstract Pointer in(T buffer, int size, Pointer ptr);
+  protected abstract MemorySegment in(T buffer, int size, MemorySegment ptr);
 
   /**
    * Called when the <code>MDB_val</code> may have changed and the passed buffer should be modified
@@ -141,7 +144,7 @@ public abstract class BufferProxy<T> {
    * @param ptr the pointer to the <code>MDB_val</code>
    * @return the buffer for <code>MDB_val</code>
    */
-  protected abstract T out(T buffer, Pointer ptr);
+  protected abstract T out(T buffer, MemorySegment ptr);
 
   /**
    * Create a new {@link KeyVal} to hold pointers for this buffer proxy.
@@ -179,10 +182,10 @@ public abstract class BufferProxy<T> {
    * should not allocate.
    *
    * <p>For both arguments, the bytes considered are those this proxy passes to LMDB in {@link
-   * #in(Object, Pointer)}, e.g. from position to limit for a {@link java.nio.ByteBuffer}. Bytes are
-   * compared for equality only, so signedness does not matter. The result must not depend on either
-   * buffer's byte order, which may differ between them: compare bytes, or read multi-byte words in
-   * one fixed order. Neither buffer may be modified.
+   * #in(Object, MemorySegment)}, e.g. from position to limit for a {@link java.nio.ByteBuffer}.
+   * Bytes are compared for equality only, so signedness does not matter. The result must not depend
+   * on either buffer's byte order, which may differ between them: compare bytes, or read multi-byte
+   * words in one fixed order. Neither buffer may be modified.
    *
    * @param buffer the buffer to test (not null)
    * @param prefixBuffer the prefix to look for (not null)
@@ -200,13 +203,13 @@ public abstract class BufferProxy<T> {
    * <p>Drop any trailing {@code 0xFF} bytes, then increment the new last byte. For example {@code
    * {0x01,0x02}} gives {@code {0x01,0x03}} and {@code {0x01,0xFF}} gives {@code {0x02}}. Return
    * null if the buffer is empty or every byte is {@code 0xFF}, as no successor exists. The bytes
-   * considered are those this proxy passes to LMDB in {@link #in(Object, Pointer)}, and the input
-   * buffer must not be modified.
+   * considered are those this proxy passes to LMDB in {@link #in(Object, MemorySegment)}, and the
+   * input buffer must not be modified.
    *
-   * <p>The result must be usable as a key with {@link #in(Object, Pointer)}. To avoid allocating on
-   * every backward prefix scan, implementations may return a per-thread scratch buffer. Callers
-   * must therefore use the result immediately, on the same thread, and must not release or retain
-   * it: it is only valid until the next call on that thread.
+   * <p>The result must be usable as a key with {@link #in(Object, MemorySegment)}. To avoid
+   * allocating on every backward prefix scan, implementations may return a per-thread scratch
+   * buffer. Callers must therefore use the result immediately, on the same thread, and must not
+   * release or retain it: it is only valid until the next call on that thread.
    *
    * @param buffer the prefix buffer (may be null, which gives null)
    * @return the prefix successor, or null if none exists
@@ -215,16 +218,17 @@ public abstract class BufferProxy<T> {
 
   /**
    * Whether a buffer has no bytes to pass to LMDB. The built-in proxies override this with a cheap
-   * check. This default asks {@link #in(Object, Pointer)} what size it would pass, so it always
-   * agrees with what LMDB receives, at the cost of a small native allocation.
+   * check. This default asks {@link #in(Object, MemorySegment)} what size it would pass, so it
+   * always agrees with what LMDB receives, at the cost of a small native allocation.
    *
    * @param buffer the buffer to test (not null)
    * @return true if the buffer is empty
    */
   boolean isEmpty(final T buffer) {
-    final Pointer val =
-        Library.RUNTIME.getMemoryManager().allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
-    in(buffer, val);
-    return val.getAddress(STRUCT_FIELD_OFFSET_SIZE) == 0;
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment val = arena.allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
+      in(buffer, val);
+      return val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE) == 0;
+    }
   }
 }

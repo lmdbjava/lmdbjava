@@ -23,7 +23,6 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 import static org.lmdbjava.GetOp.MDB_SET;
 import static org.lmdbjava.SeekOp.MDB_FIRST;
 import static org.lmdbjava.SeekOp.MDB_LAST;
@@ -36,9 +35,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.agrona.DirectBuffer;
-import org.agrona.MutableDirectBuffer;
-import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -425,64 +421,6 @@ public final class TutorialTest {
     // We now run the verifier for 3 seconds; it raises an exception on failure.
     // The method returns the number of entries it successfully verified.
     v.runFor(3, SECONDS);
-
-    env.close();
-  }
-
-  /** In this final tutorial we'll look at using Agrona's DirectBuffer. */
-  @Test
-  void tutorial7() {
-    final Path dir = tempDir.createTempDir();
-    // The critical difference is we pass the PROXY_DB field to Env.create().
-    // There's also a PROXY_SAFE if you want to stop ByteBuffer's Unsafe use.
-    // Aside from that and a different type argument, it's the same as usual...
-    final Env<DirectBuffer> env =
-        Env.create(PROXY_DB).setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir);
-
-    final Dbi<DirectBuffer> db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-
-    final ByteBuffer keyBb = ByteBuffer.allocateDirect(env.getMaxKeySize());
-    final MutableDirectBuffer key = new UnsafeBuffer(keyBb);
-    final MutableDirectBuffer val = new UnsafeBuffer(ByteBuffer.allocateDirect(700));
-
-    try (Txn<DirectBuffer> txn = env.txnWrite()) {
-      try (Cursor<DirectBuffer> c = db.openCursor(txn)) {
-        // Agrona is faster than ByteBuffer and its methods are nicer...
-        val.putStringWithoutLengthUtf8(0, "The Value");
-        key.putStringWithoutLengthUtf8(0, "yyy");
-        c.put(key, val);
-
-        key.putStringWithoutLengthUtf8(0, "ggg");
-        c.put(key, val);
-
-        c.seek(MDB_FIRST);
-        assertThat(c.key().getStringWithoutLengthUtf8(0, env.getMaxKeySize())).startsWith("ggg");
-
-        c.seek(MDB_LAST);
-        assertThat(c.key().getStringWithoutLengthUtf8(0, env.getMaxKeySize())).startsWith("yyy");
-
-        // DirectBuffer has no position concept. Often you don't want to store
-        // the unnecessary bytes of a varying-size buffer. Let's have a look...
-        final int keyLen = key.putStringWithoutLengthUtf8(0, "12characters");
-        assertThat(keyLen).isEqualTo(12);
-        assertThat(key.capacity()).isEqualTo(env.getMaxKeySize());
-
-        // To only store the 12 characters, we simply call wrap:
-        key.wrap(key, 0, keyLen);
-        assertThat(key.capacity()).isEqualTo(keyLen);
-        c.put(key, val);
-        c.seek(MDB_FIRST);
-        assertThat(c.key().capacity()).isEqualTo(keyLen);
-        assertThat(c.key().getStringWithoutLengthUtf8(0, c.key().capacity()))
-            .isEqualTo("12characters");
-
-        // To store bigger values again, just wrap the original buffer.
-        key.wrap(keyBb);
-        assertThat(key.capacity()).isEqualTo(env.getMaxKeySize());
-      }
-      txn.commit();
-    }
 
     env.close();
   }
