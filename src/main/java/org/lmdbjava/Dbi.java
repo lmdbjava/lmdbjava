@@ -288,6 +288,11 @@ public final class Dbi {
    * @return the data or null if not found
    */
   public MemorySegment get(final Txn txn, final MemorySegment key) {
+    // Small enough to inline into the caller, so the returned segment need not be allocated.
+    return find(txn, key) ? txn.val() : null;
+  }
+
+  private boolean find(final Txn txn, final MemorySegment key) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -298,13 +303,12 @@ public final class Dbi {
     kv.keyIn(key);
     final int rc = LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal());
     ReferenceUtil.reachabilityFence0(kv);
+    ReferenceUtil.reachabilityFence0(key);
     if (rc == MDB_NOTFOUND) {
-      return null;
+      return false;
     }
     checkRc(rc);
-    final MemorySegment result = txn.val(); // marked as out in LMDB C docs
-    ReferenceUtil.reachabilityFence0(key);
-    return result;
+    return true;
   }
 
   /**
