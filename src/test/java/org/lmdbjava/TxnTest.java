@@ -438,6 +438,14 @@ public final class TxnTest {
   }
 
   @Test
+  void getIdRejectsEndedTxn() {
+    final Txn<ByteBuffer> txn = env.txnRead();
+    txn.commit();
+    assertThatThrownBy(txn::getId).isInstanceOf(NotReadyException.class);
+    txn.close();
+  }
+
+  @Test
   void txParentFromAnotherEnvIncompatible() {
     try (Env<ByteBuffer> other =
             create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());

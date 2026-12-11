@@ -66,6 +66,7 @@ import org.lmdbjava.Dbi.DbFullException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.LmdbNativeException.ConstantDerivedException;
+import org.lmdbjava.Txn.NotReadyException;
 
 /** Test {@link Dbi}. */
 public final class DbiTest {
@@ -100,6 +101,16 @@ public final class DbiTest {
     env.close();
     envBa.close();
     tempDir.cleanup();
+  }
+
+  @Test
+  void listFlagsRejectsEndedTxn() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Txn<ByteBuffer> txn = env.txnRead();
+    txn.commit();
+    assertThatThrownBy(() -> db.listFlags(txn)).isInstanceOf(NotReadyException.class);
+    txn.close();
   }
 
   @Test

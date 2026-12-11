@@ -481,7 +481,9 @@ public final class Dbi<T> {
    */
   public List<DbiFlags> listFlags(final Txn<T> txn) {
     if (SHOULD_CHECK) {
+      requireNonNull(txn);
       env.checkNotClosed();
+      checkTxn(txn);
     }
     return storedFlags(txn);
   }

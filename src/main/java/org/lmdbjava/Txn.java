@@ -149,6 +149,7 @@ public final class Txn<T> implements AutoCloseable {
   public long getId() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
+      checkReady();
     }
     return LIB.mdb_txn_id(ptr);
   }
