@@ -28,6 +28,9 @@ final class Segments {
   static final int STRUCT_FIELD_OFFSET_DATA = Long.BYTES;
   static final int STRUCT_FIELD_OFFSET_SIZE = 0;
 
+  // All memory, so a slice of it is one allocation that escape analysis can remove.
+  private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
+
   private Segments() {}
 
   /**
@@ -66,10 +69,11 @@ final class Segments {
    * @return the segment
    */
   static MemorySegment out(final MemorySegment val, final Arena scope) {
-    final MemorySegment segment =
-        MemorySegment.ofAddress(val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA));
+    final long address = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
-    return scope == null ? segment.reinterpret(size) : segment.reinterpret(size, scope, null);
+    return scope == null
+        ? ALL.asSlice(address, size)
+        : MemorySegment.ofAddress(address).reinterpret(size, scope, null);
   }
 
   static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {
