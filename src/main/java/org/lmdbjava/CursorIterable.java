@@ -17,6 +17,8 @@ package org.lmdbjava;
 
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.SeekOp.MDB_NEXT_NODUP;
+import static org.lmdbjava.SeekOp.MDB_PREV_NODUP;
 
 import java.util.Comparator;
 import java.util.Iterator;
@@ -41,33 +43,134 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private final KeyRange<T> range;
   private final BufferProxy<T> proxy;
 
+  /**
+   * Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
+   * always compare. See {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+   */
+  static final int ADDRESS_THRESHOLD;
+
+  /** Why {@link Env#RANGE_ADDRESS_THRESHOLD_PROP} was rejected, or null if it was valid. */
+  private static final IllegalArgumentException ADDRESS_THRESHOLD_ERROR;
+
+  static {
+    int threshold = 0;
+    IllegalArgumentException error = null;
+    try {
+      threshold = addressThreshold();
+    } catch (final IllegalArgumentException e) {
+      error = e;
+    }
+    ADDRESS_THRESHOLD = threshold;
+    ADDRESS_THRESHOLD_ERROR = error;
+  }
+
+  /**
+   * In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
+   * found once, by positioning this second cursor on the first entry the range's stop test rejects,
+   * and each entry is then recognised by its key's address. The cursor must stay open and
+   * positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
+   * pages come from a reference-counted cache, and a page keeps its address only while a cursor
+   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD}) is reached,
+   * and for good if the search for that entry fails or the iterable is closed.
+   */
+  private Cursor<T> stopCursor;
+
+  private final Txn<T> txn;
+  private final Dbi<T> dbi;
+  private final Comparator<T> comparator;
+
   CursorIterable(
       final Txn<T> txn,
       final Dbi<T> dbi,
       final KeyRange<T> range,
       final Comparator<T> comparator,
       final BufferProxy<T> proxy) {
+    if (ADDRESS_THRESHOLD_ERROR != null) {
+      throw new IllegalArgumentException(
+          ADDRESS_THRESHOLD_ERROR.getMessage(), ADDRESS_THRESHOLD_ERROR);
+    }
     this.cursor = dbi.openCursor(txn);
     this.range = range;
     this.proxy = proxy;
+    this.txn = txn;
+    this.dbi = dbi;
+    this.comparator = comparator;
     this.entry = new KeyVal<>();
 
     try {
-      if (comparator != null) {
-        // User supplied Java-side comparator so use that
-        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor);
-      } else {
-        // No Java-side comparator, so call down to LMDB to do the comparison
-        this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
-      }
+      this.rangeComparator = rangeComparator(cursor);
     } catch (final RuntimeException | Error e) {
       cursor.close();
       throw e;
     }
   }
 
+  private RangeComparator rangeComparator(final Cursor<T> c) {
+    if (comparator != null) {
+      // User supplied Java-side comparator so use that
+      return new JavaRangeComparator<>(range, comparator, c);
+    }
+    // No Java-side comparator, so call down to LMDB to do the comparison
+    return new LmdbRangeComparator<>(txn, dbi, c, range, proxy);
+  }
+
+  /**
+   * Reads {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}. Ending a range by key address relies on LMDB
+   * 0.9.x keeping a read-only transaction's keys at fixed addresses, so it is off with any other
+   * native library version until that has been verified.
+   */
+  private static int addressThreshold() {
+    final int threshold =
+        parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
+    final Meta.Version v = Meta.version();
+    return v.major == 0 && v.minor == 9 ? threshold : 0;
+  }
+
+  static int parseAddressThreshold(final String value) {
+    if (value == null) {
+      return 32;
+    }
+    final int threshold;
+    try {
+      threshold = Integer.parseInt(value.trim());
+    } catch (final NumberFormatException e) {
+      throw new IllegalArgumentException(
+          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must be a whole number: " + value, e);
+    }
+    if (threshold < 0) {
+      throw new IllegalArgumentException(
+          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must not be negative: " + value);
+    }
+    return threshold;
+  }
+
   @Override
   public void close() {
+    RuntimeException failure = null;
+    final Cursor<T> stop = stopCursor;
+    stopCursor = null;
+    if (stop != null) {
+      try {
+        stop.close();
+      } catch (final RuntimeException e) {
+        failure = e;
+      }
+    }
+    try {
+      closeCursorAndComparator();
+    } catch (final RuntimeException e) {
+      if (failure == null) {
+        failure = e;
+      } else {
+        failure.addSuppressed(e);
+      }
+    }
+    if (failure != null) {
+      throw failure;
+    }
+  }
+
+  private void closeCursorAndComparator() {
     cursor.close();
     try {
       rangeComparator.close();
@@ -100,6 +203,15 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
+    // Comparisons left before the stop is found by address; 0 if it never is, because the property
+    // or the range's own threshold is 0, the transaction can write or the range has no stop key
+    private int comparisonsLeft =
+        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && type.isStopKeyRequired()
+            ? range.getAddressThreshold() < 0 ? ADDRESS_THRESHOLD : range.getAddressThreshold()
+            : 0;
+    // Key address of the first entry the stop test rejects, or 0 if there is none; set with
+    // stopCursor
+    private long stopAddress;
     private boolean positioned;
     private boolean pending;
     private boolean exhausted;
@@ -210,7 +322,72 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       return found;
     }
 
+    /**
+     * Find the key address of the first entry, in iteration order, that the range's stop test
+     * rejects, or 0 if there is none, and keep the second cursor that found it positioned there as
+     * {@link #stopCursor}. If the search fails its cursor is closed and {@link #stopCursor} stays
+     * null, so the rest of the range is compared with the stop key as before.
+     */
+    private long findStopAddress() {
+      final Cursor<T> c = dbi.openCursor(txn);
+      final long address;
+      try (RangeComparator cmp = rangeComparator(c)) {
+        // Start at the first key >= stop, or the last key going backward if there is none, then
+        // step over every key that the stop test still accepts. This is the same test as
+        // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
+        // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
+        // values.
+        boolean found = c.get(range.getStop(), MDB_SET_RANGE);
+        if (!forward && !found) {
+          found = c.last();
+        }
+        while (found && stopAccepts(cmp.compareToStopKey())) {
+          found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+        }
+        address = found ? c.keyVal().keyAddress() : 0;
+      } catch (final RuntimeException | Error e) {
+        c.close();
+        throw e;
+      } catch (final Exception e) {
+        c.close();
+        throw new IllegalStateException(e);
+      }
+      stopCursor = c;
+      return address;
+    }
+
+    /** Whether a key that compares to the stop key as {@code c} is within the range. */
+    private boolean stopAccepts(final int c) {
+      if (forward) {
+        return type.isStopKeyInclusive() ? c <= 0 : c < 0;
+      }
+      return type.isStopKeyInclusive() ? c >= 0 : c > 0;
+    }
+
+    /** Short ranges are compared throughout; long ones switch to comparing addresses. */
     private boolean withinStop() {
+      if (stopCursor != null) {
+        // Map addresses are never 0, so with no entry past the stop key every entry is within it
+        return cursor.keyVal().keyAddress() != stopAddress;
+      }
+      final boolean within = withinStopByComparison();
+      if (comparisonsLeft > 0 && within) {
+        countComparison();
+      }
+      return within;
+    }
+
+    /** Kept out of {@link #withinStop()} so that stays small enough to inline. */
+    private void countComparison() {
+      if (--comparisonsLeft == 0) {
+        // The current entry is within the range. Mark it pending first, so that if the search
+        // fails and the caller carries on, the entry is still returned rather than stepped past.
+        pending = true;
+        stopAddress = findStopAddress();
+      }
+    }
+
+    private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
         return !prefixRange || proxy.containsPrefix(cursor.key(), range.getStart());

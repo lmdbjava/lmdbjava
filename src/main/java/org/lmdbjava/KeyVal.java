@@ -98,6 +98,11 @@ final class KeyVal<T> implements AutoCloseable {
     return ptrKey;
   }
 
+  /** The address LMDB last returned for the key's data. */
+  long keyAddress() {
+    return ptrKey.getAddress(STRUCT_FIELD_OFFSET_DATA);
+  }
+
   Pointer pointerVal() {
     return ptrVal;
   }

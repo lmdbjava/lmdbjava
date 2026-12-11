@@ -213,4 +213,25 @@ final class KeyRangeBuilderTest {
     }
     return keys;
   }
+
+  @Test
+  void addressThresholdDefaultsToMinusOne() {
+    assertThat(KeyRange.closed(1, 2).getAddressThreshold()).isEqualTo(-1);
+    assertThat(KeyRange.builder().startInclusive(1).stopInclusive(2).build().getAddressThreshold())
+        .isEqualTo(-1);
+  }
+
+  @Test
+  void addressThresholdIsKept() {
+    final KeyRange<Integer> range =
+        KeyRange.builder().startInclusive(1).stopInclusive(2).addressThreshold(1).build();
+    assertThat(range.getAddressThreshold()).isEqualTo(1);
+    assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
+  }
+
+  @Test
+  void addressThresholdRejectsNegative() {
+    assertThatThrownBy(() -> KeyRange.builder().stopInclusive(2).addressThreshold(-1))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }
