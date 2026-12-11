@@ -70,7 +70,9 @@ public final class ByteBufferProxy {
   private static BufferProxy<ByteBuffer> getProxyOptimal() {
     try {
       return new UnsafeProxy();
-    } catch (final RuntimeException e) {
+    } catch (final RuntimeException | LinkageError e) {
+      // A failed static initialiser (Unsafe disabled, unavailable or denied) surfaces as an
+      // ExceptionInInitializerError, and as NoClassDefFoundError on any later attempt.
       return PROXY_SAFE;
     }
   }
