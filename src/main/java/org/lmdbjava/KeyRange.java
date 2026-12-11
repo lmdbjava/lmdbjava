@@ -641,8 +641,9 @@ public final class KeyRange<T> {
      *       knows a range is long can set 1, so only the first entry is compared.
      * </ul>
      *
-     * <p>This cannot turn ending by address on where it is off for every range: when the property
-     * is 0, or the native library is not LMDB 0.9.x.
+     * <p>It applies only to ranges with a stop key, and is ignored for ranges built without one. It
+     * cannot turn ending by address on where it is off for every range: when the property is 0, or
+     * the native library is not LMDB 0.9.x.
      *
      * @param entries entries to compare first, or 0 for off (0 or more)
      * @return this builder

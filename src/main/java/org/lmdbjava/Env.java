@@ -82,9 +82,10 @@ public final class Env<T> implements AutoCloseable {
    *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
    * </ul>
    *
-   * <p>A negative or non-numeric value is rejected when {@link CursorIterable} is first used.
-   * Ending by address is used only with LMDB 0.9.x, whose read-only transactions keep keys at fixed
-   * addresses, so it is off with any other native library version.
+   * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
+   * IllegalArgumentException} that names this property. Ending by address is used only with LMDB
+   * 0.9.x, whose read-only transactions keep keys at fixed addresses, so it is off with any other
+   * native library version.
    */
   public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
 

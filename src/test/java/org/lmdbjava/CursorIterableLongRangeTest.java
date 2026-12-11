@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
@@ -24,8 +25,10 @@ import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,14 +172,13 @@ final class CursorIterableLongRangeTest {
 
   @Test
   void addressThresholdDefaultsTo32WithLmdb09() {
-    final Meta.Version v = Meta.version();
-    assertThat(v.major == 0 && v.minor == 9).as("native library is LMDB 0.9.x").isTrue();
-    assertThat(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP)).isNull();
+    assumeAddressEnding();
     assertThat(CursorIterable.ADDRESS_THRESHOLD).isEqualTo(32);
   }
 
   @Test
   void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
+    assumeAddressEnding();
     try (Env<byte[]> env =
         Env.create(PROXY_BA)
             .setMapSize(4, ByteUnit.MEBIBYTES)
@@ -219,6 +221,7 @@ final class CursorIterableLongRangeTest {
 
   @Test
   void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
+    assumeAddressEnding();
     try (Env<byte[]> env =
         Env.create(PROXY_BA)
             .setMapSize(4, ByteUnit.MEBIBYTES)
@@ -271,5 +274,103 @@ final class CursorIterableLongRangeTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("many"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /** These tests need the defaults: bundled LMDB 0.9.x and the threshold property unset. */
+  private static void assumeAddressEnding() {
+    final Meta.Version v = Meta.version();
+    assumeTrue(v.major == 0 && v.minor == 9, "native library is LMDB 0.9.x");
+    assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
+  }
+
+  /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
+  private static Dbi<byte[]> open(final Env<byte[]> env, final Comparator<byte[]> comparator) {
+    final Dbi<byte[]> dbi =
+        env.createDbi()
+            .setDbName("db")
+            .withIteratorComparator(flags -> comparator)
+            .setDbiFlags(MDB_CREATE)
+            .open();
+    try (Txn<byte[]> txn = env.txnWrite()) {
+      for (int k = 2; k <= MAX_KEY; k += 2) {
+        dbi.put(txn, key(k), new byte[] {0});
+      }
+      txn.commit();
+    }
+    return dbi;
+  }
+
+  private Env<byte[]> env() {
+    return Env.create(PROXY_BA)
+        .setMapSize(4, ByteUnit.MEBIBYTES)
+        .setMaxDbs(1)
+        .open(tempDir.createTempDir().toFile());
+  }
+
+  @Test
+  void comparesTheRestIfFindingTheStopFails() {
+    assumeAddressEnding();
+    final Comparator<byte[]> natural = PROXY_BA.getComparator(DbiFlagSet.EMPTY);
+    final AtomicBoolean failAtStop = new AtomicBoolean();
+    // Fails when asked about key 298, the stop key, which only the search for the stop entry
+    // compares in this range: the iterator's own cursor never reaches it before the search.
+    final Comparator<byte[]> comparator =
+        (a, b) -> {
+          if (failAtStop.get() && number(a) == 298) {
+            throw new IllegalStateException("comparator failure");
+          }
+          return natural.compare(a, b);
+        };
+    try (Env<byte[]> env = env()) {
+      final Dbi<byte[]> dbi = open(env, comparator);
+      try (Txn<byte[]> txn = env.txnRead();
+          CursorIterable<byte[]> iterable =
+              dbi.iterate(
+                  txn,
+                  KeyRange.builder()
+                      .startInclusive(key(2))
+                      .stopInclusive(key(298))
+                      .addressThreshold(1)
+                      .build())) {
+        final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+        failAtStop.set(true);
+        assertThatThrownBy(it::hasNext).hasMessage("comparator failure");
+        failAtStop.set(false);
+        final List<Integer> keys = new ArrayList<>();
+        while (it.hasNext()) {
+          keys.add(number(it.next().key()));
+        }
+        // The failed hasNext() had moved past key 2; the rest must still stop at 298, not run on
+        assertThat(keys).hasSize(148).startsWith(4).endsWith(298);
+      }
+    }
+  }
+
+  @Test
+  void stopEntryMatchesComparisonWhenTheComparatorGroupsKeys() {
+    assumeAddressEnding();
+    // Compares only the high byte, so keys 256 to 400 all compare equal to a stop key of 256
+    final Comparator<byte[]> highByte = (a, b) -> Integer.compare(a[0] & 0xFF, b[0] & 0xFF);
+    try (Env<byte[]> env = env()) {
+      final Dbi<byte[]> dbi = open(env, highByte);
+      try (Txn<byte[]> txn = env.txnRead()) {
+        for (final int threshold : new int[] {0, 1}) {
+          final List<Integer> keys = new ArrayList<>();
+          try (CursorIterable<byte[]> iterable =
+              dbi.iterate(
+                  txn,
+                  KeyRange.builder()
+                      .startInclusive(key(2))
+                      .stopInclusive(key(256))
+                      .addressThreshold(threshold)
+                      .build())) {
+            for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
+              keys.add(number(kv.key()));
+            }
+          }
+          assertThat(keys).as("threshold %d", threshold).hasSize(MAX_KEY / 2).endsWith(MAX_KEY);
+        }
+      }
+    }
   }
 }
