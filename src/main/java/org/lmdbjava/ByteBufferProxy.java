@@ -232,6 +232,7 @@ public final class ByteBufferProxy {
 
     @Override
     public Comparator<ByteBuffer> getComparator(final DbiFlagSet dbiFlagSet) {
+      requireForwardKeyOrder(dbiFlagSet);
       if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
         return AbstractByteBufferProxy::compareAsIntegerKeys;
       } else {

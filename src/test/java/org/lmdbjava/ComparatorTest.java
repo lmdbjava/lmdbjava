@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,15 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
+import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 
 /** Tests comparator functions are consistent across buffers. */
@@ -73,6 +75,17 @@ public final class ComparatorTest {
           Arguments.argumentSet("GuavaUnsignedBytes", new GuavaUnsignedBytes()),
           Arguments.argumentSet("GuavaSignedBytes", new GuavaSignedBytes()));
     }
+  }
+
+  @ParameterizedTest
+  @MethodSource("proxies")
+  void reverseKeyHasNoJavaComparator(final BufferProxy<?> proxy) {
+    assertThatThrownBy(() -> proxy.getComparator(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  static Stream<BufferProxy<?>> proxies() {
+    return Stream.of(PROXY_OPTIMAL, PROXY_SAFE, PROXY_BA, PROXY_DB, PROXY_NETTY);
   }
 
   private static byte[] buffer(final int... bytes) {

@@ -156,6 +156,7 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
 
   @Override
   public Comparator<DirectBuffer> getComparator(final DbiFlagSet dbiFlagSet) {
+    requireForwardKeyOrder(dbiFlagSet);
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
       return DirectBufferProxy::compareAsIntegerKeys;
     } else {

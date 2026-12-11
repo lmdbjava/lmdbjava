@@ -87,8 +87,16 @@ public abstract class BufferProxy<T> {
    *
    * @param dbiFlagSet The {@link DbiFlags} set for the database.
    * @return a comparator that can be used (never null)
+   * @throws IllegalArgumentException if {@link DbiFlags#MDB_REVERSEKEY} is set, as there is no Java
+   *     comparator for its order
    */
   public abstract Comparator<T> getComparator(final DbiFlagSet dbiFlagSet);
+
+  static void requireForwardKeyOrder(final DbiFlagSet dbiFlagSet) {
+    if (dbiFlagSet.isSet(DbiFlags.MDB_REVERSEKEY)) {
+      throw new IllegalArgumentException("No Java comparator for " + DbiFlags.MDB_REVERSEKEY);
+    }
+  }
 
   /**
    * Get a suitable default {@link Comparator}

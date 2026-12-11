@@ -122,6 +122,7 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   @Override
   public Comparator<byte[]> getComparator(final DbiFlagSet dbiFlagSet) {
+    requireForwardKeyOrder(dbiFlagSet);
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
       return ByteArrayProxy::compareAsIntegerKeys;
     } else {
