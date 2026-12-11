@@ -50,15 +50,15 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   static final int ADDRESS_THRESHOLD;
 
   /** Why {@link Env#RANGE_ADDRESS_THRESHOLD_PROP} was rejected, or null if it was valid. */
-  private static final String ADDRESS_THRESHOLD_ERROR;
+  private static final IllegalArgumentException ADDRESS_THRESHOLD_ERROR;
 
   static {
     int threshold = 0;
-    String error = null;
+    IllegalArgumentException error = null;
     try {
       threshold = addressThreshold();
     } catch (final IllegalArgumentException e) {
-      error = e.getMessage();
+      error = e;
     }
     ADDRESS_THRESHOLD = threshold;
     ADDRESS_THRESHOLD_ERROR = error;
@@ -66,11 +66,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
   /**
    * In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
-   * found once, by positioning this second cursor on the first entry past the range, and each entry
-   * is then recognised by its key's address. The cursor must stay open and positioned there until
-   * this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS, pages come from a
-   * reference-counted cache, and a page keeps its address only while a cursor holds it. Null until
-   * the range has passed {@link #ADDRESS_THRESHOLD} entries.
+   * found once, by positioning this second cursor on the first entry the range's stop test rejects,
+   * and each entry is then recognised by its key's address. The cursor must stay open and
+   * positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
+   * pages come from a reference-counted cache, and a page keeps its address only while a cursor
+   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD}) is reached,
+   * and for good if the search for that entry fails or the iterable is closed.
    */
   private Cursor<T> stopCursor;
 
@@ -85,7 +86,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       final Comparator<T> comparator,
       final BufferProxy<T> proxy) {
     if (ADDRESS_THRESHOLD_ERROR != null) {
-      throw new IllegalArgumentException(ADDRESS_THRESHOLD_ERROR);
+      throw new IllegalArgumentException(
+          ADDRESS_THRESHOLD_ERROR.getMessage(), ADDRESS_THRESHOLD_ERROR);
     }
     this.cursor = dbi.openCursor(txn);
     this.range = range;
@@ -118,11 +120,10 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    * native library version until that has been verified.
    */
   private static int addressThreshold() {
+    final int threshold =
+        parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
     final Meta.Version v = Meta.version();
-    if (v.major != 0 || v.minor != 9) {
-      return 0;
-    }
-    return parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
+    return v.major == 0 && v.minor == 9 ? threshold : 0;
   }
 
   static int parseAddressThreshold(final String value) {
@@ -145,12 +146,27 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
   @Override
   public void close() {
-    try {
-      if (stopCursor != null) {
-        stopCursor.close();
+    RuntimeException failure = null;
+    final Cursor<T> stop = stopCursor;
+    stopCursor = null;
+    if (stop != null) {
+      try {
+        stop.close();
+      } catch (final RuntimeException e) {
+        failure = e;
       }
-    } finally {
+    }
+    try {
       closeCursorAndComparator();
+    } catch (final RuntimeException e) {
+      if (failure == null) {
+        failure = e;
+      } else {
+        failure.addSuppressed(e);
+      }
+    }
+    if (failure != null) {
+      throw failure;
     }
   }
 
@@ -193,7 +209,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && type.isStopKeyRequired()
             ? range.getAddressThreshold() < 0 ? ADDRESS_THRESHOLD : range.getAddressThreshold()
             : 0;
-    // Key address of the first entry past the stop key, or 0 if there is none; set with stopCursor
+    // Key address of the first entry the stop test rejects, or 0 if there is none; set with
+    // stopCursor
     private long stopAddress;
     private boolean positioned;
     private boolean pending;
@@ -363,6 +380,9 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     /** Kept out of {@link #withinStop()} so that stays small enough to inline. */
     private void countComparison() {
       if (--comparisonsLeft == 0) {
+        // The current entry is within the range. Mark it pending first, so that if the search
+        // fails and the caller carries on, the entry is still returned rather than stepped past.
+        pending = true;
         stopAddress = findStopAddress();
       }
     }

@@ -340,8 +340,9 @@ final class CursorIterableLongRangeTest {
         while (it.hasNext()) {
           keys.add(number(it.next().key()));
         }
-        // The failed hasNext() had moved past key 2; the rest must still stop at 298, not run on
-        assertThat(keys).hasSize(148).startsWith(4).endsWith(298);
+        // Key 2, being checked when the search failed, is still returned, and the range still
+        // stops at 298 rather than running on
+        assertThat(keys).hasSize(149).startsWith(2).endsWith(298);
       }
     }
   }
@@ -372,5 +373,14 @@ final class CursorIterableLongRangeTest {
         }
       }
     }
+  }
+
+  @Test
+  void bundledLibraryEndsRangesByAddress() {
+    // Fails, rather than skipping the tests above, if the bundled library stops being LMDB 0.9.x
+    // and ending by address is quietly turned off
+    assumeTrue(!TargetName.IS_EXTERNAL, "bundled native library");
+    final Meta.Version v = Meta.version();
+    assertThat(v.major == 0 && v.minor == 9).as("bundled LMDB %d.%d", v.major, v.minor).isTrue();
   }
 }
