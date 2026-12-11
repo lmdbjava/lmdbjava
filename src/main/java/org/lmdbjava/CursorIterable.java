@@ -119,7 +119,9 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     @Override
     public KeyVal<T> next() {
-      if (!hasNext()) {
+      // Test pending here, not through hasNext(): in a hasNext()/next() loop this branch is never
+      // taken, so C2 leaves the cursor step out of next() and next() stays small enough to inline.
+      if (!pending && !hasNext()) {
         throw new NoSuchElementException();
       }
       pending = false;
