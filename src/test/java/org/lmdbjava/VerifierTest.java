@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,14 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.Assertions;
@@ -33,7 +31,7 @@ public final class VerifierTest {
   void verification() {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
-      try (Env<ByteBuffer> env =
+      try (Env env =
           create()
               .setMaxReaders(1)
               .setMaxDbs(Verifier.DBI_COUNT)

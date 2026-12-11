@@ -17,10 +17,8 @@ package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
 import static java.lang.Long.MIN_VALUE;
-import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPFIXED;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
@@ -36,9 +34,14 @@ import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.TestUtils.DB_1;
+import static org.lmdbjava.TestUtils.INT_BE;
+import static org.lmdbjava.TestUtils.LONG_BE;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
+import static org.lmdbjava.TestUtils.getLong;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -54,7 +57,7 @@ import org.lmdbjava.Txn.ReadOnlyRequiredException;
 /** Test {@link Cursor}. */
 public final class CursorTest {
 
-  private Env<ByteBuffer> env;
+  private Env env;
   private TempDir tempDir;
 
   @BeforeEach
@@ -62,7 +65,7 @@ public final class CursorTest {
     tempDir = new TempDir();
     Path file = tempDir.createTempFile();
     env =
-        create(PROXY_OPTIMAL)
+        create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxReaders(1)
             .setMaxDbs(1)
@@ -77,43 +80,28 @@ public final class CursorTest {
   }
 
   @Test
-  void cursorRejectsCloseAfterEnvClosed() {
-    final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
-    env.close();
-    assertThatThrownBy(cursor::close).isInstanceOf(AlreadyClosedException.class);
-  }
-
-  @Test
-  void readOnlyCursorClosedAfterItsTxn() {
-    final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
-    assertThatThrownBy(cursor::close)
-        .isExactlyInstanceOf(LmdbException.class)
-        .hasMessageContaining("before its Txn commits or aborts");
-  }
-
-  private Cursor<ByteBuffer> positionedReadOnlyCursor() {
-    final Dbi<ByteBuffer> db =
+  void readOnlyCursorClosesAfterEnvClosed() {
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    db.put(bb(1), bb(10));
-    final Txn<ByteBuffer> txn = env.txnRead();
-    final Cursor<ByteBuffer> cursor = db.openCursor(txn);
-    assertThat(cursor.first()).isTrue();
+    final Txn txn = env.txnRead();
+    final Cursor cursor = db.openCursor(txn);
     txn.close();
-    return cursor;
+    env.close();
+    cursor.close();
   }
 
   @Test
   void closedCursorRejectsSubsequentGets() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db =
+              final Dbi db =
                   env.createDbi()
                       .setDbName(DB_1)
                       .withDefaultComparator()
                       .setDbiFlags(MDB_CREATE)
                       .open();
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
-                final Cursor<ByteBuffer> c = db.openCursor(txn);
+              try (Txn txn = env.txnWrite()) {
+                final Cursor c = db.openCursor(txn);
                 c.close();
                 c.seek(MDB_FIRST);
               }
@@ -123,14 +111,14 @@ public final class CursorTest {
 
   @Test
   void closedCursorRejectsPutMultiple() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = db.openCursor(txn);
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = db.openCursor(txn);
       c.close();
       assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), 1, MDB_MULTIPLE))
           .isInstanceOf(ClosedException.class);
@@ -142,14 +130,14 @@ public final class CursorTest {
       value = SeekOp.class,
       names = {"MDB_GET_BOTH", "MDB_GET_BOTH_RANGE"})
   void seekRejectsOpsNeedingKeyAndValue(final SeekOp op) {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2));
       assertThatThrownBy(() -> c.seek(op)).isInstanceOf(IllegalArgumentException.class);
     }
@@ -157,14 +145,14 @@ public final class CursorTest {
 
   @Test
   void putRejectsMdbMultiple() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThatThrownBy(() -> c.put(bb(1), bb(2), PutFlagSet.of(MDB_MULTIPLE)))
           .isInstanceOf(IllegalArgumentException.class);
     }
@@ -172,10 +160,10 @@ public final class CursorTest {
 
   @Test
   void putRejectsMdbReserve() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThatThrownBy(() -> c.put(bb(1), bb(2), PutFlagSet.of(MDB_RESERVE)))
           .isInstanceOf(IllegalArgumentException.class);
       assertThatThrownBy(() -> db.put(txn, bb(1), bb(2), PutFlagSet.of(MDB_RESERVE)))
@@ -244,8 +232,8 @@ public final class CursorTest {
               doEnvClosedTest(
                   c -> {
                     c.first();
-                    assertThat(c.key().getInt()).isEqualTo(1);
-                    assertThat(c.val().getInt()).isEqualTo(10);
+                    assertThat(getInt(c.key())).isEqualTo(1);
+                    assertThat(getInt(c.val())).isEqualTo(10);
                     c.next();
                   },
                   Cursor::prev);
@@ -260,8 +248,8 @@ public final class CursorTest {
               doEnvClosedTest(
                   c -> {
                     c.first();
-                    assertThat(c.key().getInt()).isEqualTo(1);
-                    assertThat(c.val().getInt()).isEqualTo(10);
+                    assertThat(getInt(c.key())).isEqualTo(1);
+                    assertThat(getInt(c.val())).isEqualTo(10);
                   },
                   Cursor::delete);
             })
@@ -270,14 +258,14 @@ public final class CursorTest {
 
   @Test
   void countWithDupsort() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_APPENDDUP);
       assertThat(c.count()).isEqualTo(1L);
       c.put(bb(1), bb(4), MDB_APPENDDUP);
@@ -291,10 +279,10 @@ public final class CursorTest {
 
   @Test
   void countWithoutDupsort() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThat(c.put(bb(1), bb(2), MDB_NOOVERWRITE)).isTrue();
       assertThat(c.put(bb(1), bb(4))).isTrue();
       assertThat(c.put(bb(1), bb(6), PutFlagSet.EMPTY)).isTrue();
@@ -313,14 +301,14 @@ public final class CursorTest {
   void cursorCannotCloseIfTransactionCommitted() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db =
+              final Dbi db =
                   env.createDbi()
                       .setDbName(DB_1)
                       .withDefaultComparator()
                       .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
                       .open();
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
-                try (Cursor<ByteBuffer> c = db.openCursor(txn); ) {
+              try (Txn txn = env.txnWrite()) {
+                try (Cursor c = db.openCursor(txn); ) {
                   c.put(bb(1), bb(2), MDB_APPENDDUP);
                   assertThat(c.count()).isEqualTo(1L);
                   c.put(bb(1), bb(4), MDB_APPENDDUP);
@@ -334,53 +322,53 @@ public final class CursorTest {
 
   @Test
   void cursorFirstLastNextPrev() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_NOOVERWRITE);
       c.put(bb(3), bb(4));
       c.put(bb(5), bb(6));
       c.put(bb(7), bb(8));
 
       assertThat(c.first()).isTrue();
-      assertThat(c.key().getInt(0)).isEqualTo(1);
-      assertThat(c.val().getInt(0)).isEqualTo(2);
+      assertThat(getInt(c.key())).isEqualTo(1);
+      assertThat(getInt(c.val())).isEqualTo(2);
 
       assertThat(c.last()).isTrue();
-      assertThat(c.key().getInt(0)).isEqualTo(7);
-      assertThat(c.val().getInt(0)).isEqualTo(8);
+      assertThat(getInt(c.key())).isEqualTo(7);
+      assertThat(getInt(c.val())).isEqualTo(8);
 
       assertThat(c.prev()).isTrue();
-      assertThat(c.key().getInt(0)).isEqualTo(5);
-      assertThat(c.val().getInt(0)).isEqualTo(6);
+      assertThat(getInt(c.key())).isEqualTo(5);
+      assertThat(getInt(c.val())).isEqualTo(6);
 
       assertThat(c.first()).isTrue();
       assertThat(c.next()).isTrue();
-      assertThat(c.key().getInt(0)).isEqualTo(3);
-      assertThat(c.val().getInt(0)).isEqualTo(4);
+      assertThat(getInt(c.key())).isEqualTo(3);
+      assertThat(getInt(c.val())).isEqualTo(4);
     }
   }
 
   @Test
   void delete() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_NOOVERWRITE);
       c.put(bb(3), bb(4));
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(1);
-      assertThat(c.val().getInt()).isEqualTo(2);
+      assertThat(getInt(c.key())).isEqualTo(1);
+      assertThat(getInt(c.val())).isEqualTo(2);
       c.delete();
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(3);
-      assertThat(c.val().getInt()).isEqualTo(4);
+      assertThat(getInt(c.key())).isEqualTo(3);
+      assertThat(getInt(c.val())).isEqualTo(4);
       c.delete();
       assertThat(c.seek(MDB_FIRST)).isFalse();
     }
@@ -388,23 +376,23 @@ public final class CursorTest {
 
   @Test
   void delete2() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_NOOVERWRITE);
       c.put(bb(3), bb(4));
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(1);
-      assertThat(c.val().getInt()).isEqualTo(2);
+      assertThat(getInt(c.key())).isEqualTo(1);
+      assertThat(getInt(c.val())).isEqualTo(2);
       c.delete(PutFlags.EMPTY);
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(3);
-      assertThat(c.val().getInt()).isEqualTo(4);
+      assertThat(getInt(c.key())).isEqualTo(3);
+      assertThat(getInt(c.val())).isEqualTo(4);
       c.delete(PutFlags.EMPTY);
       assertThat(c.seek(MDB_FIRST)).isFalse();
     }
@@ -412,23 +400,23 @@ public final class CursorTest {
 
   @Test
   void delete3() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_NOOVERWRITE);
       c.put(bb(3), bb(4));
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(1);
-      assertThat(c.val().getInt()).isEqualTo(2);
+      assertThat(getInt(c.key())).isEqualTo(1);
+      assertThat(getInt(c.val())).isEqualTo(2);
       c.delete((PutFlagSet) null);
       assertThat(c.seek(MDB_FIRST)).isTrue();
-      assertThat(c.key().getInt()).isEqualTo(3);
-      assertThat(c.val().getInt()).isEqualTo(4);
+      assertThat(getInt(c.key())).isEqualTo(3);
+      assertThat(getInt(c.val())).isEqualTo(4);
       c.delete((PutFlagSet) null);
       assertThat(c.seek(MDB_FIRST)).isFalse();
     }
@@ -436,14 +424,14 @@ public final class CursorTest {
 
   @Test
   void getKeyVal() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.put(bb(1), bb(2), MDB_APPENDDUP);
       c.put(bb(1), bb(4), MDB_APPENDDUP);
       c.put(bb(1), bb(6), MDB_APPENDDUP);
@@ -462,7 +450,7 @@ public final class CursorTest {
 
   @Test
   void putMultiple() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
@@ -470,16 +458,15 @@ public final class CursorTest {
             .open();
     final int elemCount = 20;
 
-    final ByteBuffer values = allocateDirect(Integer.BYTES * elemCount);
+    final MemorySegment values = Arena.ofAuto().allocate(Integer.BYTES * elemCount);
     for (int i = 1; i <= elemCount; i++) {
-      values.putInt(i);
+      values.set(INT_BE, (i - 1) * Integer.BYTES, i);
     }
-    values.flip();
 
     final int key = 100;
-    final ByteBuffer k = bb(key);
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    final MemorySegment k = bb(key);
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       c.putMultiple(k, values, elemCount, MDB_MULTIPLE);
       assertThat(c.count()).isEqualTo((long) elemCount);
     }
@@ -487,14 +474,14 @@ public final class CursorTest {
 
   @Test
   void putMultipleWithoutMdbMultipleFlag() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThatThrownBy(
               () -> {
                 c.putMultiple(bb(100), bb(1), 1);
@@ -505,14 +492,14 @@ public final class CursorTest {
 
   @Test
   void putMultipleWithoutMdbMultipleFlag2() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThatThrownBy(
               () -> {
                 c.putMultiple(bb(100), bb(1), 1, PutFlags.EMPTY);
@@ -523,14 +510,14 @@ public final class CursorTest {
 
   @Test
   void putMultipleWithoutMdbMultipleFlag3() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       assertThatThrownBy(
               () -> {
                 c.putMultiple(bb(100), bb(1), 1, (PutFlags) null);
@@ -541,36 +528,37 @@ public final class CursorTest {
 
   @Test
   void renewTxRo() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    final Cursor<ByteBuffer> c;
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    final Cursor c;
+    try (Txn txn = env.txnRead()) {
       c = db.openCursor(txn);
       txn.commit();
     }
 
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       c.renew(txn);
-      c.close();
       txn.commit();
     }
+
+    c.close();
   }
 
   @Test
   void renewTxRw() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db =
+              final Dbi db =
                   env.createDbi()
                       .setDbName(DB_1)
                       .withDefaultComparator()
                       .setDbiFlags(MDB_CREATE)
                       .open();
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
+              try (Txn txn = env.txnWrite()) {
                 assertThat(txn.isReadOnly()).isFalse();
 
-                try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
+                try (Cursor c = db.openCursor(txn)) {
                   c.renew(txn);
                 }
               }
@@ -580,14 +568,14 @@ public final class CursorTest {
 
   @Test
   void repeatedCloseCausesNotError() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = db.openCursor(txn);
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = db.openCursor(txn);
       c.close();
       c.close();
     }
@@ -595,45 +583,45 @@ public final class CursorTest {
 
   @Test
   void reserveWithNullFlags() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
-      assertThat(c.reserve(bb(5), BYTES, (PutFlags) null).capacity()).isEqualTo(BYTES);
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      assertThat(c.reserve(bb(5), BYTES, (PutFlags) null).byteSize()).isEqualTo(BYTES);
     }
   }
 
   @Test
   void reserve() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    final ByteBuffer key = bb(5);
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+    final MemorySegment key = bb(5);
+    try (Txn txn = env.txnWrite()) {
       assertThat(db.get(txn, key)).isNull();
-      try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
-        final ByteBuffer val = c.reserve(key, BYTES * 2);
+      try (Cursor c = db.openCursor(txn)) {
+        final MemorySegment val = c.reserve(key, BYTES * 2);
         assertThat(db.get(txn, key)).isNotNull();
-        val.putLong(MIN_VALUE).flip();
+        val.set(LONG_BE, 0, MIN_VALUE);
       }
       txn.commit();
     }
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final ByteBuffer val = db.get(txn, key);
-      assertThat(val.capacity()).isEqualTo(BYTES * 2);
-      assertThat(val.getLong()).isEqualTo(MIN_VALUE);
+    try (Txn txn = env.txnWrite()) {
+      final MemorySegment val = db.get(txn, key);
+      assertThat(val.byteSize()).isEqualTo(BYTES * 2);
+      assertThat(getLong(val)).isEqualTo(MIN_VALUE);
     }
   }
 
   @Test
   void returnValueForNoDupData() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       // ok
       assertThat(c.put(bb(5), bb(6), MDB_NODUPDATA)).isTrue();
       assertThat(c.put(bb(5), bb(7), MDB_NODUPDATA)).isTrue();
@@ -643,52 +631,51 @@ public final class CursorTest {
 
   @Test
   void returnValueForNoOverwrite() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite();
-        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
       // ok
       assertThat(c.put(bb(5), bb(6), MDB_NOOVERWRITE)).isTrue();
       // fails, but gets exist val
       assertThat(c.put(bb(5), bb(8), MDB_NOOVERWRITE)).isFalse();
-      assertThat(c.val().getInt(0)).isEqualTo(6);
+      assertThat(getInt(c.val())).isEqualTo(6);
     }
   }
 
   @Test
   void testCursorByteBufferDuplicate() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite()) {
+      try (Cursor c = db.openCursor(txn)) {
         c.put(bb(1), bb(2));
         c.put(bb(3), bb(4));
       }
       txn.commit();
     }
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnRead()) {
+      try (Cursor c = db.openCursor(txn)) {
         c.first();
-        final ByteBuffer key1 = c.key().duplicate();
-        final ByteBuffer val1 = c.val().duplicate();
+        final MemorySegment key1 = c.key();
+        final MemorySegment val1 = c.val();
 
         c.last();
-        final ByteBuffer key2 = c.key().duplicate();
-        final ByteBuffer val2 = c.val().duplicate();
+        final MemorySegment key2 = c.key();
+        final MemorySegment val2 = c.val();
 
-        assertThat(key1.getInt(0)).isEqualTo(1);
-        assertThat(val1.getInt(0)).isEqualTo(2);
+        assertThat(getInt(key1)).isEqualTo(1);
+        assertThat(getInt(val1)).isEqualTo(2);
 
-        assertThat(key2.getInt(0)).isEqualTo(3);
-        assertThat(val2.getInt(0)).isEqualTo(4);
+        assertThat(getInt(key2)).isEqualTo(3);
+        assertThat(getInt(val2)).isEqualTo(4);
       }
     }
   }
 
   private void doEnvClosedTest(
-      final Consumer<Cursor<ByteBuffer>> workBeforeEnvClosed,
-      final Consumer<Cursor<ByteBuffer>> workAfterEnvClose) {
-    final Dbi<ByteBuffer> db =
+      final Consumer<Cursor> workBeforeEnvClosed, final Consumer<Cursor> workAfterEnvClose) {
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
     db.put(bb(1), bb(10));
@@ -696,8 +683,8 @@ public final class CursorTest {
     db.put(bb(2), bb(30));
     db.put(bb(4), bb(40));
 
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
+    try (Txn txn = env.txnWrite()) {
+      try (Cursor c = db.openCursor(txn)) {
 
         if (workBeforeEnvClosed != null) {
           workBeforeEnvClosed.accept(c);

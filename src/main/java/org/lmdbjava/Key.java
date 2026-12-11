@@ -15,44 +15,19 @@
  */
 package org.lmdbjava;
 
-import static java.util.Objects.requireNonNull;
-import static org.lmdbjava.BufferProxy.MDB_VAL_STRUCT_SIZE;
+import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
-/**
- * Represents off-heap memory holding a key only. Equivalent to {@link KeyVal} without the val part.
- *
- * @param <T> buffer type
- */
-final class Key<T> implements AutoCloseable {
+/** An {@code MDB_val} holding a key for {@code mdb_cmp}. */
+final class Key {
 
-  private boolean closed;
-  private final T k;
   private MemorySegment keyCopy;
-  private final BufferProxy<T> proxy;
-  private final MemorySegment ptrKey;
+  private final MemorySegment ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
 
-  Key(final BufferProxy<T> proxy) {
-    requireNonNull(proxy);
-    this.proxy = proxy;
-    this.k = proxy.allocate();
-    ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
-  }
-
-  @Override
-  public void close() {
-    if (closed) {
-      return;
-    }
-    closed = true;
-    keyCopy = null;
-    proxy.deallocate(k);
-  }
-
-  void keyIn(final T key) {
-    keyCopy = proxy.in(key, ptrKey);
+  void keyIn(final MemorySegment key) {
+    keyCopy = Segments.in(key, ptrKey);
   }
 
   MemorySegment pointer() {

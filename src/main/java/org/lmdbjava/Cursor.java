@@ -42,18 +42,16 @@ import java.lang.foreign.MemorySegment;
  * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
  * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
  * cursor, for example with try-with-resources, is good practice.
- *
- * @param <T> buffer type
  */
-public final class Cursor<T> implements AutoCloseable {
+public final class Cursor implements AutoCloseable {
 
   private boolean closed;
-  private final KeyVal<T> kv;
+  private final KeyVal kv;
   private final MemorySegment ptrCursor;
-  private Txn<T> txn;
-  private final Env<T> env;
+  private Txn txn;
+  private final Env env;
 
-  Cursor(final MemorySegment ptr, final Txn<T> txn, final Env<T> env) {
+  Cursor(final MemorySegment ptr, final Txn txn, final Env env) {
     requireNonNull(ptr);
     requireNonNull(txn);
     this.ptrCursor = ptr;
@@ -160,7 +158,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @param op options for this operation
    * @return false if key not found
    */
-  public boolean get(final T key, final T data, final SeekOp op) {
+  public boolean get(final MemorySegment key, final MemorySegment data, final SeekOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
@@ -178,12 +176,8 @@ public final class Cursor<T> implements AutoCloseable {
     }
 
     checkRc(rc);
-    kv.keyOut();
-    kv.valOut();
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(kv.key());
-    ReferenceUtil.reachabilityFence0(kv.val());
     ReferenceUtil.reachabilityFence0(key);
     return true;
   }
@@ -195,7 +189,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @param op options for this operation
    * @return false if key not found
    */
-  public boolean get(final T key, final GetOp op) {
+  public boolean get(final MemorySegment key, final GetOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
@@ -212,11 +206,7 @@ public final class Cursor<T> implements AutoCloseable {
     }
 
     checkRc(rc);
-    kv.keyOut();
-    kv.valOut();
     ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(kv.key());
-    ReferenceUtil.reachabilityFence0(kv.val());
     ReferenceUtil.reachabilityFence0(key);
     return true;
   }
@@ -226,11 +216,11 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * @return the key that the cursor is located at.
    */
-  public T key() {
+  public MemorySegment key() {
     return kv.key();
   }
 
-  KeyVal<T> keyVal() {
+  KeyVal keyVal() {
     return kv;
   }
 
@@ -262,7 +252,8 @@ public final class Cursor<T> implements AutoCloseable {
   }
 
   /**
-   * @deprecated Use {@link Cursor#put(Object, Object, PutFlagSet)} instead. <hr> Store by cursor.
+   * @deprecated Use {@link Cursor#put(MemorySegment, MemorySegment, PutFlagSet)} instead. <hr>
+   *     Store by cursor.
    *     <p>This function stores key/data pairs into the database.
    * @param key key to store
    * @param val data to store
@@ -271,7 +262,7 @@ public final class Cursor<T> implements AutoCloseable {
    *     key/value existed already.
    */
   @Deprecated
-  public boolean put(final T key, final T val, final PutFlags... flags) {
+  public boolean put(final MemorySegment key, final MemorySegment val, final PutFlags... flags) {
     return put(key, val, PutFlagSet.of(flags));
   }
 
@@ -285,7 +276,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
-  public boolean put(final T key, final T val) {
+  public boolean put(final MemorySegment key, final MemorySegment val) {
     return put(key, val, PutFlagSet.EMPTY);
   }
 
@@ -305,7 +296,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
-  public boolean put(final T key, final T val, final PutFlagSet flags) {
+  public boolean put(final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(val);
@@ -327,7 +318,6 @@ public final class Cursor<T> implements AutoCloseable {
         LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-        kv.valOut(); // marked as in,out in LMDB C docs
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
@@ -342,8 +332,8 @@ public final class Cursor<T> implements AutoCloseable {
   }
 
   /**
-   * @deprecated Use {@link Cursor#put(Object, Object, PutFlagSet)} instead. <hr> Put multiple
-   *     values into the database in one <code>MDB_MULTIPLE</code> operation.
+   * @deprecated Use {@link Cursor#put(MemorySegment, MemorySegment, PutFlagSet)} instead. <hr> Put
+   *     multiple values into the database in one <code>MDB_MULTIPLE</code> operation.
    *     <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
    *     contain fixed-sized values to be inserted. The size of each element is calculated from the
    *     buffer's size divided by the given element count. For example, to populate 10 X 4 byte
@@ -354,7 +344,11 @@ public final class Cursor<T> implements AutoCloseable {
    * @param flags options for operation (must set <code>MDB_MULTIPLE</code>)
    */
   @Deprecated
-  public void putMultiple(final T key, final T val, final int elements, final PutFlags... flags) {
+  public void putMultiple(
+      final MemorySegment key,
+      final MemorySegment val,
+      final int elements,
+      final PutFlags... flags) {
     putMultiple(key, val, elements, PutFlagSet.of(flags));
   }
 
@@ -370,7 +364,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @param val value to store in the database (not null)
    * @param elements number of elements contained in the passed value buffer
    */
-  public void putMultiple(final T key, final T val, final int elements) {
+  public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
     putMultiple(key, val, elements, PutFlagSet.EMPTY);
   }
 
@@ -388,7 +382,11 @@ public final class Cursor<T> implements AutoCloseable {
    * @param flags options for operation (must set <code>MDB_MULTIPLE</code>) Either a {@link
    *     PutFlagSet} or a single {@link PutFlags}.
    */
-  public void putMultiple(final T key, final T val, final int elements, final PutFlagSet flags) {
+  public void putMultiple(
+      final MemorySegment key,
+      final MemorySegment val,
+      final int elements,
+      final PutFlagSet flags) {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     if (SHOULD_CHECK) {
       requireNonNull(txn);
@@ -424,7 +422,7 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * @param newTxn transaction handle
    */
-  public void renew(final Txn<T> newTxn) {
+  public void renew(final Txn newTxn) {
     if (SHOULD_CHECK) {
       requireNonNull(newTxn);
       env.checkNotClosed();
@@ -439,12 +437,12 @@ public final class Cursor<T> implements AutoCloseable {
   }
 
   /**
-   * @deprecated Use {@link Cursor#reserve(Object, int, PutFlagSet)} instead. <hr> Reserve space for
-   *     data of the given size, but don't copy the given val. Instead, return a pointer to the
-   *     reserved space, which the caller can fill in later - before the next update operation or
-   *     the transaction ends. This saves an extra memcpy if the data is being generated later. LMDB
-   *     does nothing else with this memory, the caller is expected to modify all of the space
-   *     requested.
+   * @deprecated Use {@link Cursor#reserve(MemorySegment, int, PutFlagSet)} instead. <hr> Reserve
+   *     space for data of the given size, but don't copy the given val. Instead, return a pointer
+   *     to the reserved space, which the caller can fill in later - before the next update
+   *     operation or the transaction ends. This saves an extra memcpy if the data is being
+   *     generated later. LMDB does nothing else with this memory, the caller is expected to modify
+   *     all of the space requested.
    *     <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    * @param key key to store in the database (not null)
    * @param size size of the value to be stored in the database (not null)
@@ -452,7 +450,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @return a buffer that can be used to modify the value
    */
   @Deprecated
-  public T reserve(final T key, final int size, final PutFlags... flags) {
+  public MemorySegment reserve(final MemorySegment key, final int size, final PutFlags... flags) {
     return reserve(key, size, PutFlagSet.of(flags));
   }
 
@@ -469,7 +467,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @param size size of the value to be stored in the database (not null)
    * @return a buffer that can be used to modify the value
    */
-  public T reserve(final T key, final int size) {
+  public MemorySegment reserve(final MemorySegment key, final int size) {
     return reserve(key, size, PutFlagSet.EMPTY);
   }
 
@@ -487,7 +485,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @param flags options for this operation (may be null)
    * @return a buffer that can be used to modify the value
    */
-  public T reserve(final T key, final int size, final PutFlagSet flags) {
+  public MemorySegment reserve(final MemorySegment key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       env.checkNotClosed();
@@ -497,13 +495,11 @@ public final class Cursor<T> implements AutoCloseable {
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final MemorySegment transientKey = kv.keyIn(key);
-    final MemorySegment transientVal = kv.valIn(size);
+    kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     checkRc(LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flagsMask));
-    kv.valOut();
     ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
     return val();
   }
@@ -512,7 +508,7 @@ public final class Cursor<T> implements AutoCloseable {
    * Reposition the key/value buffers based on the passed operation.
    *
    * <p>{@link SeekOp#MDB_GET_BOTH} and {@link SeekOp#MDB_GET_BOTH_RANGE} need a key and value, so
-   * use {@link #get(Object, Object, SeekOp)} for them.
+   * use {@link #get(MemorySegment, MemorySegment, SeekOp)} for them.
    *
    * @param op options for this operation
    * @return false if requested position not found
@@ -535,8 +531,6 @@ public final class Cursor<T> implements AutoCloseable {
     }
 
     checkRc(rc);
-    kv.keyOut();
-    kv.valOut();
     return true;
   }
 
@@ -545,7 +539,7 @@ public final class Cursor<T> implements AutoCloseable {
    *
    * @return the value that the cursor is located at.
    */
-  public T val() {
+  public MemorySegment val() {
     return kv.val();
   }
 

@@ -22,8 +22,9 @@ import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -35,8 +36,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 /** Tests for {@link KeyRange#builder()}. */
 final class KeyRangeBuilderTest {
 
-  private static final Integer LOW = 2;
-  private static final Integer HIGH = 8;
+  private static final MemorySegment LOW = bb(2);
+  private static final MemorySegment HIGH = bb(8);
 
   /** Each builder range and the static factory range it must equal. */
   static Stream<Arguments> equivalents() {
@@ -110,8 +111,7 @@ final class KeyRangeBuilderTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("equivalents")
-  void matchesStaticFactory(
-      final String name, final KeyRange<Integer> built, final KeyRange<Integer> expected) {
+  void matchesStaticFactory(final String name, final KeyRange built, final KeyRange expected) {
     assertThat(built.getType()).isEqualTo(expected.getType());
     assertThat(built.getStart()).isEqualTo(expected.getStart());
     assertThat(built.getStop()).isEqualTo(expected.getStop());
@@ -119,7 +119,7 @@ final class KeyRangeBuilderTest {
 
   @Test
   void coversEveryKeyRangeType() {
-    assertThat(equivalents().map(a -> ((KeyRange<?>) a.get()[1]).getType()))
+    assertThat(equivalents().map(a -> ((KeyRange) a.get()[1]).getType()))
         .containsExactlyInAnyOrder(KeyRangeType.values());
   }
 
@@ -148,8 +148,8 @@ final class KeyRangeBuilderTest {
 
   @Test
   void laterBoundReplacesEarlierOne() {
-    final KeyRange<Integer> range =
-        KeyRange.builder().startInclusive(1).startExclusive(LOW).stopInclusive(HIGH).build();
+    final KeyRange range =
+        KeyRange.builder().startInclusive(bb(1)).startExclusive(LOW).stopInclusive(HIGH).build();
     assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
     assertThat(range.getStart()).isEqualTo(LOW);
   }
@@ -167,20 +167,20 @@ final class KeyRangeBuilderTest {
   @Test
   void builtRangeIteratesLikeTheFactoryRange() {
     final TempDir tempDir = new TempDir();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      final Dbi<ByteBuffer> dbi = env.openDbi(DB_1, MDB_CREATE);
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      final Dbi dbi = env.openDbi(DB_1, MDB_CREATE);
+      try (Txn txn = env.txnWrite()) {
         for (int i = 1; i <= 9; i++) {
           dbi.put(txn, bb(i), bb(i));
         }
         txn.commit();
       }
-      try (Txn<ByteBuffer> txn = env.txnRead()) {
+      try (Txn txn = env.txnRead()) {
         assertThat(
                 keys(
                     dbi,
@@ -203,12 +203,11 @@ final class KeyRangeBuilderTest {
     }
   }
 
-  private static List<Integer> keys(
-      final Dbi<ByteBuffer> dbi, final Txn<ByteBuffer> txn, final KeyRange<ByteBuffer> range) {
+  private static List<Integer> keys(final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<Integer> keys = new ArrayList<>();
-    try (CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal<ByteBuffer> kv : iterable) {
-        keys.add(kv.key().getInt(0));
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        keys.add(getInt(kv.key()));
       }
     }
     return keys;

@@ -45,9 +45,11 @@ import static org.lmdbjava.TestUtils.DB_2;
 import static org.lmdbjava.TestUtils.DB_3;
 import static org.lmdbjava.TestUtils.DB_4;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getBytes;
+import static org.lmdbjava.TestUtils.getInt;
 
 import com.google.common.primitives.UnsignedBytes;
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
@@ -75,10 +77,9 @@ import org.lmdbjava.CursorIterable.KeyVal;
 public final class CursorIterableTest {
 
   private static final DbiFlagSet DBI_FLAGS = MDB_CREATE;
-  private static final BufferProxy<ByteBuffer> BUFFER_PROXY = ByteBufferProxy.PROXY_OPTIMAL;
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
+  private Env env;
   private Deque<Integer> list;
 
   //  /**
@@ -90,9 +91,8 @@ public final class CursorIterableTest {
   @BeforeEach
   void beforeEach() {
     tempDir = new TempDir();
-    final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
     env =
-        create(bufferProxy)
+        create()
             .setMapSize(256, ByteUnit.KIBIBYTES)
             .setMaxReaders(1)
             .setMaxDbs(3)
@@ -113,9 +113,9 @@ public final class CursorIterableTest {
     list.addAll(asList(2, 3, 4, 5, 6, 7, 8, 9));
   }
 
-  private void populateDatabase(final Dbi<ByteBuffer> dbi) {
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+  private void populateDatabase(final Dbi dbi) {
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = dbi.openCursor(txn);
       c.put(bb(2), bb(3), MDB_NOOVERWRITE);
       c.put(bb(4), bb(5));
       c.put(bb(6), bb(7));
@@ -203,9 +203,9 @@ public final class CursorIterableTest {
   void iterableOnlyReturnedOnce() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -215,13 +215,13 @@ public final class CursorIterableTest {
 
   @Test
   void iterate() {
-    final Dbi<ByteBuffer> db = getDb();
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+    final Dbi db = getDb();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = db.iterate(txn)) {
 
-      for (final KeyVal<ByteBuffer> kv : c) {
-        assertThat(kv.key().getInt()).isEqualTo(list.pollFirst());
-        assertThat(kv.val().getInt()).isEqualTo(list.pollFirst());
+      for (final KeyVal kv : c) {
+        assertThat(getInt(kv.key())).isEqualTo(list.pollFirst());
+        assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
       }
     }
   }
@@ -230,9 +230,9 @@ public final class CursorIterableTest {
   void iteratorOnlyReturnedOnce() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -256,15 +256,15 @@ public final class CursorIterableTest {
   void nextThrowsNoSuchElementExceptionIfNoMoreElements() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
+              final Dbi db = getDb();
               populateTestDataList();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
-                final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
+                final Iterator<KeyVal> i = c.iterator();
                 while (i.hasNext()) {
-                  final KeyVal<ByteBuffer> kv = i.next();
-                  assertThat(kv.key().getInt()).isEqualTo(list.pollFirst());
-                  assertThat(kv.val().getInt()).isEqualTo(list.pollFirst());
+                  final KeyVal kv = i.next();
+                  assertThat(getInt(kv.key())).isEqualTo(list.pollFirst());
+                  assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
                 }
                 assertThat(i.hasNext()).isFalse();
                 i.next();
@@ -290,19 +290,9 @@ public final class CursorIterableTest {
   @Test
   void openClosedBackwardTestWithGuava() {
     final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
-    final Comparator<ByteBuffer> comparator =
-        (bb1, bb2) -> {
-          final byte[] array1 = new byte[bb1.remaining()];
-          final byte[] array2 = new byte[bb2.remaining()];
-          bb1.mark();
-          bb2.mark();
-          bb1.get(array1);
-          bb2.get(array2);
-          bb1.reset();
-          bb2.reset();
-          return guava.compare(array1, array2);
-        };
-    final Dbi<ByteBuffer> guavaDbi =
+    final Comparator<MemorySegment> comparator =
+        (bb1, bb2) -> guava.compare(getBytes(bb1), getBytes(bb2));
+    final Dbi guavaDbi =
         env.createDbi()
             .setDbName(DB_1)
             .withCallbackComparator(ignored -> comparator)
@@ -327,12 +317,12 @@ public final class CursorIterableTest {
 
   @Test
   void removeOddElements() {
-    final Dbi<ByteBuffer> db = getDb();
+    final Dbi db = getDb();
     verify(all(), 2, 4, 6, 8);
     int idx = -1;
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
-        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+    try (Txn txn = env.txnWrite()) {
+      try (CursorIterable ci = db.iterate(txn)) {
+        final Iterator<KeyVal> c = ci.iterator();
         while (c.hasNext()) {
           c.next();
           idx++;
@@ -350,10 +340,10 @@ public final class CursorIterableTest {
   void nextWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   txn.abort();
                   env.close();
@@ -366,10 +356,10 @@ public final class CursorIterableTest {
 
   @Test
   void removeAfterHasNextRejected() {
-    final Dbi<ByteBuffer> db = getDb();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
-        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+    final Dbi db = getDb();
+    try (Txn txn = env.txnWrite()) {
+      try (CursorIterable ci = db.iterate(txn)) {
+        final Iterator<KeyVal> c = ci.iterator();
         c.next();
         assertThat(c.hasNext()).isTrue();
         assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
@@ -381,10 +371,10 @@ public final class CursorIterableTest {
 
   @Test
   void removeTwiceRejected() {
-    final Dbi<ByteBuffer> db = getDb();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
-        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+    final Dbi db = getDb();
+    try (Txn txn = env.txnWrite()) {
+      try (CursorIterable ci = db.iterate(txn)) {
+        final Iterator<KeyVal> c = ci.iterator();
         assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
         c.next();
         c.remove();
@@ -399,12 +389,12 @@ public final class CursorIterableTest {
   void removeWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnWrite()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
-                  final KeyVal<ByteBuffer> keyVal = c.next();
+                  final KeyVal keyVal = c.next();
                   assertThat(keyVal).isNotNull();
 
                   txn.abort();
@@ -420,10 +410,10 @@ public final class CursorIterableTest {
   void hasNextWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   txn.abort();
                   env.close();
@@ -438,10 +428,10 @@ public final class CursorIterableTest {
   void forEachRemainingWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   txn.abort();
                   env.close();
@@ -454,15 +444,14 @@ public final class CursorIterableTest {
 
   //  @Test
   //  public void testSignedVsUnsigned() {
-  //    final ByteBuffer val1 = bb(1);
-  //    final ByteBuffer val2 = bb(2);
-  //    final ByteBuffer val110 = bb(110);
-  //    final ByteBuffer val111 = bb(111);
-  //    final ByteBuffer val150 = bb(150);
+  //    final MemorySegment val1 = bb(1);
+  //    final MemorySegment val2 = bb(2);
+  //    final MemorySegment val110 = bb(110);
+  //    final MemorySegment val111 = bb(111);
+  //    final MemorySegment val150 = bb(150);
   //
-  //    final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
-  //    final Comparator<ByteBuffer> unsignedComparator = bufferProxy.getUnsignedComparator();
-  //    final Comparator<ByteBuffer> signedComparator = bufferProxy.getSignedComparator();
+  //    final Comparator<MemorySegment> unsignedComparator = bufferProxy.getUnsignedComparator();
+  //    final Comparator<MemorySegment> signedComparator = bufferProxy.getSignedComparator();
   //
   //    // Compare the same
   //    assertThat(
@@ -480,18 +469,18 @@ public final class CursorIterableTest {
   //        Matchers.not(signedComparator.compare(val111, val150)));
   //
   //    // This will fail if the db is using a signed comparator for the start/stop keys
-  //    for (final Dbi<ByteBuffer> db : dbs) {
+  //    for (final Dbi db : dbs) {
   //      db.put(val110, val110);
   //      db.put(val150, val150);
   //
   //      final ByteBuffer startKeyBuf = val111;
-  //      KeyRange<ByteBuffer> keyRange = KeyRange.atLeastBackward(startKeyBuf);
+  //      KeyRange keyRange = KeyRange.atLeastBackward(startKeyBuf);
   //
-  //      try (Txn<ByteBuffer> txn = env.txnRead();
-  //          CursorIterable<ByteBuffer> c = db.iterate(txn, keyRange)) {
-  //        for (final CursorIterable.KeyVal<ByteBuffer> kv : c) {
-  //          final int key = kv.key().getInt();
-  //          final int val = kv.val().getInt();
+  //      try (Txn txn = env.txnRead();
+  //          CursorIterable c = db.iterate(txn, keyRange)) {
+  //        for (final CursorIterable.KeyVal kv : c) {
+  //          final int key = getInt(kv.key());
+  //          final int val = getInt(kv.val());
   //          //          System.out.println("key: " + key + " val: " + val);
   //          assertThat(key, is(110));
   //          break;
@@ -500,26 +489,24 @@ public final class CursorIterableTest {
   //    }
   //  }
 
-  private void verify(final KeyRange<ByteBuffer> range, final int... expected) {
-    final Dbi<ByteBuffer> db = getDb();
+  private void verify(final KeyRange range, final int... expected) {
+    final Dbi db = getDb();
     verify(range, db, expected);
   }
 
-  private void verify(
-      final Dbi<ByteBuffer> dbi, final KeyRange<ByteBuffer> range, final int... expected) {
+  private void verify(final Dbi dbi, final KeyRange range, final int... expected) {
     verify(range, dbi, expected);
   }
 
-  private void verify(
-      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi, final int... expected) {
+  private void verify(final KeyRange range, final Dbi dbi, final int... expected) {
 
     final List<Integer> results = new ArrayList<>();
 
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
-      for (final KeyVal<ByteBuffer> kv : c) {
-        final int key = kv.key().getInt();
-        final int val = kv.val().getInt();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = dbi.iterate(txn, range)) {
+      for (final KeyVal kv : c) {
+        final int key = getInt(kv.key());
+        final int val = getInt(kv.val());
         results.add(key);
         assertThat(val).isEqualTo(key + 1);
       }
@@ -566,17 +553,17 @@ public final class CursorIterableTest {
     return keys;
   }
 
-  private Dbi<ByteBuffer> getDb() {
-    final Dbi<ByteBuffer> dbi = dbiFactory.factory.apply(env);
+  private Dbi getDb() {
+    final Dbi dbi = dbiFactory.factory.apply(env);
     populateDatabase(dbi);
     return dbi;
   }
 
   private static class DbiFactory {
     private final String name;
-    private final Function<Env<ByteBuffer>, Dbi<ByteBuffer>> factory;
+    private final Function<Env, Dbi> factory;
 
-    private DbiFactory(String name, Function<Env<ByteBuffer>, Dbi<ByteBuffer>> factory) {
+    private DbiFactory(String name, Function<Env, Dbi> factory) {
       this.name = name;
       this.factory = factory;
     }
@@ -616,7 +603,7 @@ public final class CursorIterableTest {
               env ->
                   env.createDbi()
                       .setDbName(DB_3)
-                      .withCallbackComparator(BUFFER_PROXY::getComparator)
+                      .withCallbackComparator(KeyComparators::forFlags)
                       .setDbiFlags(DBI_FLAGS)
                       .open());
       final DbiFactory iteratorComparatorDb =
@@ -625,7 +612,7 @@ public final class CursorIterableTest {
               env ->
                   env.createDbi()
                       .setDbName(DB_4)
-                      .withIteratorComparator(BUFFER_PROXY::getComparator)
+                      .withIteratorComparator(KeyComparators::forFlags)
                       .setDbiFlags(DBI_FLAGS)
                       .open());
       return Stream.of(

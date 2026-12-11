@@ -15,12 +15,8 @@
  */
 package org.lmdbjava;
 
-import static java.lang.Long.BYTES;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
-import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.Env.create;
@@ -33,212 +29,93 @@ import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.SeekOp.MDB_PREV;
 import static org.lmdbjava.TestUtils.DB_1;
-import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.INT_BE;
+import static org.lmdbjava.TestUtils.getBytes;
+import static org.lmdbjava.TestUtils.getInt;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
+import java.util.function.IntFunction;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.ArgumentsProvider;
-import org.junit.jupiter.params.provider.ArgumentsSource;
-import org.junit.jupiter.params.support.ParameterDeclarations;
+import org.junit.jupiter.params.provider.MethodSource;
 
-/** Test {@link Cursor} with different buffer implementations. */
+/** Test {@link Cursor} with native and heap segments. */
 public final class CursorParamTest {
 
-  static class MyArgumentProvider implements ArgumentsProvider {
-    @Override
-    public Stream<? extends Arguments> provideArguments(
-        ParameterDeclarations parameters, ExtensionContext context) {
-      return Stream.of(
-          Arguments.argumentSet(
-              "ByteBufferRunner(PROXY_OPTIMAL)", new ByteBufferRunner(PROXY_OPTIMAL)),
-          Arguments.argumentSet("ByteBufferRunner(PROXY_SAFE)", new ByteBufferRunner(PROXY_SAFE)),
-          Arguments.argumentSet("ByteArrayRunner(PROXY_BA)", new ByteArrayRunner(PROXY_BA)));
-    }
+  static Stream<Arguments> segments() {
+    return Stream.of(
+        Arguments.argumentSet("native", (IntFunction<MemorySegment>) TestUtils::bb),
+        Arguments.argumentSet(
+            "heap",
+            (IntFunction<MemorySegment>) v -> MemorySegment.ofArray(getBytes(TestUtils.bb(v)))));
   }
 
   @ParameterizedTest
-  @ArgumentsSource(MyArgumentProvider.class)
-  void execute(final BufferRunner<?> runner, @TempDir final Path tmp) {
-    runner.execute(tmp);
-  }
+  @MethodSource("segments")
+  void execute(final IntFunction<MemorySegment> set, @TempDir final Path tmp) {
+    try (Env env =
+        create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setMaxReaders(1)
+            .setMaxDbs(1)
+            .setEnvFlags(MDB_NOSUBDIR)
+            .open(tmp.resolve("db"))) {
+      assertThat(env.getDbiNames()).isEmpty();
+      final Dbi db =
+          env.createDbi()
+              .setDbName(DB_1)
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+              .open();
+      assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
+      try (Txn txn = env.txnWrite();
+          Cursor c = db.openCursor(txn)) {
+        // populate data
+        c.put(set.apply(1), set.apply(2), MDB_NOOVERWRITE);
+        c.put(set.apply(3), set.apply(4));
+        c.put(set.apply(5), set.apply(6));
+        c.reserve(set.apply(7), Integer.BYTES).set(INT_BE, 0, 8);
 
-  /**
-   * Abstract implementation of {@link BufferRunner}.
-   *
-   * @param <T> buffer type
-   */
-  private abstract static class AbstractBufferRunner<T> implements BufferRunner<T> {
+        // check MDB_SET operations
+        assertThat(c.get(set.apply(3), MDB_SET_KEY)).isTrue();
+        assertThat(getInt(c.key())).isEqualTo(3);
+        assertThat(getInt(c.val())).isEqualTo(4);
+        assertThat(c.get(set.apply(6), MDB_SET_RANGE)).isTrue();
+        assertThat(getInt(c.key())).isEqualTo(7);
+        assertThat(getInt(c.val())).isEqualTo(8);
+        assertThat(c.get(set.apply(999), MDB_SET_KEY)).isFalse();
 
-    final BufferProxy<T> proxy;
+        // check MDB navigation operations
+        assertThat(c.seek(MDB_LAST)).isTrue();
+        final int mdb1 = getInt(c.key());
+        final int mdb2 = getInt(c.val());
 
-    protected AbstractBufferRunner(final BufferProxy<T> proxy) {
-      this.proxy = proxy;
-    }
+        assertThat(c.seek(MDB_PREV)).isTrue();
+        final int mdb3 = getInt(c.key());
+        final int mdb4 = getInt(c.val());
 
-    @Override
-    public final void execute(final Path tmp) {
-      try (Env<T> env = env(tmp)) {
-        assertThat(env.getDbiNames()).isEmpty();
-        final Dbi<T> db =
-            env.createDbi()
-                .setDbName(DB_1)
-                .withDefaultComparator()
-                .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                .open();
-        assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
-        try (Txn<T> txn = env.txnWrite();
-            Cursor<T> c = db.openCursor(txn)) {
-          // populate data
-          c.put(set(1), set(2), MDB_NOOVERWRITE);
-          c.put(set(3), set(4));
-          c.put(set(5), set(6));
-          // byte arrays cannot refer to LMDB memory, so cannot reserve
-          if (this instanceof ByteArrayRunner) {
-            c.put(set(7), set(8));
-          } else {
-            final T valForKey7 = c.reserve(set(7), BYTES);
-            set(valForKey7, 8);
-          }
+        assertThat(c.seek(MDB_NEXT)).isTrue();
+        final int mdb5 = getInt(c.key());
+        final int mdb6 = getInt(c.val());
 
-          // check MDB_SET operations
-          final T key3 = set(3);
-          assertThat(c.get(key3, MDB_SET_KEY)).isTrue();
-          assertThat(get(c.key())).isEqualTo(3);
-          assertThat(get(c.val())).isEqualTo(4);
-          final T key6 = set(6);
-          assertThat(c.get(key6, MDB_SET_RANGE)).isTrue();
-          assertThat(get(c.key())).isEqualTo(7);
-          assertThat(get(c.val())).isEqualTo(8);
-          final T key999 = set(999);
-          assertThat(c.get(key999, MDB_SET_KEY)).isFalse();
+        assertThat(c.seek(MDB_FIRST)).isTrue();
+        final int mdb7 = getInt(c.key());
+        final int mdb8 = getInt(c.val());
 
-          // check MDB navigation operations
-          assertThat(c.seek(MDB_LAST)).isTrue();
-          final int mdb1 = get(c.key());
-          final int mdb2 = get(c.val());
-
-          assertThat(c.seek(MDB_PREV)).isTrue();
-          final int mdb3 = get(c.key());
-          final int mdb4 = get(c.val());
-
-          assertThat(c.seek(MDB_NEXT)).isTrue();
-          final int mdb5 = get(c.key());
-          final int mdb6 = get(c.val());
-
-          assertThat(c.seek(MDB_FIRST)).isTrue();
-          final int mdb7 = get(c.key());
-          final int mdb8 = get(c.val());
-
-          // assert afterwards to ensure memory address from LMDB
-          // are valid within same txn and across cursor movement
-          // MDB_LAST
-          assertThat(mdb1).isEqualTo(7);
-          assertThat(mdb2).isEqualTo(8);
-
-          // MDB_PREV
-          assertThat(mdb3).isEqualTo(5);
-          assertThat(mdb4).isEqualTo(6);
-
-          // MDB_NEXT
-          assertThat(mdb5).isEqualTo(7);
-          assertThat(mdb6).isEqualTo(8);
-
-          // MDB_FIRST
-          assertThat(mdb7).isEqualTo(1);
-          assertThat(mdb8).isEqualTo(2);
-        }
+        // assert afterwards to ensure memory address from LMDB
+        // are valid within same txn and across cursor movement
+        assertThat(mdb1).isEqualTo(7);
+        assertThat(mdb2).isEqualTo(8);
+        assertThat(mdb3).isEqualTo(5);
+        assertThat(mdb4).isEqualTo(6);
+        assertThat(mdb5).isEqualTo(7);
+        assertThat(mdb6).isEqualTo(8);
+        assertThat(mdb7).isEqualTo(1);
+        assertThat(mdb8).isEqualTo(2);
       }
     }
-
-    private Env<T> env(final Path tmp) {
-      return create(proxy)
-          .setMapSize(1, ByteUnit.MEBIBYTES)
-          .setMaxReaders(1)
-          .setMaxDbs(1)
-          .setEnvFlags(MDB_NOSUBDIR)
-          .open(tmp.resolve("db"));
-    }
-  }
-
-  /** {@link BufferRunner} for Java byte buffers. */
-  private static class ByteArrayRunner extends AbstractBufferRunner<byte[]> {
-
-    ByteArrayRunner(final BufferProxy<byte[]> proxy) {
-      super(proxy);
-    }
-
-    @Override
-    public int get(final byte[] buff) {
-      return (buff[0] & 0xFF) << 24
-          | (buff[1] & 0xFF) << 16
-          | (buff[2] & 0xFF) << 8
-          | (buff[3] & 0xFF);
-    }
-
-    @Override
-    public byte[] set(final int val) {
-      final byte[] buff = new byte[4];
-      buff[0] = (byte) (val >>> 24);
-      buff[1] = (byte) (val >>> 16);
-      buff[2] = (byte) (val >>> 8);
-      buff[3] = (byte) val;
-      return buff;
-    }
-
-    @Override
-    public void set(final byte[] buff, final int val) {
-      buff[0] = (byte) (val >>> 24);
-      buff[1] = (byte) (val >>> 16);
-      buff[2] = (byte) (val >>> 8);
-      buff[3] = (byte) val;
-    }
-  }
-
-  /** {@link BufferRunner} for Java byte buffers. */
-  private static class ByteBufferRunner extends AbstractBufferRunner<ByteBuffer> {
-
-    ByteBufferRunner(final BufferProxy<ByteBuffer> proxy) {
-      super(proxy);
-    }
-
-    @Override
-    public int get(final ByteBuffer buff) {
-      return buff.getInt(0);
-    }
-
-    @Override
-    public ByteBuffer set(final int val) {
-      return bb(val);
-    }
-
-    @Override
-    public void set(final ByteBuffer buff, final int val) {
-      buff.putInt(val);
-    }
-  }
-
-  /** {@link BufferRunner} for Agrona direct buffer. */
-
-  /** {@link BufferRunner} for Netty byte buf. */
-
-  /**
-   * Adapter to allow different buffers to be tested with this class.
-   *
-   * @param <T> buffer type
-   */
-  private interface BufferRunner<T> {
-
-    void execute(Path tmp);
-
-    T set(int val);
-
-    void set(T buff, int val);
-
-    int get(T buff);
   }
 }

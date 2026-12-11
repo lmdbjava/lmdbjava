@@ -45,42 +45,31 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
 
-/**
- * LMDB Database.
- *
- * @param <T> buffer type
- */
-public final class Dbi<T> {
+/** LMDB Database. */
+public final class Dbi {
 
   private static final MethodHandle CALLBACK = callbackHandle();
 
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
-  private final Comparator<T> comparator;
+  private final Comparator<MemorySegment> comparator;
   // Whether keys are in LMDB's default order, which prefix ranges rely on
   private final boolean defaultKeyOrder;
-  private final Env<T> env;
+  private final Env env;
   private final byte[] name;
   private final int ptr;
-  private final BufferProxy<T> proxy;
   private final DbiFlagSet dbiFlagSet;
 
-  Dbi(
-      final Env<T> env,
-      final Txn<T> txn,
-      final byte[] name,
-      final BufferProxy<T> proxy,
-      final DbiFlagSet dbiFlagSet) {
-    this(env, txn, name, null, false, proxy, dbiFlagSet);
+  Dbi(final Env env, final Txn txn, final byte[] name, final DbiFlagSet dbiFlagSet) {
+    this(env, txn, name, null, false, dbiFlagSet);
   }
 
   Dbi(
-      final Env<T> env,
-      final Txn<T> txn,
+      final Env env,
+      final Txn txn,
       final byte[] name,
-      final ComparatorFactory<T> comparatorFactory,
+      final ComparatorFactory comparatorFactory,
       final boolean nativeCb,
-      final BufferProxy<T> proxy,
       final DbiFlagSet dbiFlagSet) {
 
     if (SHOULD_CHECK) {
@@ -89,7 +78,6 @@ public final class Dbi<T> {
       }
       requireNonNull(env);
       requireNonNull(txn);
-      requireNonNull(proxy);
       requireNonNull(dbiFlagSet);
       txn.checkReady();
       txn.checkEnv(env);
@@ -97,7 +85,6 @@ public final class Dbi<T> {
     }
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
-    this.proxy = proxy;
     this.dbiFlagSet = dbiFlagSet;
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment nativeName =
@@ -135,7 +122,7 @@ public final class Dbi<T> {
     }
   }
 
-  private void checkTxn(final Txn<T> txn) {
+  private void checkTxn(final Txn txn) {
     txn.checkReady();
     txn.checkEnv(env);
   }
@@ -158,12 +145,7 @@ public final class Dbi<T> {
   }
 
   private int compareCallback(final MemorySegment keyA, final MemorySegment keyB) {
-    final T compKeyA = proxy.out(proxy.allocate(), keyA);
-    final T compKeyB = proxy.out(proxy.allocate(), keyB);
-    final int result = this.comparator.compare(compKeyA, compKeyB);
-    proxy.deallocate(compKeyA);
-    proxy.deallocate(compKeyB);
-    return result;
+    return comparator.compare(Segments.out(keyA), Segments.out(keyB));
   }
 
   int pointer() {
@@ -196,10 +178,10 @@ public final class Dbi<T> {
    *
    * @param key key to delete from the database (not null)
    * @return true if the key/data pair was found, false otherwise
-   * @see #delete(org.lmdbjava.Txn, java.lang.Object, java.lang.Object)
+   * @see #delete(Txn, MemorySegment, MemorySegment)
    */
-  public boolean delete(final T key) {
-    try (Txn<T> txn = env.txnWrite()) {
+  public boolean delete(final MemorySegment key) {
+    try (Txn txn = env.txnWrite()) {
       final boolean ret = delete(txn, key);
       txn.commit();
       return ret;
@@ -212,9 +194,9 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to delete from the database (not null)
    * @return true if the key/data pair was found, false otherwise
-   * @see #delete(org.lmdbjava.Txn, java.lang.Object, java.lang.Object)
+   * @see #delete(Txn, MemorySegment, MemorySegment)
    */
-  public boolean delete(final Txn<T> txn, final T key) {
+  public boolean delete(final Txn txn, final MemorySegment key) {
     return delete(txn, key, null);
   }
 
@@ -231,7 +213,7 @@ public final class Dbi<T> {
    * @param val value to delete from the database (null permitted)
    * @return true if the key/data pair was found, false otherwise
    */
-  public boolean delete(final Txn<T> txn, final T key, final T val) {
+  public boolean delete(final Txn txn, final MemorySegment key, final MemorySegment val) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -267,7 +249,7 @@ public final class Dbi<T> {
    *
    * @param txn transaction handle (not null; not committed; must be R-W)
    */
-  public void drop(final Txn<T> txn) {
+  public void drop(final Txn txn) {
     drop(txn, false);
   }
 
@@ -279,7 +261,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param delete whether database should be deleted.
    */
-  public void drop(final Txn<T> txn, final boolean delete) {
+  public void drop(final Txn txn, final boolean delete) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
@@ -306,7 +288,7 @@ public final class Dbi<T> {
    * @param key key to search for in the database (not null)
    * @return the data or null if not found
    */
-  public T get(final Txn<T> txn, final T key) {
+  public MemorySegment get(final Txn txn, final MemorySegment key) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -319,7 +301,7 @@ public final class Dbi<T> {
       return null;
     }
     checkRc(rc);
-    final T result = txn.kv().valOut(); // marked as out in LMDB C docs
+    final MemorySegment result = txn.kv().val(); // marked as out in LMDB C docs
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(key);
     return result;
@@ -385,7 +367,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @return iterator
    */
-  public CursorIterable<T> iterate(final Txn<T> txn) {
+  public CursorIterable iterate(final Txn txn) {
     return iterate(txn, all());
   }
 
@@ -406,7 +388,7 @@ public final class Dbi<T> {
    *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
    *     database is not detected, and prefix ranges must not be used on such a database.
    */
-  public CursorIterable<T> iterate(final Txn<T> txn, final KeyRange<T> range) {
+  public CursorIterable iterate(final Txn txn, final KeyRange range) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(range);
@@ -418,7 +400,7 @@ public final class Dbi<T> {
           "Prefix ranges need LMDB's default key order, so are not supported for databases with "
               + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");
     }
-    return new CursorIterable<>(txn, this, range, comparator, proxy);
+    return new CursorIterable(txn, this, range, comparator);
   }
 
   /**
@@ -428,7 +410,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @param entryConsumer receives each key and value (not null)
    */
-  public void forEach(final Txn<T> txn, final EntryConsumer<T> entryConsumer) {
+  public void forEach(final Txn txn, final EntryConsumer entryConsumer) {
     forEach(txn, KeyRange.all(), entryConsumer);
   }
 
@@ -445,11 +427,10 @@ public final class Dbi<T> {
    * @param range range of keys to visit (not null)
    * @param entryConsumer receives each key and value (not null)
    */
-  public void forEach(
-      final Txn<T> txn, final KeyRange<T> range, final EntryConsumer<T> entryConsumer) {
+  public void forEach(final Txn txn, final KeyRange range, final EntryConsumer entryConsumer) {
     requireNonNull(entryConsumer);
-    try (CursorIterable<T> iterable = iterate(txn, range)) {
-      for (final CursorIterable.KeyVal<T> entry : iterable) {
+    try (CursorIterable iterable = iterate(txn, range)) {
+      for (final CursorIterable.KeyVal entry : iterable) {
         entryConsumer.accept(entry.key(), entry.val());
       }
     }
@@ -461,7 +442,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @return a stream that must be closed (never null)
    */
-  public Stream<CursorIterable.KeyVal<T>> stream(final Txn<T> txn) {
+  public Stream<CursorIterable.KeyVal> stream(final Txn txn) {
     return stream(txn, KeyRange.all());
   }
 
@@ -484,10 +465,10 @@ public final class Dbi<T> {
    * @param range range of keys to stream (not null)
    * @return a stream that must be closed (never null)
    */
-  public Stream<CursorIterable.KeyVal<T>> stream(final Txn<T> txn, final KeyRange<T> range) {
-    final CursorIterable<T> iterable = iterate(txn, range);
+  public Stream<CursorIterable.KeyVal> stream(final Txn txn, final KeyRange range) {
+    final CursorIterable iterable = iterate(txn, range);
     try {
-      return StreamSupport.stream(new CursorSpliterator<>(iterable.iterator()), false)
+      return StreamSupport.stream(new CursorSpliterator(iterable.iterator()), false)
           .onClose(iterable::close);
     } catch (final RuntimeException | Error e) {
       iterable.close();
@@ -501,7 +482,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @return the list of flags this Dbi was created with
    */
-  public List<DbiFlags> listFlags(final Txn<T> txn) {
+  public List<DbiFlags> listFlags(final Txn txn) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
@@ -510,7 +491,7 @@ public final class Dbi<T> {
     return storedFlags(txn);
   }
 
-  private List<DbiFlags> storedFlags(final Txn<T> txn) {
+  private List<DbiFlags> storedFlags(final Txn txn) {
     final int flags;
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment resultPtr = arena.allocate(JAVA_INT);
@@ -543,7 +524,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @return cursor handle
    */
-  public Cursor<T> openCursor(final Txn<T> txn) {
+  public Cursor openCursor(final Txn txn) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
@@ -551,7 +532,7 @@ public final class Dbi<T> {
     }
     final MemorySegment cursorPtr = txn.kv().pointerKey();
     checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr));
-    return new Cursor<>(cursorPtr.get(ADDRESS, 0), txn, env);
+    return new Cursor(cursorPtr.get(ADDRESS, 0), txn, env);
   }
 
   /**
@@ -559,10 +540,10 @@ public final class Dbi<T> {
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
-   * @see #put(Txn, Object, Object, PutFlagSet)
+   * @see #put(Txn, MemorySegment, MemorySegment, PutFlagSet)
    */
-  public void put(final T key, final T val) {
-    try (Txn<T> txn = env.txnWrite()) {
+  public void put(final MemorySegment key, final MemorySegment val) {
+    try (Txn txn = env.txnWrite()) {
       put(txn, key, val, PutFlagSet.EMPTY);
       txn.commit();
     }
@@ -575,15 +556,16 @@ public final class Dbi<T> {
    * @param flags Special options for this operation
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
-   * @deprecated Use {@link Dbi#put(Txn, Object, Object, PutFlagSet)} instead, with a statically
-   *     held {@link PutFlagSet}. <hr>
+   * @deprecated Use {@link Dbi#put(Txn, MemorySegment, MemorySegment, PutFlagSet)} instead, with a
+   *     statically held {@link PutFlagSet}. <hr>
    *     <p>Store a key/value pair in the database.
    *     <p>This function stores key/data pairs in the database. The default behavior is to enter
    *     the new key/data pair, replacing any previously existing key if duplicates are disallowed,
    *     or adding a duplicate data item if duplicates are allowed ({@link DbiFlags#MDB_DUPSORT}).
    */
   @Deprecated
-  public boolean put(final Txn<T> txn, final T key, final T val, final PutFlags... flags) {
+  public boolean put(
+      final Txn txn, final MemorySegment key, final MemorySegment val, final PutFlags... flags) {
     return put(txn, key, val, PutFlagSet.of(flags));
   }
 
@@ -595,9 +577,9 @@ public final class Dbi<T> {
    * @param val value to store in the database (not null)
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
-   * @see #put(Txn, Object, Object, PutFlagSet)
+   * @see #put(Txn, MemorySegment, MemorySegment, PutFlagSet)
    */
-  public boolean put(final Txn<T> txn, final T key, final T val) {
+  public boolean put(final Txn txn, final MemorySegment key, final MemorySegment val) {
     return put(txn, key, val, PutFlagSet.EMPTY);
   }
 
@@ -620,7 +602,8 @@ public final class Dbi<T> {
    * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
    *     key/value existed already.
    */
-  public boolean put(final Txn<T> txn, final T key, final T val, final PutFlagSet flags) {
+  public boolean put(
+      final Txn txn, final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -640,7 +623,6 @@ public final class Dbi<T> {
             txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-        txn.kv().valOut(); // marked as in,out in LMDB C docs
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
@@ -669,7 +651,8 @@ public final class Dbi<T> {
    * @param op options for this operation
    * @return a buffer that can be used to modify the value
    */
-  public T reserve(final Txn<T> txn, final T key, final int size, final PutFlags... op) {
+  public MemorySegment reserve(
+      final Txn txn, final MemorySegment key, final int size, final PutFlags... op) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -678,12 +661,10 @@ public final class Dbi<T> {
       txn.checkWritesAllowed();
     }
     final MemorySegment transientKey = txn.kv().keyIn(key);
-    final MemorySegment transientVal = txn.kv().valIn(size);
+    txn.kv().valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
     checkRc(LIB.mdb_put(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
-    txn.kv().valOut(); // marked as in,out in LMDB C docs
     ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
     return txn.val();
   }
@@ -694,7 +675,7 @@ public final class Dbi<T> {
    * @param txn transaction handle (not null; not committed)
    * @return an immutable statistics object.
    */
-  public Stat stat(final Txn<T> txn) {
+  public Stat stat(final Txn txn) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();

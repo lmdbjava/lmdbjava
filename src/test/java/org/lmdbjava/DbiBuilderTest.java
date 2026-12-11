@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,9 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 import static org.lmdbjava.TestUtils.getString;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.Test;
 class DbiBuilderTest {
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
+  private Env env;
 
   @BeforeEach
   public void before() {
@@ -57,7 +58,7 @@ class DbiBuilderTest {
 
   @Test
   public void unnamed() {
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .withoutDbName()
             .withDefaultComparator()
@@ -71,7 +72,7 @@ class DbiBuilderTest {
 
   @Test
   public void named() {
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .setDbName("foo")
             .withDefaultComparator()
@@ -88,7 +89,7 @@ class DbiBuilderTest {
 
   @Test
   public void named2() {
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .setDbName("foo".getBytes(StandardCharsets.US_ASCII))
             .withDefaultComparator()
@@ -105,7 +106,7 @@ class DbiBuilderTest {
 
   @Test
   public void nativeComparator() {
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .setDbName("foo")
             .withNativeComparator()
@@ -118,11 +119,11 @@ class DbiBuilderTest {
 
   @Test
   public void callback() {
-    final Comparator<ByteBuffer> proxyOptimal = ByteBufferProxy.PROXY_OPTIMAL.getComparator();
+    final Comparator<MemorySegment> proxyOptimal = KeyComparators.lexicographic();
     // Compare on key length, falling back to default
-    final Comparator<ByteBuffer> comparator =
+    final Comparator<MemorySegment> comparator =
         (o1, o2) -> {
-          final int res = Integer.compare(o1.remaining(), o2.remaining());
+          final int res = Long.compare(o1.byteSize(), o2.byteSize());
           if (res == 0) {
             return proxyOptimal.compare(o1, o2);
           } else {
@@ -130,7 +131,7 @@ class DbiBuilderTest {
           }
         };
 
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .setDbName("foo")
             .withCallbackComparator(ignored -> comparator)
@@ -151,8 +152,8 @@ class DbiBuilderTest {
     TestUtils.doWithReadTxn(
         env,
         txn -> {
-          try (CursorIterable<ByteBuffer> cursorIterable = dbi.iterate(txn)) {
-            final Iterator<CursorIterable.KeyVal<ByteBuffer>> iterator = cursorIterable.iterator();
+          try (CursorIterable cursorIterable = dbi.iterate(txn)) {
+            final Iterator<CursorIterable.KeyVal> iterator = cursorIterable.iterator();
             iterator.forEachRemaining(
                 keyVal -> {
                   keys.add(getString(keyVal.key()));
@@ -164,7 +165,7 @@ class DbiBuilderTest {
 
   @Test
   public void flags() {
-    final Dbi<ByteBuffer> dbi =
+    final Dbi dbi =
         env.createDbi()
             .setDbName("foo")
             .withDefaultComparator()
@@ -190,16 +191,16 @@ class DbiBuilderTest {
         });
   }
 
-  private void assertPutAndGet(Dbi<ByteBuffer> dbi) {
-    try (Txn<ByteBuffer> writeTxn = env.txnWrite()) {
+  private void assertPutAndGet(Dbi dbi) {
+    try (Txn writeTxn = env.txnWrite()) {
       dbi.put(writeTxn, bb(123), bb(123_000));
       writeTxn.commit();
     }
 
-    try (Txn<ByteBuffer> readTxn = env.txnRead()) {
-      final ByteBuffer byteBuffer = dbi.get(readTxn, bb(123));
-      assertThat(byteBuffer).isNotNull();
-      final int val = byteBuffer.getInt();
+    try (Txn readTxn = env.txnRead()) {
+      final MemorySegment segment = dbi.get(readTxn, bb(123));
+      assertThat(segment).isNotNull();
+      final int val = getInt(segment);
       assertThat(val).isEqualTo(123_000);
     }
   }

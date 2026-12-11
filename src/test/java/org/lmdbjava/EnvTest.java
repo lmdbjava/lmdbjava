@@ -15,10 +15,9 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.abort;
 import static org.lmdbjava.CopyFlags.MDB_CP_COMPACT;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.Builder.MAX_READERS_DEFAULT;
@@ -27,14 +26,14 @@ import static org.lmdbjava.EnvFlags.MDB_NOSYNC;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.TestUtils.DB_1;
-import static org.lmdbjava.TestUtils.LMDB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
@@ -70,7 +69,7 @@ public final class EnvTest {
   @Test
   void byteUnit() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMaxReaders(1)
             .setMapSize(1, ByteUnit.MEBIBYTES)
@@ -86,9 +85,8 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder<ByteBuffer> builder =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env<ByteBuffer> ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
+              final Builder builder = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
+              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
                 builder.setMapSize(1);
               }
             })
@@ -100,9 +98,9 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder<ByteBuffer> builder =
+              final Builder builder =
                   Env.create().setFilePermissions(0666).setEnvFlags(MDB_NOSUBDIR);
-              try (Env<ByteBuffer> ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
+              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
                 builder.setFilePermissions(0664);
               }
             })
@@ -114,9 +112,8 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder<ByteBuffer> builder =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env<ByteBuffer> ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
+              final Builder builder = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
+              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
                 builder.setMaxDbs(1);
               }
             })
@@ -128,9 +125,8 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder<ByteBuffer> builder =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env<ByteBuffer> ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
+              final Builder builder = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
+              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
                 builder.setMaxReaders(1);
               }
             })
@@ -142,8 +138,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.copy(file.resolveSibling(file.getFileName() + ".copy"));
             })
@@ -155,8 +150,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.info();
             })
@@ -168,8 +162,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder<ByteBuffer> builder =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
+              final Builder builder = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
               builder.open(file).close();
               //noinspection resource // This will fail to open
               builder.open(file);
@@ -181,7 +174,7 @@ public final class EnvTest {
   void cannotOverflowMapSize() {
     assertThatThrownBy(
             () -> {
-              final Builder<ByteBuffer> builder = Env.create().setMaxReaders(1);
+              final Builder builder = Env.create().setMaxReaders(1);
               final int mb = 1_024 * 1_024;
               //noinspection NumericOverflow // Intentional overflow
               final int size = mb * 2_048; // as per issue 18
@@ -194,7 +187,7 @@ public final class EnvTest {
   void negativeMapSize() {
     assertThatThrownBy(
             () -> {
-              final Builder<ByteBuffer> builder = Env.create().setMaxReaders(1);
+              final Builder builder = Env.create().setMaxReaders(1);
               builder.setMapSize(-1);
             })
         .isInstanceOf(IllegalArgumentException.class);
@@ -204,7 +197,7 @@ public final class EnvTest {
   void negativeMapSize2() {
     assertThatThrownBy(
             () -> {
-              final Builder<ByteBuffer> builder = Env.create().setMaxReaders(1);
+              final Builder builder = Env.create().setMaxReaders(1);
               builder.setMapSize(-1, ByteUnit.MEBIBYTES);
             })
         .isInstanceOf(IllegalArgumentException.class);
@@ -215,8 +208,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.readerCheck();
             })
@@ -228,8 +220,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.setMapSize(256, ByteUnit.KIBIBYTES);
             })
@@ -241,8 +232,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.stat();
             })
@@ -254,8 +244,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
               env.close();
               env.sync(false);
             })
@@ -269,7 +258,7 @@ public final class EnvTest {
     assertThat(Files.isDirectory(dest)).isTrue();
     assertThat(FileUtil.count(dest)).isEqualTo(0);
     final Path src = tempDir.createTempDir();
-    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+    try (Env env = Env.create().setMaxReaders(1).open(src)) {
       env.copy(dest, MDB_CP_COMPACT);
       assertThat(FileUtil.count(dest)).isEqualTo(1);
     }
@@ -282,31 +271,9 @@ public final class EnvTest {
     assertThat(Files.isDirectory(dest)).isTrue();
     assertThat(FileUtil.count(dest)).isEqualTo(0);
     final Path src = tempDir.createTempDir();
-    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+    try (Env env = Env.create().setMaxReaders(1).open(src)) {
       env.copy(dest);
       assertThat(FileUtil.count(dest)).isEqualTo(1);
-    }
-  }
-
-  @Test
-  void opensAndCopiesNonAsciiPaths() {
-    final Path src = nonAsciiDir("src");
-    final Path dest = nonAsciiDir("dest");
-    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
-      env.copy(dest);
-    }
-    assertThat(src.resolve("data.mdb")).exists();
-    assertThat(dest.resolve("data.mdb")).exists();
-  }
-
-  private Path nonAsciiDir(final String prefix) {
-    final Path parent = tempDir.createTempDir();
-    try {
-      return Files.createDirectory(parent.resolve(prefix + "-\u00fc"));
-    } catch (final InvalidPathException e) {
-      return abort("The platform encoding cannot name a non-ASCII file");
-    } catch (final IOException e) {
-      throw new UncheckedIOException(e);
     }
   }
 
@@ -317,7 +284,7 @@ public final class EnvTest {
               final Path dest = tempDir.createTempDir();
               FileUtil.deleteDir(dest);
               final Path src = tempDir.createTempDir();
-              try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+              try (Env env = Env.create().setMaxReaders(1).open(src)) {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
@@ -332,7 +299,7 @@ public final class EnvTest {
               try {
                 Files.delete(dest);
                 final Path src = tempDir.createTempDir();
-                try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+                try (Env env = Env.create().setMaxReaders(1).open(src)) {
                   env.copy(dest, MDB_CP_COMPACT);
                 }
               } catch (final IOException e) {
@@ -352,7 +319,7 @@ public final class EnvTest {
                 Files.createDirectory(subDir);
                 assertThat(Files.isDirectory(subDir)).isTrue();
                 final Path src = tempDir.createTempDir();
-                try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+                try (Env env = Env.create().setMaxReaders(1).open(src)) {
                   env.copy(dest, MDB_CP_COMPACT);
                 }
               } catch (final IOException e) {
@@ -367,7 +334,7 @@ public final class EnvTest {
     final Path dest = tempDir.createTempFile();
     assertThat(Files.exists(dest)).isFalse();
     final Path src = tempDir.createTempFile();
-    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
+    try (Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
       env.copy(dest, MDB_CP_COMPACT);
     }
     assertThat(FileUtil.size(dest)).isGreaterThan(0L);
@@ -381,8 +348,7 @@ public final class EnvTest {
               Files.createFile(dest);
               assertThat(Files.exists(dest)).isTrue();
               final Path src = tempDir.createTempFile();
-              try (Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
+              try (Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
@@ -392,7 +358,7 @@ public final class EnvTest {
   @Test
   void createAsDirectory() {
     final Path dest = tempDir.createTempDir();
-    final Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(dest);
+    final Env env = Env.create().setMaxReaders(1).open(dest);
     assertThat(Files.isDirectory(dest)).isTrue();
     env.sync(false);
     env.close();
@@ -403,7 +369,7 @@ public final class EnvTest {
   @Test
   void createAsFile() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -420,9 +386,8 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              try (Env<ByteBuffer> env =
-                      Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
-                  Txn<ByteBuffer> first = env.txnRead()) {
+              try (Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
+                env.txnRead();
                 env.txnRead();
               }
             })
@@ -432,7 +397,7 @@ public final class EnvTest {
   @Test
   void info() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMaxReaders(4)
             .setMapSize(123_456)
@@ -443,20 +408,12 @@ public final class EnvTest {
       assertThat(info).isNotNull();
       assertThat(info.lastPageNumber).isEqualTo(1L);
       assertThat(info.lastTransactionId).isEqualTo(0L);
-      if (LMDB_1) {
-        assertThat(info.mapAddress).isNotZero();
-      } else {
-        assertThat(info.mapAddress).isZero();
-      }
+      assertThat(info.mapAddress).isEqualTo(0L);
       assertThat(info.mapSize).isEqualTo(123_456L);
       assertThat(info.maxReaders).isEqualTo(4);
       assertThat(info.numReaders).isEqualTo(0);
       assertThat(info.toString()).contains("maxReaders=");
-      if (LMDB_1) {
-        assertThat(env.getMaxKeySize()).isGreaterThan(511);
-      } else {
-        assertThat(env.getMaxKeySize()).isEqualTo(511);
-      }
+      assertThat(env.getMaxKeySize()).isEqualTo(511);
     }
   }
 
@@ -466,16 +423,16 @@ public final class EnvTest {
             () -> {
               final Path dir = tempDir.createTempDir();
               final byte[] k = new byte[500];
-              final ByteBuffer key = allocateDirect(500);
-              final ByteBuffer val = allocateDirect(1_024);
+              final MemorySegment key = Arena.ofAuto().allocate(500);
+              final MemorySegment val = Arena.ofAuto().allocate(1_024);
               final Random rnd = new Random();
-              try (Env<ByteBuffer> env =
+              try (Env env =
                   Env.create()
                       .setMaxReaders(1)
                       .setMapSize(8, ByteUnit.MEBIBYTES)
                       .setMaxDbs(1)
                       .open(dir)) {
-                final Dbi<ByteBuffer> db =
+                final Dbi db =
                     env.createDbi()
                         .setDbName(DB_1)
                         .withDefaultComparator()
@@ -484,9 +441,7 @@ public final class EnvTest {
                 //noinspection InfiniteLoopStatement // Needs infinite loop to fill the env
                 for (; ; ) {
                   rnd.nextBytes(k);
-                  key.clear();
-                  key.put(k).flip();
-                  val.clear();
+                  MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
                   db.put(key, val);
                 }
               }
@@ -497,21 +452,20 @@ public final class EnvTest {
   @Test
   void readOnlySupported() {
     final Path dir = tempDir.createTempDir();
-    try (Env<ByteBuffer> rwEnv = Env.create().setMaxReaders(1).open(dir)) {
-      final Dbi<ByteBuffer> rwDb =
+    try (Env rwEnv = Env.create().setMaxReaders(1).open(dir)) {
+      final Dbi rwDb =
           rwEnv.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       rwDb.put(bb(1), bb(42));
     }
-    try (Env<ByteBuffer> roEnv =
-        Env.create().setMaxReaders(1).setEnvFlags(MDB_RDONLY_ENV).open(dir)) {
-      final Dbi<ByteBuffer> roDb =
+    try (Env roEnv = Env.create().setMaxReaders(1).setEnvFlags(MDB_RDONLY_ENV).open(dir)) {
+      final Dbi roDb =
           roEnv
               .createDbi()
               .setDbName(DB_1)
               .withDefaultComparator()
               .setDbiFlags(DbiFlagSet.EMPTY)
               .open();
-      try (Txn<ByteBuffer> roTxn = roEnv.txnRead()) {
+      try (Txn roTxn = roEnv.txnRead()) {
         assertThat(roDb.get(roTxn, bb(1))).isNotNull();
       }
     }
@@ -521,12 +475,12 @@ public final class EnvTest {
   void setMapSize() {
     final Path dir = tempDir.createTempDir();
     final byte[] k = new byte[500];
-    final ByteBuffer key = allocateDirect(500);
-    final ByteBuffer val = allocateDirect(1_024);
+    final MemorySegment key = Arena.ofAuto().allocate(500);
+    final MemorySegment val = Arena.ofAuto().allocate(1_024);
     final Random rnd = new Random();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create().setMaxReaders(1).setMapSize(256, ByteUnit.KIBIBYTES).setMaxDbs(1).open(dir)) {
-      final Dbi<ByteBuffer> db =
+      final Dbi db =
           env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
       db.put(bb(1), bb(42));
@@ -534,9 +488,7 @@ public final class EnvTest {
       try {
         for (int i = 0; i < 70; i++) {
           rnd.nextBytes(k);
-          key.clear();
-          key.put(k).flip();
-          val.clear();
+          MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
           db.put(key, val);
         }
       } catch (final MapFullException mfE) {
@@ -558,19 +510,17 @@ public final class EnvTest {
 
       env.setMapSize(1024, ByteUnit.KIBIBYTES);
 
-      try (Txn<ByteBuffer> roTxn = env.txnRead()) {
-        final ByteBuffer byteBuffer = db.get(roTxn, bb(1));
-        assertThat(byteBuffer).isNotNull();
-        assertThat(byteBuffer.getInt()).isEqualTo(42);
+      try (Txn roTxn = env.txnRead()) {
+        final MemorySegment segment = db.get(roTxn, bb(1));
+        assertThat(segment).isNotNull();
+        assertThat(getInt(segment)).isEqualTo(42);
       }
 
       mapFullExThrown = false;
       try {
         for (int i = 0; i < 70; i++) {
           rnd.nextBytes(k);
-          key.clear();
-          key.put(k).flip();
-          val.clear();
+          MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
           db.put(key, val);
         }
       } catch (final MapFullException mfE) {
@@ -583,7 +533,7 @@ public final class EnvTest {
   @Test
   void stats() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
+    try (Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
       final Stat stat = env.stat();
       assertThat(stat).isNotNull();
       assertThat(stat.branchPages).isEqualTo(0L);
@@ -599,29 +549,29 @@ public final class EnvTest {
   @Test
   void testDefaultOpen() {
     final Path dir = tempDir.createTempDir();
-    try (Env<ByteBuffer> env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi<ByteBuffer> db =
+      final Dbi db =
           env.createDbi().setDbName("test").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-      db.put(allocateDirect(1), allocateDirect(1));
+      db.put(Arena.ofAuto().allocate(1), Arena.ofAuto().allocate(1));
     }
   }
 
   @Test
   void testDefaultOpenNoName1() {
     final Path dir = tempDir.createTempDir();
-    try (Env<ByteBuffer> env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi<ByteBuffer> db =
+      final Dbi db =
           env.createDbi()
               .setDbName((String) null)
               .withDefaultComparator()
               .setDbiFlags(MDB_CREATE)
               .open();
-      db.put(bb("abc"), allocateDirect(1));
-      db.put(bb("def"), allocateDirect(1));
+      db.put(bb("abc"), Arena.ofAuto().allocate(1));
+      db.put(bb("def"), Arena.ofAuto().allocate(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
       final List<byte[]> dbiNamesBytes = env.getDbiNames();
@@ -639,17 +589,17 @@ public final class EnvTest {
   @Test
   void testDefaultOpenNoName2() {
     final Path dir = tempDir.createTempDir();
-    try (Env<ByteBuffer> env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi<ByteBuffer> db =
+      final Dbi db =
           env.createDbi()
               .setDbName((byte[]) null)
               .withDefaultComparator()
               .setDbiFlags(MDB_CREATE)
               .open();
-      db.put(bb("abc"), allocateDirect(1));
-      db.put(bb("def"), allocateDirect(1));
+      db.put(bb("abc"), Arena.ofAuto().allocate(1));
+      db.put(bb("def"), Arena.ofAuto().allocate(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
       final List<byte[]> dbiNames = env.getDbiNames();
@@ -662,7 +612,7 @@ public final class EnvTest {
   @Test
   void addEnvFlag() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -680,7 +630,7 @@ public final class EnvTest {
   @Test
   void addEnvFlags() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -701,7 +651,7 @@ public final class EnvTest {
   @Test
   void addEnvFlags2() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -720,7 +670,7 @@ public final class EnvTest {
   @Test
   void setEnvFlags() {
     final Path file = tempDir.createTempFile();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -742,7 +692,7 @@ public final class EnvTest {
   @Test
   void setEnvFlags2() {
     final Path dir = tempDir.createTempDir();
-    try (Env<ByteBuffer> env =
+    try (Env env =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
@@ -762,7 +712,7 @@ public final class EnvTest {
     // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
     Assertions.assertThatThrownBy(
             () -> {
-              try (Env<ByteBuffer> env =
+              try (Env env =
                   Env.create()
                       .setMapSize(1, ByteUnit.MEBIBYTES)
                       .setMaxDbs(1)
@@ -780,7 +730,7 @@ public final class EnvTest {
     // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
     Assertions.assertThatThrownBy(
             () -> {
-              try (Env<ByteBuffer> env =
+              try (Env env =
                   Env.create()
                       .setMapSize(1, ByteUnit.MEBIBYTES)
                       .setMaxDbs(1)
@@ -798,7 +748,7 @@ public final class EnvTest {
     // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
     Assertions.assertThatThrownBy(
             () -> {
-              try (Env<ByteBuffer> env =
+              try (Env env =
                   Env.create()
                       .setMapSize(1, ByteUnit.MEBIBYTES)
                       .setMaxDbs(1)

@@ -15,42 +15,45 @@
  */
 package org.lmdbjava;
 
+import static java.lang.ThreadLocal.withInitial;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
-import static java.util.Objects.requireNonNull;
-import static org.lmdbjava.BufferProxy.MDB_VAL_STRUCT_SIZE;
-import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_DATA;
-import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_SIZE;
+import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
+import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_DATA;
+import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.util.ArrayDeque;
 
-/**
- * Represents off-heap memory holding a key and value pair.
- *
- * @param <T> buffer type
- */
-final class KeyVal<T> implements AutoCloseable {
+/** The {@code MDB_val} key and value structures a transaction or cursor passes to LMDB. */
+final class KeyVal implements AutoCloseable {
+
+  private static final int POOL_SIZE = 16;
+  private static final ThreadLocal<ArrayDeque<KeyVal>> POOL = withInitial(ArrayDeque::new);
 
   private boolean closed;
-  private T k;
   private MemorySegment keyCopy;
-  private final BufferProxy<T> proxy;
   private final MemorySegment ptrArray;
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
-  private T v;
   private MemorySegment valCopy;
 
-  KeyVal(final BufferProxy<T> proxy) {
-    requireNonNull(proxy);
-    this.proxy = proxy;
-    this.k = proxy.allocate();
-    this.v = proxy.allocate();
+  private KeyVal() {
     final Arena arena = Arena.ofAuto();
     ptrKey = arena.allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
     ptrArray = arena.allocate(MDB_VAL_STRUCT_SIZE * 2, Long.BYTES);
     ptrVal = ptrArray.asSlice(0, MDB_VAL_STRUCT_SIZE);
     clearPointers();
+  }
+
+  static KeyVal obtain() {
+    final KeyVal pooled = POOL.get().poll();
+    if (pooled == null) {
+      return new KeyVal();
+    }
+    pooled.clearPointers();
+    pooled.closed = false;
+    return pooled;
   }
 
   @Override
@@ -61,16 +64,10 @@ final class KeyVal<T> implements AutoCloseable {
     closed = true;
     keyCopy = null;
     valCopy = null;
-    proxy.deallocate(k);
-    proxy.deallocate(v);
-    proxy.release(this);
-  }
-
-  void reopen() {
-    k = proxy.allocate();
-    v = proxy.allocate();
-    clearPointers();
-    closed = false;
+    final ArrayDeque<KeyVal> pool = POOL.get();
+    if (pool.size() < POOL_SIZE) {
+      pool.offer(this);
+    }
   }
 
   private void clearPointers() {
@@ -80,18 +77,13 @@ final class KeyVal<T> implements AutoCloseable {
     ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
-  T key() {
-    return k;
+  MemorySegment key() {
+    return Segments.out(ptrKey);
   }
 
-  MemorySegment keyIn(final T key) {
-    keyCopy = proxy.in(key, ptrKey);
+  MemorySegment keyIn(final MemorySegment key) {
+    keyCopy = Segments.in(key, ptrKey);
     return keyCopy;
-  }
-
-  T keyOut() {
-    k = proxy.out(k, ptrKey);
-    return k;
   }
 
   MemorySegment pointerKey() {
@@ -102,48 +94,30 @@ final class KeyVal<T> implements AutoCloseable {
     return ptrVal;
   }
 
-  T val() {
-    return v;
+  MemorySegment val() {
+    return Segments.out(ptrVal);
   }
 
-  MemorySegment valIn(final T val) {
-    return proxy.in(val, ptrVal);
+  MemorySegment valIn(final MemorySegment val) {
+    return Segments.in(val, ptrVal);
   }
 
-  MemorySegment valIn(final int size) {
-    return proxy.in(v, size, ptrVal);
+  void valIn(final long size) {
+    Segments.reserve(size, ptrVal);
   }
 
   /**
-   * Prepares an array suitable for presentation as the data argument to a <code>MDB_MULTIPLE</code>
-   * put.
+   * Prepares the two {@code MDB_val}s for an {@code MDB_MULTIPLE} put: the first gives the data and
+   * the size of one element, the second the number of elements.
    *
-   * <p>The returned array is equivalent of two <code>MDB_val</code>s as follows:
-   *
-   * <ul>
-   *   <li>ptrVal1.data = pointer to the data address of passed buffer
-   *   <li>ptrVal1.size = size of each individual data element
-   *   <li>ptrVal2.data = unused
-   *   <li>ptrVal2.size = number of data elements (as passed to this method)
-   * </ul>
-   *
-   * @param val a user-provided buffer with data elements (required)
-   * @param elements number of data elements the user has provided
-   * @return a properly-prepared pointer to an array for the operation
+   * @param val the elements, back to back (required)
+   * @param elements number of elements
+   * @return the pair of {@code MDB_val}s
    */
-  MemorySegment valInMulti(final T val, final int elements) {
-    final long ptrVal2SizeOff = MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE;
-    ptrArray.set(JAVA_LONG, ptrVal2SizeOff, elements); // ptrVal2.size
-    valCopy = proxy.in(val, ptrVal); // ptrVal1.data
-    final long totalBufferSize = ptrVal.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
-    final long elemSize = totalBufferSize / elements;
-    ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
-
+  MemorySegment valInMulti(final MemorySegment val, final int elements) {
+    ptrArray.set(JAVA_LONG, MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE, elements);
+    valCopy = Segments.in(val, ptrVal);
+    ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, val.byteSize() / elements);
     return ptrArray;
-  }
-
-  T valOut() {
-    v = proxy.out(v, ptrVal);
-    return v;
   }
 }

@@ -15,13 +15,18 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
+import static java.nio.ByteOrder.BIG_ENDIAN;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -30,6 +35,8 @@ import java.util.function.Function;
 /** Static constants and methods that are convenient when writing LMDB-related tests. */
 final class TestUtils {
 
+  static final ValueLayout.OfInt INT_BE = JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN);
+  static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
   public static final String DB_1 = "test-db-1";
   public static final String DB_2 = "test-db-2";
   public static final String DB_3 = "test-db-3";
@@ -61,72 +68,77 @@ final class TestUtils {
     return ByteBuffer.wrap(ba).getInt();
   }
 
-  static ByteBuffer bb(final int value) {
-    final ByteBuffer bb = allocateDirect(Integer.BYTES);
-    bb.putInt(value).flip();
-    return bb;
+  static MemorySegment bb(final int value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(Integer.BYTES);
+    segment.set(INT_BE, 0, value);
+    return segment;
   }
 
-  static ByteBuffer bb(final long value) {
-    final ByteBuffer bb = allocateDirect(Long.BYTES);
-    bb.putLong(value).flip();
-    return bb;
+  static MemorySegment bb(final long value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(Long.BYTES);
+    segment.set(LONG_BE, 0, value);
+    return segment;
   }
 
-  static ByteBuffer bb(final String value) {
-    final ByteBuffer bb = allocateDirect(100);
-    if (value != null) {
-      bb.put(value.getBytes(StandardCharsets.UTF_8));
-      bb.flip();
+  static MemorySegment bb(final String value) {
+    return bb(value.getBytes(UTF_8));
+  }
+
+  static MemorySegment bb(final byte[] value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(Math.max(1, value.length));
+    MemorySegment.copy(value, 0, segment, JAVA_BYTE, 0, value.length);
+    return segment.asSlice(0, value.length);
+  }
+
+  static MemorySegment bbNative(final int value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(Integer.BYTES);
+    segment.set(JAVA_INT_UNALIGNED, 0, value);
+    return segment;
+  }
+
+  static MemorySegment bbNative(final long value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(Long.BYTES);
+    segment.set(JAVA_LONG_UNALIGNED, 0, value);
+    return segment;
+  }
+
+  static int compareSigned(final MemorySegment a, final MemorySegment b) {
+    final long index = a.mismatch(b);
+    if (index == -1) {
+      return 0;
     }
-    return bb;
-  }
-
-  static ByteBuffer bbNative(final int value) {
-    final ByteBuffer bb = allocateDirect(Integer.BYTES).order(ByteOrder.nativeOrder());
-    bb.putInt(value).flip();
-    return bb;
-  }
-
-  static ByteBuffer bbNative(final long value) {
-    final ByteBuffer bb = allocateDirect(Long.BYTES).order(ByteOrder.nativeOrder());
-    bb.putLong(value).flip();
-    return bb;
-  }
-
-  static int getNativeInt(final ByteBuffer bb) {
-    final int val = bb.order(ByteOrder.nativeOrder()).getInt();
-    bb.rewind();
-    return val;
-  }
-
-  static long getNativeLong(final ByteBuffer bb) {
-    final long val = bb.order(ByteOrder.nativeOrder()).getLong();
-    bb.rewind();
-    return val;
-  }
-
-  static long getNativeIntOrLong(final ByteBuffer bb) {
-    if (bb.remaining() == Integer.BYTES) {
-      return getNativeInt(bb);
-    } else {
-      return getNativeLong(bb);
+    if (index == a.byteSize() || index == b.byteSize()) {
+      return Long.compare(a.byteSize(), b.byteSize());
     }
+    return Byte.compare(a.get(JAVA_BYTE, index), b.get(JAVA_BYTE, index));
   }
 
-  static String getString(final ByteBuffer bb) {
-    final String str = StandardCharsets.UTF_8.decode(bb).toString();
-    bb.rewind();
-    return str;
+  static int getInt(final MemorySegment segment) {
+    return segment.get(INT_BE, 0);
   }
 
-  static byte[] getBytes(final ByteBuffer byteBuffer) {
-    if (byteBuffer == null) {
-      return null;
-    }
-    final byte[] bytes = new byte[byteBuffer.remaining()];
-    byteBuffer.duplicate().get(bytes);
-    return bytes;
+  static long getLong(final MemorySegment segment) {
+    return segment.get(LONG_BE, 0);
+  }
+
+  static int getNativeInt(final MemorySegment segment) {
+    return segment.get(JAVA_INT_UNALIGNED, 0);
+  }
+
+  static long getNativeLong(final MemorySegment segment) {
+    return segment.get(JAVA_LONG_UNALIGNED, 0);
+  }
+
+  static long getNativeIntOrLong(final MemorySegment segment) {
+    return segment.byteSize() == Integer.BYTES ? getNativeInt(segment) : getNativeLong(segment);
+  }
+
+  static String getString(final MemorySegment segment) {
+    return new String(getBytes(segment), UTF_8);
+  }
+
+  static byte[] getBytes(final MemorySegment segment) {
+    return segment == null ? null : segment.toArray(JAVA_BYTE);
   }
 
   static int parseInt(final String str) {
@@ -163,34 +175,34 @@ final class TestUtils {
     }
   }
 
-  static <T> void doWithReadTxn(final Env<T> env, final Consumer<Txn<T>> work) {
+  static void doWithReadTxn(final Env env, final Consumer<Txn> work) {
     Objects.requireNonNull(env);
     Objects.requireNonNull(work);
-    try (Txn<T> readTxn = env.txnRead()) {
+    try (Txn readTxn = env.txnRead()) {
       work.accept(readTxn);
     }
   }
 
-  static <T, R> R getWithReadTxn(final Env<T> env, final Function<Txn<T>, R> work) {
+  static <R> R getWithReadTxn(final Env env, final Function<Txn, R> work) {
     Objects.requireNonNull(env);
     Objects.requireNonNull(work);
-    try (Txn<T> readTxn = env.txnRead()) {
+    try (Txn readTxn = env.txnRead()) {
       return work.apply(readTxn);
     }
   }
 
-  static <T> void doWithWriteTxn(final Env<T> env, final Consumer<Txn<T>> work) {
+  static void doWithWriteTxn(final Env env, final Consumer<Txn> work) {
     Objects.requireNonNull(env);
     Objects.requireNonNull(work);
-    try (Txn<T> readTxn = env.txnWrite()) {
+    try (Txn readTxn = env.txnWrite()) {
       work.accept(readTxn);
     }
   }
 
-  static <T, R> R getWithWriteTxn(final Env<T> env, final Function<Txn<T>, R> work) {
+  static <R> R getWithWriteTxn(final Env env, final Function<Txn, R> work) {
     Objects.requireNonNull(env);
     Objects.requireNonNull(work);
-    try (Txn<T> readTxn = env.txnWrite()) {
+    try (Txn readTxn = env.txnWrite()) {
       return work.apply(readTxn);
     }
   }

@@ -15,6 +15,7 @@
  */
 package org.lmdbjava;
 
+import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
 
 /**
@@ -22,13 +23,11 @@ import java.util.function.BiConsumer;
  * as a key and a value.
  *
  * <p>The key and value buffers are reused for every entry and point into LMDB-owned memory, so they
- * are only valid during the call to {@link #accept(Object, Object)}. Copy them if they are needed
- * afterwards.
- *
- * @param <T> buffer type
+ * are only valid during the call to {@link #accept(MemorySegment, MemorySegment)}. Copy them if
+ * they are needed afterwards.
  */
 @FunctionalInterface
-public interface EntryConsumer<T> extends BiConsumer<T, T> {
+public interface EntryConsumer extends BiConsumer<MemorySegment, MemorySegment> {
 
   /**
    * Receives one entry.
@@ -37,5 +36,5 @@ public interface EntryConsumer<T> extends BiConsumer<T, T> {
    * @param val the entry's value, valid only during this call
    */
   @Override
-  void accept(T key, T val);
+  void accept(MemorySegment key, MemorySegment val);
 }

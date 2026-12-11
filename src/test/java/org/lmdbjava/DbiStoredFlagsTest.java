@@ -15,12 +15,7 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
-import static java.nio.ByteOrder.BIG_ENDIAN;
-import static java.nio.ByteOrder.nativeOrder;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERDUP;
@@ -28,8 +23,10 @@ import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.bbNative;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -41,8 +38,7 @@ import org.junit.jupiter.api.Test;
 public final class DbiStoredFlagsTest {
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
-  private Env<byte[]> envBa;
+  private Env env;
 
   @BeforeEach
   void beforeEach() {
@@ -53,116 +49,61 @@ public final class DbiStoredFlagsTest {
             .setMaxDbs(1)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
-    envBa =
-        create(PROXY_BA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
-            .open(tempDir.createTempFile());
   }
 
   @AfterEach
   void afterEach() {
     env.close();
-    envBa.close();
     tempDir.cleanup();
   }
 
   @Test
   void integerKeyDbReopenedWithoutFlag() {
     open(env, MDB_CREATE, MDB_INTEGERKEY);
-    final Dbi<ByteBuffer> db = open(env);
+    final Dbi db = open(env);
     for (final int key : new int[] {1, 2, 256}) {
-      db.put(nativeInt(key), nativeInt(key));
+      db.put(bbNative(key), bbNative(key));
     }
-    assertThat(range(env, db, nativeInt(1), nativeInt(2), DbiStoredFlagsTest::nativeInt))
+    assertThat(range(env, db, bbNative(1), bbNative(2), TestUtils::getNativeInt))
         .containsExactly(1, 2);
   }
 
   @Test
   void integerDupDoesNotMakeIntegerKeys() {
-    final Dbi<ByteBuffer> db = open(env, MDB_CREATE, MDB_DUPSORT, MDB_INTEGERDUP);
+    final Dbi db = open(env, MDB_CREATE, MDB_DUPSORT, MDB_INTEGERDUP);
     for (final int key : new int[] {1, 256}) {
-      db.put(bigEndianInt(key), nativeInt(key));
+      db.put(bb(key), bbNative(key));
     }
-    assertThat(range(env, db, bigEndianInt(1), bigEndianInt(256), b -> b.getInt(0)))
-        .containsExactly(1, 256);
+    assertThat(range(env, db, bb(1), bb(256), TestUtils::getInt)).containsExactly(1, 256);
   }
 
   @Test
   void reverseKey() {
-    final Dbi<ByteBuffer> db = open(env, MDB_CREATE, MDB_REVERSEKEY);
+    final Dbi db = open(env, MDB_CREATE, MDB_REVERSEKEY);
     for (final String key : new String[] {"ab", "ba"}) {
-      db.put(text(key), text(key));
+      db.put(bb(key), bb(key));
     }
-    assertThat(range(env, db, text("ba"), text("ab"), DbiStoredFlagsTest::text))
+    assertThat(range(env, db, bb("ba"), bb("ab"), TestUtils::getString))
         .containsExactly("ba", "ab");
   }
 
-  @Test
-  void integerKeyByteArray() {
-    final Dbi<byte[]> db = open(envBa, MDB_CREATE, MDB_INTEGERKEY);
-    for (final int key : new int[] {1, 2, 256}) {
-      db.put(array(nativeInt(key)), array(nativeInt(key)));
-    }
-    assertThat(
-            range(
-                envBa,
-                db,
-                array(nativeInt(1)),
-                array(nativeInt(2)),
-                b -> ByteBuffer.wrap(b).order(nativeOrder()).getInt()))
-        .containsExactly(1, 2);
-  }
-
-  private static <T> Dbi<T> open(final Env<T> env, final DbiFlags... flags) {
+  private static Dbi open(final Env env, final DbiFlags... flags) {
     return env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(flags).open();
   }
 
-  private static <T, R> List<R> range(
-      final Env<T> env, final Dbi<T> db, final T start, final T stop, final Function<T, R> key) {
+  private static <R> List<R> range(
+      final Env env,
+      final Dbi db,
+      final MemorySegment start,
+      final MemorySegment stop,
+      final Function<MemorySegment, R> key) {
     final List<R> keys = new ArrayList<>();
-    try (Txn<T> txn = env.txnRead();
-        CursorIterable<T> it = db.iterate(txn, KeyRange.closed(start, stop))) {
-      for (final CursorIterable.KeyVal<T> kv : it) {
+    try (Txn txn = env.txnRead();
+        CursorIterable it = db.iterate(txn, KeyRange.closed(start, stop))) {
+      for (final CursorIterable.KeyVal kv : it) {
         keys.add(key.apply(kv.key()));
       }
     }
     return keys;
-  }
-
-  private static ByteBuffer nativeInt(final int value) {
-    final ByteBuffer b = allocateDirect(Integer.BYTES).order(nativeOrder());
-    b.putInt(0, value);
-    return b;
-  }
-
-  private static int nativeInt(final ByteBuffer buffer) {
-    return buffer.duplicate().order(nativeOrder()).getInt(0);
-  }
-
-  private static ByteBuffer bigEndianInt(final int value) {
-    final ByteBuffer b = allocateDirect(Integer.BYTES).order(BIG_ENDIAN);
-    b.putInt(0, value);
-    return b;
-  }
-
-  private static ByteBuffer text(final String value) {
-    final byte[] bytes = value.getBytes(UTF_8);
-    final ByteBuffer b = allocateDirect(bytes.length);
-    b.put(bytes).flip();
-    return b;
-  }
-
-  private static String text(final ByteBuffer buffer) {
-    final byte[] bytes = new byte[buffer.remaining()];
-    buffer.duplicate().get(bytes);
-    return new String(bytes, UTF_8);
-  }
-
-  private static byte[] array(final ByteBuffer buffer) {
-    final byte[] bytes = new byte[buffer.remaining()];
-    buffer.duplicate().get(bytes);
-    return bytes;
   }
 }

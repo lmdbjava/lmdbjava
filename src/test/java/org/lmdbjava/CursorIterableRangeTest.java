@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +27,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
@@ -54,7 +54,7 @@ public final class CursorIterableRangeTest {
   void testSignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.withCallbackComparator(ignored -> ByteBuffer::compareTo),
+        builder -> builder.withCallbackComparator(ignored -> TestUtils::compareSigned),
         createBasicDBPopulator(),
         DbiFlags.MDB_CREATE,
         keyType,
@@ -89,7 +89,7 @@ public final class CursorIterableRangeTest {
   void testSignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.withCallbackComparator(ignored -> ByteBuffer::compareTo),
+        builder -> builder.withCallbackComparator(ignored -> TestUtils::compareSigned),
         createMultiDBPopulator(2),
         FLAGSET_DUPSORT,
         keyType,
@@ -166,8 +166,8 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final Function<DbiBuilder.Stage2<ByteBuffer>, DbiBuilder.Stage3<ByteBuffer>> comparatorFunc,
-      final BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> dbPopulator,
+      final Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc,
+      final BiConsumer<Env, Dbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -186,7 +186,7 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> dbPopulator,
+      final BiConsumer<Env, Dbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -204,7 +204,7 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> dbPopulator,
+      final BiConsumer<Env, Dbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -216,8 +216,7 @@ public final class CursorIterableRangeTest {
     // We want to assert that the behaviour of all 4 comparator functions
     // is identical.
 
-    final List<Function<DbiBuilder.Stage2<ByteBuffer>, DbiBuilder.Stage3<ByteBuffer>>>
-        comparatorFuncs = new ArrayList<>();
+    final List<Function<DbiBuilder.Stage2, DbiBuilder.Stage3>> comparatorFuncs = new ArrayList<>();
 
     // First test with our default iterator comparator
     comparatorFuncs.add(DbiBuilder.Stage2::withDefaultComparator);
@@ -225,15 +224,12 @@ public final class CursorIterableRangeTest {
     comparatorFuncs.add(DbiBuilder.Stage2::withNativeComparator);
     // Now test with the java callback comparator doing all the work
     comparatorFuncs.add(
-        byteBufferStage2 ->
-            byteBufferStage2.withCallbackComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
+        byteBufferStage2 -> byteBufferStage2.withCallbackComparator(KeyComparators::forFlags));
     // Now test with the java comparator for iteration only
     comparatorFuncs.add(
-        byteBufferStage2 ->
-            byteBufferStage2.withIteratorComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
+        byteBufferStage2 -> byteBufferStage2.withIteratorComparator(KeyComparators::forFlags));
 
-    for (Function<DbiBuilder.Stage2<ByteBuffer>, DbiBuilder.Stage3<ByteBuffer>> comparatorFunc :
-        comparatorFuncs) {
+    for (Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc : comparatorFuncs) {
       testCSV(
           comparatorFunc,
           dbPopulator,
@@ -248,8 +244,8 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final Function<DbiBuilder.Stage2<ByteBuffer>, DbiBuilder.Stage3<ByteBuffer>> comparatorFunc,
-      final BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> dbPopulator,
+      final Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc,
+      final BiConsumer<Env, Dbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -259,7 +255,7 @@ public final class CursorIterableRangeTest {
       final ByteOrder byteOrder) {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
-      try (final Env<ByteBuffer> env =
+      try (final Env env =
           create()
               .setMapSize(256, ByteUnit.KIBIBYTES)
               .setMaxReaders(1)
@@ -267,20 +263,20 @@ public final class CursorIterableRangeTest {
               .setEnvFlags(EnvFlags.MDB_NOSUBDIR)
               .open(file)) {
 
-        final DbiBuilder.Stage2<ByteBuffer> builderStage2 = env.createDbi().setDbName(DB_1);
-        final DbiBuilder.Stage3<ByteBuffer> builderStage3 = comparatorFunc.apply(builderStage2);
-        final Dbi<ByteBuffer> dbi = builderStage3.setDbiFlags(dbiFlags).open();
+        final DbiBuilder.Stage2 builderStage2 = env.createDbi().setDbName(DB_1);
+        final DbiBuilder.Stage3 builderStage3 = comparatorFunc.apply(builderStage2);
+        final Dbi dbi = builderStage3.setDbiFlags(dbiFlags).open();
 
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {
           final KeyRangeType keyRangeType = KeyRangeType.valueOf(keyType.trim());
-          ByteBuffer start = parseKey(startKey, keyLen, byteOrder);
-          ByteBuffer stop = parseKey(stopKey, keyLen, byteOrder);
+          MemorySegment start = parseKey(startKey, keyLen, byteOrder);
+          MemorySegment stop = parseKey(stopKey, keyLen, byteOrder);
 
-          final KeyRange<ByteBuffer> keyRange = new KeyRange<>(keyRangeType, start, stop);
-          try (Txn<ByteBuffer> txn = env.txnRead();
-              CursorIterable<ByteBuffer> c = dbi.iterate(txn, keyRange)) {
-            for (final KeyVal<ByteBuffer> kv : c) {
+          final KeyRange keyRange = new KeyRange(keyRangeType, start, stop);
+          try (Txn txn = env.txnRead();
+              CursorIterable c = dbi.iterate(txn, keyRange)) {
+            for (final KeyVal kv : c) {
               final long key = getLong(kv.key(), byteOrder);
               final long val = getLong(kv.val(), ByteOrder.BIG_ENDIAN);
               writer.append("[");
@@ -298,7 +294,7 @@ public final class CursorIterableRangeTest {
     }
   }
 
-  private ByteBuffer parseKey(final String key, final int keyLen, final ByteOrder byteOrder) {
+  private MemorySegment parseKey(final String key, final int keyLen, final ByteOrder byteOrder) {
     if (key != null) {
       if (ByteOrder.nativeOrder().equals(byteOrder)) {
         if (keyLen == Integer.BYTES) {
@@ -317,7 +313,8 @@ public final class CursorIterableRangeTest {
     return null;
   }
 
-  private long getLong(final ByteBuffer byteBuffer, final ByteOrder byteOrder) {
+  private long getLong(final MemorySegment segment, final ByteOrder byteOrder) {
+    final ByteBuffer byteBuffer = segment.asByteBuffer();
     byteBuffer.order(byteOrder);
     if (byteBuffer.remaining() == Integer.BYTES) {
       return byteBuffer.getInt();
@@ -326,10 +323,10 @@ public final class CursorIterableRangeTest {
     }
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createBasicDBPopulator() {
+  private BiConsumer<Env, Dbi> createBasicDBPopulator() {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         c.put(bb(0), bb(1));
         c.put(bb(2), bb(3));
         c.put(bb(4), bb(5));
@@ -341,10 +338,10 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createMultiDBPopulator(final int copies) {
+  private BiConsumer<Env, Dbi> createMultiDBPopulator(final int copies) {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         for (int i = 0; i < copies; i++) {
           c.put(bb(0), bb(1 + i));
           c.put(bb(2), bb(3 + i));
@@ -358,11 +355,10 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createMultiIntegerDBPopulator(
-      final int copies) {
+  private BiConsumer<Env, Dbi> createMultiIntegerDBPopulator(final int copies) {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         for (int i = 0; i < copies; i++) {
           c.put(bbNative(0), bb(1 + i));
           c.put(bbNative(2), bb(3 + i));
@@ -376,11 +372,10 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createMultiLongDBPopulator(
-      final int copies) {
+  private BiConsumer<Env, Dbi> createMultiLongDBPopulator(final int copies) {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         for (int i = 0; i < copies; i++) {
           c.put(bbNative(0L), bb(1 + i));
           c.put(bbNative(2L), bb(3 + i));
@@ -394,10 +389,10 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createIntegerDBPopulator() {
+  private BiConsumer<Env, Dbi> createIntegerDBPopulator() {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         c.put(bbNative(0), bb(1));
         c.put(bbNative(1000), bb(2));
         c.put(bbNative(1000000), bb(3));
@@ -408,10 +403,10 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env<ByteBuffer>, Dbi<ByteBuffer>> createLongDBPopulator() {
+  private BiConsumer<Env, Dbi> createLongDBPopulator() {
     return (env, dbi) -> {
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+      try (Txn txn = env.txnWrite()) {
+        final Cursor c = dbi.openCursor(txn);
         c.put(bbNative(0L), bb(1));
         c.put(bbNative(1000L), bb(2));
         c.put(bbNative(1000000L), bb(3));

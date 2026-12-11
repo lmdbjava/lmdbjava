@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@ import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 
+import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,13 +75,13 @@ public final class Verifier implements Callable<Long> {
   private static final int KEY_LENGTH = Long.BYTES;
   private final byte[] ba = new byte[BUFFER_LEN];
   private final CRC32 crc = new CRC32();
-  private final List<Dbi<ByteBuffer>> dbis = new ArrayList<>(DBI_COUNT);
-  private final Env<ByteBuffer> env;
+  private final List<Dbi> dbis = new ArrayList<>(DBI_COUNT);
+  private final Env env;
   private long id;
   private final ByteBuffer key = ByteBuffer.allocateDirect(KEY_LENGTH);
   private final AtomicBoolean proceed = new AtomicBoolean(true);
   private final Random rnd = new Random();
-  private Txn<ByteBuffer> txn;
+  private Txn txn;
   private final ByteBuffer val = ByteBuffer.allocateDirect(BUFFER_LEN);
 
   /**
@@ -95,7 +96,7 @@ public final class Verifier implements Callable<Long> {
    *
    * @param env target that complies with the above requirements (required)
    */
-  public Verifier(final Env<ByteBuffer> env) {
+  public Verifier(final Env env) {
     requireNonNull(env);
     this.env = env;
     key.order(BIG_ENDIAN);
@@ -169,15 +170,20 @@ public final class Verifier implements Callable<Long> {
 
   private void createDbis() {
     for (int i = 0; i < DBI_COUNT; i++) {
-      dbis.add(env.openDbi(Verifier.class.getSimpleName() + i, MDB_CREATE));
+      dbis.add(
+          env.createDbi()
+              .setDbName(Verifier.class.getSimpleName() + i)
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE)
+              .open());
     }
   }
 
   private void deleteDbis() {
     for (final byte[] existingDbiName : env.getDbiNames()) {
-      final Dbi<ByteBuffer> existingDbi =
+      final Dbi existingDbi =
           env.createDbi().setDbName(existingDbiName).withDefaultComparator().open();
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      try (Txn txn = env.txnWrite()) {
         existingDbi.drop(txn, true);
         txn.commit();
       }
@@ -185,11 +191,11 @@ public final class Verifier implements Callable<Long> {
   }
 
   private void fetchAndDelete(final long forId) {
-    final Dbi<ByteBuffer> dbi = getDbi(forId);
+    final Dbi dbi = getDbi(forId);
     updateKey(forId);
-    final ByteBuffer fetchedValue;
+    final MemorySegment fetchedValue;
     try {
-      fetchedValue = dbi.get(txn, key);
+      fetchedValue = dbi.get(txn, MemorySegment.ofBuffer(key));
     } catch (final LmdbException ex) {
       throw new IllegalStateException("DB get id=" + forId, ex);
     }
@@ -198,16 +204,16 @@ public final class Verifier implements Callable<Long> {
       throw new IllegalStateException("DB not found id=" + forId);
     }
 
-    verifyValue(forId, fetchedValue);
+    verifyValue(forId, fetchedValue.asByteBuffer());
 
     try {
-      dbi.delete(txn, key);
+      dbi.delete(txn, MemorySegment.ofBuffer(key));
     } catch (final LmdbException ex) {
       throw new IllegalStateException("DB del id=" + forId, ex);
     }
   }
 
-  private Dbi<ByteBuffer> getDbi(final long forId) {
+  private Dbi getDbi(final long forId) {
     return dbis.get((int) (forId % dbis.size()));
   }
 
@@ -273,12 +279,12 @@ public final class Verifier implements Callable<Long> {
   }
 
   private void write(final long forId) {
-    final Dbi<ByteBuffer> dbi = getDbi(forId);
+    final Dbi dbi = getDbi(forId);
     updateKey(forId);
     updateValue(forId);
 
     try {
-      dbi.put(txn, key, val);
+      dbi.put(txn, MemorySegment.ofBuffer(key), MemorySegment.ofBuffer(val));
     } catch (final LmdbException ex) {
       throw new IllegalStateException("DB put id=" + forId, ex);
     }

@@ -15,14 +15,15 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -37,7 +38,7 @@ import org.lmdbjava.Env.EnvInUseException;
 
 final class TxnCounterTest {
 
-  private Env<ByteBuffer> env;
+  private Env env;
   private TempDir tempDir;
 
   @BeforeEach
@@ -60,7 +61,7 @@ final class TxnCounterTest {
 
   @Test
   void closeRefusedWhileReadTxnOpen() {
-    final Txn<ByteBuffer> txn = env.txnRead();
+    final Txn txn = env.txnRead();
     assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
     assertThat(env.isClosed()).isFalse();
     txn.close();
@@ -70,8 +71,8 @@ final class TxnCounterTest {
 
   @Test
   void closeRefusedWhileWriteTxnOpen() {
-    final Txn<ByteBuffer> txn = env.txnWrite();
-    final Txn<ByteBuffer> child = env.txn(txn);
+    final Txn txn = env.txnWrite();
+    final Txn child = env.txn(txn);
     assertThatThrownBy(env::close)
         .isInstanceOf(EnvInUseException.class)
         .hasMessageContaining("2 open");
@@ -82,7 +83,7 @@ final class TxnCounterTest {
 
   @Test
   void committedTxnNoLongerCounted() {
-    final Txn<ByteBuffer> txn = env.txnWrite();
+    final Txn txn = env.txnWrite();
     txn.commit();
     env.close();
     assertThat(env.isClosed()).isTrue();
@@ -90,7 +91,7 @@ final class TxnCounterTest {
 
   @Test
   void childEndedWithParentNoLongerCounted() {
-    final Txn<ByteBuffer> txn = env.txnWrite();
+    final Txn txn = env.txnWrite();
     env.txn(txn);
     txn.commit();
     env.close();
@@ -99,7 +100,7 @@ final class TxnCounterTest {
 
   @Test
   void abortedTxnNoLongerCounted() {
-    final Txn<ByteBuffer> txn = env.txnRead();
+    final Txn txn = env.txnRead();
     txn.abort();
     env.close();
     assertThat(env.isClosed()).isTrue();
@@ -107,7 +108,7 @@ final class TxnCounterTest {
 
   @Test
   void resetTxnCountedUntilClosed() {
-    final Txn<ByteBuffer> txn = env.txnRead();
+    final Txn txn = env.txnRead();
     txn.reset();
     assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
     txn.renew();
@@ -119,12 +120,12 @@ final class TxnCounterTest {
 
   @Test
   void renewedCursorCoveredByItsTxn() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    final Txn<ByteBuffer> first = env.txnRead();
-    final Cursor<ByteBuffer> cursor = db.openCursor(first);
+    final Txn first = env.txnRead();
+    final Cursor cursor = db.openCursor(first);
     first.close();
-    try (Txn<ByteBuffer> second = env.txnRead()) {
+    try (Txn second = env.txnRead()) {
       cursor.renew(second);
       assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
       cursor.close();
@@ -135,10 +136,10 @@ final class TxnCounterTest {
 
   @Test
   void envUsableAfterRefusedClose() {
-    final Txn<ByteBuffer> held = env.txnRead();
+    final Txn held = env.txnRead();
     assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
     held.close();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThat(txn.getId()).isNotNegative();
     }
   }
@@ -151,12 +152,12 @@ final class TxnCounterTest {
 
   @Test
   void txnClosedOnAnotherThreadReleasesItsCount() throws InterruptedException {
-    try (Env<ByteBuffer> notls =
+    try (Env notls =
         Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
-      final Txn<ByteBuffer> txn = notls.txnRead();
+      final Txn txn = notls.txnRead();
       final Thread closer = new Thread(txn::close);
       closer.start();
       closer.join();
@@ -167,11 +168,9 @@ final class TxnCounterTest {
 
   @Test
   void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    final ByteBuffer key = allocateDirect(Integer.BYTES).putInt(0, 1);
-    final ByteBuffer val = allocateDirect(Integer.BYTES).putInt(0, 42);
-    db.put(key, val);
+    db.put(bb(1), bb(42));
 
     final int threads = 16;
     final AtomicBoolean stop = new AtomicBoolean();
@@ -183,11 +182,11 @@ final class TxnCounterTest {
       final Thread t =
           new Thread(
               () -> {
-                final ByteBuffer k = allocateDirect(Integer.BYTES).putInt(0, 1);
+                final MemorySegment k = bb(1);
                 running.countDown();
                 while (!stop.get()) {
-                  try (Txn<ByteBuffer> txn = env.txnRead()) {
-                    assertThat(db.get(txn, k).getInt(0)).isEqualTo(42);
+                  try (Txn txn = env.txnRead()) {
+                    assertThat(getInt(db.get(txn, k))).isEqualTo(42);
                     reads.incrementAndGet();
                   } catch (final AlreadyClosedException expected) {
                     return;
@@ -205,7 +204,7 @@ final class TxnCounterTest {
     final Thread holder =
         new Thread(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 holding.countDown();
                 refusedOnce.await();
               } catch (final InterruptedException e) {

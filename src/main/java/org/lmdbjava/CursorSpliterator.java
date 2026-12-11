@@ -27,19 +27,17 @@ import java.util.function.Consumer;
  * entries cannot be buffered or handed to another thread. It is {@code ORDERED} (key order, or
  * reverse key order for a backward range) but not {@code SORTED}, as there is no comparator over
  * the holders.
- *
- * @param <T> buffer type
  */
-final class CursorSpliterator<T> implements Spliterator<CursorIterable.KeyVal<T>> {
+final class CursorSpliterator implements Spliterator<CursorIterable.KeyVal> {
 
-  private final Iterator<CursorIterable.KeyVal<T>> iterator;
+  private final Iterator<CursorIterable.KeyVal> iterator;
 
-  CursorSpliterator(final Iterator<CursorIterable.KeyVal<T>> iterator) {
+  CursorSpliterator(final Iterator<CursorIterable.KeyVal> iterator) {
     this.iterator = iterator;
   }
 
   @Override
-  public boolean tryAdvance(final Consumer<? super CursorIterable.KeyVal<T>> action) {
+  public boolean tryAdvance(final Consumer<? super CursorIterable.KeyVal> action) {
     if (iterator.hasNext()) {
       action.accept(iterator.next());
       return true;
@@ -48,14 +46,14 @@ final class CursorSpliterator<T> implements Spliterator<CursorIterable.KeyVal<T>
   }
 
   @Override
-  public void forEachRemaining(final Consumer<? super CursorIterable.KeyVal<T>> action) {
+  public void forEachRemaining(final Consumer<? super CursorIterable.KeyVal> action) {
     while (iterator.hasNext()) {
       action.accept(iterator.next());
     }
   }
 
   @Override
-  public Spliterator<CursorIterable.KeyVal<T>> trySplit() {
+  public Spliterator<CursorIterable.KeyVal> trySplit() {
     return null;
   }
 

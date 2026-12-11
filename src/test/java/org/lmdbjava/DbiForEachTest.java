@@ -22,8 +22,8 @@ import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,8 +35,8 @@ import org.junit.jupiter.api.Test;
 final class DbiForEachTest {
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
-  private Dbi<ByteBuffer> dbi;
+  private Env env;
+  private Dbi dbi;
 
   @BeforeEach
   void beforeEach() {
@@ -50,7 +50,7 @@ final class DbiForEachTest {
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file);
     dbi = env.openDbi(DB_1, MDB_CREATE);
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+    try (Txn txn = env.txnWrite()) {
       for (int i = 1; i <= 5; i++) {
         dbi.put(txn, bb(i), bb(i * 10));
       }
@@ -68,12 +68,12 @@ final class DbiForEachTest {
   void visitsEveryEntry() {
     final List<Integer> keys = new ArrayList<>();
     final List<Integer> vals = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       dbi.forEach(
           txn,
           (k, v) -> {
-            keys.add(k.getInt(0));
-            vals.add(v.getInt(0));
+            keys.add(getInt(k));
+            vals.add(getInt(v));
           });
     }
     assertThat(keys).containsExactly(1, 2, 3, 4, 5);
@@ -83,8 +83,8 @@ final class DbiForEachTest {
   @Test
   void honoursKeyRange() {
     final List<Integer> keys = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      dbi.forEach(txn, KeyRange.closed(bb(2), bb(4)), (k, v) -> keys.add(k.getInt(0)));
+    try (Txn txn = env.txnRead()) {
+      dbi.forEach(txn, KeyRange.closed(bb(2), bb(4)), (k, v) -> keys.add(getInt(k)));
     }
     assertThat(keys).containsExactly(2, 3, 4);
   }
@@ -92,8 +92,8 @@ final class DbiForEachTest {
   @Test
   void honoursBackwardKeyRange() {
     final List<Integer> keys = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      dbi.forEach(txn, KeyRange.closedBackward(bb(4), bb(2)), (k, v) -> keys.add(k.getInt(0)));
+    try (Txn txn = env.txnRead()) {
+      dbi.forEach(txn, KeyRange.closedBackward(bb(4), bb(2)), (k, v) -> keys.add(getInt(k)));
     }
     assertThat(keys).containsExactly(4, 3, 2);
   }
@@ -101,14 +101,14 @@ final class DbiForEachTest {
   @Test
   void exceptionStopsIterationAndClosesCursor() {
     final List<Integer> keys = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       final IllegalStateException failure = new IllegalStateException("stop");
       assertThatThrownBy(
               () ->
                   dbi.forEach(
                       txn,
                       (k, v) -> {
-                        keys.add(k.getInt(0));
+                        keys.add(getInt(k));
                         if (keys.size() == 2) {
                           throw failure;
                         }
@@ -116,14 +116,14 @@ final class DbiForEachTest {
           .isSameAs(failure);
       // The cursor was closed, so the transaction can still be used for another iteration.
       keys.clear();
-      dbi.forEach(txn, (k, v) -> keys.add(k.getInt(0)));
+      dbi.forEach(txn, (k, v) -> keys.add(getInt(k)));
     }
     assertThat(keys).containsExactly(1, 2, 3, 4, 5);
   }
 
   @Test
   void nullConsumerIsRejected() {
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThatThrownBy(() -> dbi.forEach(txn, null)).isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> dbi.forEach(txn, KeyRange.all(), null))
           .isInstanceOf(NullPointerException.class);

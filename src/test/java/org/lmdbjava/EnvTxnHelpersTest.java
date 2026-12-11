@@ -17,9 +17,11 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getBytes;
 
+import java.lang.foreign.MemorySegment;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,20 +30,20 @@ import org.junit.jupiter.api.Test;
 /** Tests for the {@link Env} read and write helpers that run a lambda in a transaction. */
 final class EnvTxnHelpersTest {
 
-  private static final byte[] K1 = {1};
-  private static final byte[] K2 = {2};
-  private static final byte[] V1 = {10};
-  private static final byte[] V2 = {20};
+  private static final MemorySegment K1 = bb(new byte[] {1});
+  private static final MemorySegment K2 = bb(new byte[] {2});
+  private static final MemorySegment V1 = bb(new byte[] {10});
+  private static final MemorySegment V2 = bb(new byte[] {20});
 
   private TempDir tempDir;
-  private Env<byte[]> env;
-  private Dbi<byte[]> dbi;
+  private Env env;
+  private Dbi dbi;
 
   @BeforeEach
   void before() {
     tempDir = new TempDir();
     env =
-        Env.create(PROXY_BA)
+        Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile());
@@ -54,23 +56,23 @@ final class EnvTxnHelpersTest {
     tempDir.cleanup();
   }
 
-  private byte[] get(final byte[] key) {
-    try (Txn<byte[]> txn = env.txnRead()) {
-      return dbi.get(txn, key);
+  private byte[] get(final MemorySegment key) {
+    try (Txn txn = env.txnRead()) {
+      return getBytes(dbi.get(txn, key));
     }
   }
 
   @Test
   void writeCommits() {
     env.write(txn -> dbi.put(txn, K1, V1));
-    assertThat(get(K1)).isEqualTo(V1);
+    assertThat(get(K1)).isEqualTo(getBytes(V1));
   }
 
   @Test
   void writeValueCommitsAndReturnsResult() {
     final boolean added = env.writeValue(txn -> dbi.put(txn, K1, V1));
     assertThat(added).isTrue();
-    assertThat(get(K1)).isEqualTo(V1);
+    assertThat(get(K1)).isEqualTo(getBytes(V1));
   }
 
   @Test
@@ -113,21 +115,21 @@ final class EnvTxnHelpersTest {
           dbi.put(txn, K2, V2);
           txn.abort();
         });
-    assertThat(get(K1)).isEqualTo(V1);
+    assertThat(get(K1)).isEqualTo(getBytes(V1));
     assertThat(get(K2)).isNull();
   }
 
   @Test
   void readRunsInAReadOnlyTransactionThatIsThenClosed() {
     env.write(txn -> dbi.put(txn, K1, V1));
-    final AtomicReference<Txn<byte[]>> seen = new AtomicReference<>();
+    final AtomicReference<Txn> seen = new AtomicReference<>();
     final AtomicReference<byte[]> value = new AtomicReference<>();
     env.read(
         txn -> {
           seen.set(txn);
-          value.set(dbi.get(txn, K1));
+          value.set(getBytes(dbi.get(txn, K1)));
         });
-    assertThat(value.get()).isEqualTo(V1);
+    assertThat(value.get()).isEqualTo(getBytes(V1));
     assertThat(seen.get().isReadOnly()).isTrue();
     assertThat(seen.get().getState()).isEqualTo(Txn.State.RELEASED);
   }
@@ -135,20 +137,20 @@ final class EnvTxnHelpersTest {
   @Test
   void readValueReturnsResultAndClosesTransaction() {
     env.write(txn -> dbi.put(txn, K1, V1));
-    final AtomicReference<Txn<byte[]>> seen = new AtomicReference<>();
+    final AtomicReference<Txn> seen = new AtomicReference<>();
     final byte[] value =
         env.readValue(
             txn -> {
               seen.set(txn);
-              return dbi.get(txn, K1);
+              return getBytes(dbi.get(txn, K1));
             });
-    assertThat(value).isEqualTo(V1);
+    assertThat(value).isEqualTo(getBytes(V1));
     assertThat(seen.get().getState()).isEqualTo(Txn.State.RELEASED);
   }
 
   @Test
   void readClosesTransactionWhenWorkThrows() {
-    final AtomicReference<Txn<byte[]>> seen = new AtomicReference<>();
+    final AtomicReference<Txn> seen = new AtomicReference<>();
     assertThatThrownBy(
             () ->
                 env.read(

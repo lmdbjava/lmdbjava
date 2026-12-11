@@ -15,8 +15,6 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
@@ -27,13 +25,15 @@ import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.KeyRange.closed;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getString;
 import static org.lmdbjava.Txn.State.DONE;
 import static org.lmdbjava.Txn.State.READY;
 import static org.lmdbjava.Txn.State.RELEASED;
 import static org.lmdbjava.Txn.State.RESET;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +57,7 @@ import org.lmdbjava.Txn.ResetException;
 public final class TxnTest {
 
   private Path file;
-  private Env<ByteBuffer> env;
+  private Env env;
 
   private TempDir tempDir;
 
@@ -84,47 +84,34 @@ public final class TxnTest {
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> dbi =
+              final Dbi dbi =
                   env.createDbi()
                       .setDbName(DB_1)
                       .withDefaultComparator()
                       .setDbiFlags(MDB_CREATE)
                       .open();
-              final ByteBuffer key = allocateDirect(env.getMaxKeySize() + 1);
-              key.limit(key.capacity());
-              dbi.put(key, bb(2));
+              dbi.put(Arena.ofAuto().allocate(env.getMaxKeySize() + 1), bb(2));
             })
         .isInstanceOf(BadValueSizeException.class);
   }
 
   @Test
   void rangeSearch() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    final ByteBuffer key = allocateDirect(env.getMaxKeySize());
-    key.put("cherry".getBytes(UTF_8)).flip();
-    db.put(key, bb(1));
+    db.put(bb("cherry"), bb(1));
+    db.put(bb("strawberry"), bb(3));
+    db.put(bb("pineapple"), bb(2));
 
-    key.clear();
-    key.put("strawberry".getBytes(UTF_8)).flip();
-    db.put(key, bb(3));
-
-    key.clear();
-    key.put("pineapple".getBytes(UTF_8)).flip();
-    db.put(key, bb(2));
-
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      final ByteBuffer start = allocateDirect(env.getMaxKeySize());
-      start.put("a".getBytes(UTF_8)).flip();
-
-      final ByteBuffer end = allocateDirect(env.getMaxKeySize());
-      end.put("z".getBytes(UTF_8)).flip();
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment start = bb("a");
+      final MemorySegment end = bb("z");
 
       final List<String> keysFound = new ArrayList<>();
-      try (CursorIterable<ByteBuffer> ckr = db.iterate(txn, closed(start, end))) {
-        for (final CursorIterable.KeyVal<ByteBuffer> kv : ckr) {
-          keysFound.add(UTF_8.decode(kv.key()).toString());
+      try (CursorIterable ckr = db.iterate(txn, closed(start, end))) {
+        for (final CursorIterable.KeyVal kv : ckr) {
+          keysFound.add(getString(kv.key()));
         }
       }
 
@@ -135,9 +122,9 @@ public final class TxnTest {
   @Test
   void readOnlyTxnAllowedInReadOnlyEnv() {
     env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Env<ByteBuffer> roEnv =
+    try (Env roEnv =
         create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
-      try (Txn<ByteBuffer> txn = roEnv.txnRead()) {
+      try (Txn txn = roEnv.txnRead()) {
         assertThat(txn).isNotNull();
       }
     }
@@ -153,7 +140,7 @@ public final class TxnTest {
                   .setDbiFlags(MDB_CREATE)
                   .open();
               env.close();
-              try (Env<ByteBuffer> roEnv =
+              try (Env roEnv =
                   create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
                 roEnv.txnWrite(); // error
               }
@@ -165,7 +152,7 @@ public final class TxnTest {
   void testCheckNotCommitted() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 txn.commit();
                 txn.checkReady();
               }
@@ -177,7 +164,7 @@ public final class TxnTest {
   void testCheckReadOnly() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
+              try (Txn txn = env.txnWrite()) {
                 txn.checkReadOnly();
               }
             })
@@ -188,7 +175,7 @@ public final class TxnTest {
   void testCheckWritesAllowed() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 txn.checkWritesAllowed();
               }
             })
@@ -197,18 +184,18 @@ public final class TxnTest {
 
   @Test
   void testGetId() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     final AtomicLong txId1 = new AtomicLong();
     final AtomicLong txId2 = new AtomicLong();
 
-    try (Txn<ByteBuffer> tx1 = env.txnRead()) {
+    try (Txn tx1 = env.txnRead()) {
       txId1.set(tx1.getId());
     }
 
     db.put(bb(1), bb(2));
 
-    try (Txn<ByteBuffer> tx2 = env.txnRead()) {
+    try (Txn tx2 = env.txnRead()) {
       txId2.set(tx2.getId());
     }
     // should not see the same snapshot
@@ -217,7 +204,7 @@ public final class TxnTest {
 
   @Test
   void txCanCommitThenCloseWithoutError() {
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThat(txn.getState()).isEqualTo(READY);
       txn.commit();
       assertThat(txn.getState()).isEqualTo(DONE);
@@ -228,7 +215,7 @@ public final class TxnTest {
   void txCannotAbortIfAlreadyCommitted() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 assertThat(txn.getState()).isEqualTo(READY);
                 txn.commit();
                 assertThat(txn.getState()).isEqualTo(DONE);
@@ -242,7 +229,7 @@ public final class TxnTest {
   void txCannotCommitTwice() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 txn.commit();
                 txn.commit(); // error
               }
@@ -264,7 +251,7 @@ public final class TxnTest {
   void txRenewDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
-              final Txn<ByteBuffer> txnRead = env.txnRead();
+              final Txn txnRead = env.txnRead();
               txnRead.close();
               env.close();
               txnRead.renew();
@@ -274,7 +261,7 @@ public final class TxnTest {
 
   @Test
   void txCloseAfterCommitAndEnvClosed() {
-    final Txn<ByteBuffer> txnRead = env.txnRead();
+    final Txn txnRead = env.txnRead();
     txnRead.commit();
     env.close();
     txnRead.close();
@@ -282,7 +269,7 @@ public final class TxnTest {
 
   @Test
   void txCloseAgainAfterEnvClosed() {
-    final Txn<ByteBuffer> txnRead = env.txnRead();
+    final Txn txnRead = env.txnRead();
     txnRead.close();
     env.close();
     txnRead.close();
@@ -290,14 +277,14 @@ public final class TxnTest {
 
   @Test
   void txCloseAfterResetFreesReaderSlot() {
-    try (Env<ByteBuffer> notls =
+    try (Env notls =
         create()
             .setMapSize(256, ByteUnit.KIBIBYTES)
             .setMaxReaders(1)
             .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
       for (int i = 0; i < 3; i++) {
-        final Txn<ByteBuffer> txn = notls.txnRead();
+        final Txn txn = notls.txnRead();
         txn.reset();
         txn.close();
       }
@@ -306,7 +293,7 @@ public final class TxnTest {
 
   @Test
   void txCloseAfterAbortAndEnvClosed() {
-    final Txn<ByteBuffer> txnRead = env.txnRead();
+    final Txn txnRead = env.txnRead();
     txnRead.abort();
     env.close();
     txnRead.close();
@@ -316,7 +303,7 @@ public final class TxnTest {
   void txCommitDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
-              final Txn<ByteBuffer> txnRead = env.txnRead();
+              final Txn txnRead = env.txnRead();
               txnRead.abort();
               env.close();
               txnRead.commit();
@@ -328,7 +315,7 @@ public final class TxnTest {
   void txAbortDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
-              final Txn<ByteBuffer> txnRead = env.txnRead();
+              final Txn txnRead = env.txnRead();
               txnRead.commit();
               env.close();
               txnRead.abort();
@@ -340,7 +327,7 @@ public final class TxnTest {
   void txResetDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
-              final Txn<ByteBuffer> txnRead = env.txnRead();
+              final Txn txnRead = env.txnRead();
               txnRead.abort();
               env.close();
               txnRead.reset();
@@ -350,8 +337,8 @@ public final class TxnTest {
 
   @Test
   public void txParent() {
-    try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot)) {
+    try (Txn txRoot = env.txnWrite();
+        Txn txChild = env.txn(txRoot)) {
       assertThat(txRoot.getParent()).isNull();
       assertThat(txChild.getParent()).isEqualTo(txRoot);
     }
@@ -359,8 +346,8 @@ public final class TxnTest {
 
   @Test
   public void txParent2() {
-    try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot, (TxnFlags) null)) {
+    try (Txn txRoot = env.txnWrite();
+        Txn txChild = env.txn(txRoot, (TxnFlags) null)) {
       assertThat(txChild.getParent()).isEqualTo(txRoot);
       assertThat(txChild.isReadOnly()).isFalse();
     }
@@ -368,8 +355,8 @@ public final class TxnTest {
 
   @Test
   public void txParent3() {
-    try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
+    try (Txn txRoot = env.txnWrite();
+        Txn txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
       assertThat(txRoot.getParent()).isNull();
       assertThat(txChild.getParent()).isEqualTo(txRoot);
     }
@@ -377,32 +364,32 @@ public final class TxnTest {
 
   @Test
   void txChildEndsWithParentAbort() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot)) {
+    try (Txn txRoot = env.txnWrite();
+        Txn txChild = env.txn(txRoot)) {
       db.put(txChild, bb(1), bb(1));
       txRoot.abort();
       assertThat(txChild.getState()).isEqualTo(DONE);
     }
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThat(db.get(txn, bb(1))).isNull();
     }
   }
 
   @Test
   void txChildEndsWithParentCommit() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot);
-        Txn<ByteBuffer> txGrandchild = env.txn(txChild)) {
+    try (Txn txRoot = env.txnWrite();
+        Txn txChild = env.txn(txRoot);
+        Txn txGrandchild = env.txn(txChild)) {
       db.put(txGrandchild, bb(1), bb(1));
       txRoot.commit();
       assertThat(txChild.getState()).isEqualTo(DONE);
       assertThat(txGrandchild.getState()).isEqualTo(DONE);
     }
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThat(db.get(txn, bb(1))).isNotNull();
     }
   }
@@ -411,8 +398,8 @@ public final class TxnTest {
   void txParentDeniedIfEnvClosed() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txRoot = env.txnWrite();
-                  Txn<ByteBuffer> txChild = env.txn(txRoot)) {
+              try (Txn txRoot = env.txnWrite();
+                  Txn txChild = env.txn(txRoot)) {
                 env.close();
                 assertThat(txChild.getParent()).isEqualTo(txRoot);
               }
@@ -422,9 +409,9 @@ public final class TxnTest {
 
   @Test
   void txParentDeniedIfParentCommitted() {
-    try (Txn<ByteBuffer> txRoot = env.txnWrite()) {
+    try (Txn txRoot = env.txnWrite()) {
       txRoot.commit();
-      try (Txn<ByteBuffer> txLive = env.txnWrite()) {
+      try (Txn txLive = env.txnWrite()) {
         assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(NotReadyException.class);
       }
     }
@@ -434,7 +421,7 @@ public final class TxnTest {
   void txParentROChildRWIncompatible() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txRoot = env.txnRead()) {
+              try (Txn txRoot = env.txnRead()) {
                 env.txn(txRoot); // error
               }
             })
@@ -443,7 +430,7 @@ public final class TxnTest {
 
   @Test
   void getIdRejectsEndedTxn() {
-    final Txn<ByteBuffer> txn = env.txnRead();
+    final Txn txn = env.txnRead();
     txn.commit();
     assertThatThrownBy(txn::getId).isInstanceOf(NotReadyException.class);
     txn.close();
@@ -451,9 +438,9 @@ public final class TxnTest {
 
   @Test
   void txParentFromAnotherEnvIncompatible() {
-    try (Env<ByteBuffer> other =
+    try (Env other =
             create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
-        Txn<ByteBuffer> txRoot = other.txnWrite()) {
+        Txn txRoot = other.txnWrite()) {
       assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
     }
   }
@@ -462,7 +449,7 @@ public final class TxnTest {
   void txParentRWChildROIncompatible() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txRoot = env.txnWrite()) {
+              try (Txn txRoot = env.txnWrite()) {
                 env.txn(txRoot, MDB_RDONLY_TXN); // error
               }
             })
@@ -471,7 +458,7 @@ public final class TxnTest {
 
   @Test
   void txReadOnly() {
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       assertThat(txn.getParent()).isNull();
       assertThat(txn.getState()).isEqualTo(READY);
       assertThat(txn.isReadOnly()).isTrue();
@@ -490,7 +477,7 @@ public final class TxnTest {
 
   @Test
   void txReadWrite() {
-    final Txn<ByteBuffer> txn = env.txnWrite();
+    final Txn txn = env.txnWrite();
     assertThat(txn.getParent()).isNull();
     assertThat(txn.getState()).isEqualTo(READY);
     assertThat(txn.isReadOnly()).isFalse();
@@ -504,9 +491,9 @@ public final class TxnTest {
 
   @Test
   void txRenewRetriedAfterFailure() {
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       txn.reset();
-      try (Txn<ByteBuffer> other = env.txnRead()) {
+      try (Txn other = env.txnRead()) {
         assertThatThrownBy(txn::renew).isInstanceOf(BadReaderLockException.class);
         assertThat(txn.getState()).isEqualTo(RESET);
       }
@@ -519,7 +506,7 @@ public final class TxnTest {
   void txRenewDeniedWithoutPriorReset() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 txn.renew();
               }
             })
@@ -530,7 +517,7 @@ public final class TxnTest {
   void txResetDeniedForAlreadyResetTransaction() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
+              try (Txn txn = env.txnRead()) {
                 txn.reset();
                 txn.renew();
                 txn.reset();
@@ -542,11 +529,11 @@ public final class TxnTest {
 
   @Test
   void txResetDeniedForCommittedTransaction() {
-    final Dbi<ByteBuffer> db =
+    final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
+    try (Txn txn = env.txnRead()) {
       txn.commit();
-      try (Txn<ByteBuffer> live = env.txnRead()) {
+      try (Txn live = env.txnRead()) {
         assertThatThrownBy(txn::reset).isInstanceOf(NotReadyException.class);
         assertThat(db.get(live, bb(1))).isNull();
       }
@@ -557,7 +544,7 @@ public final class TxnTest {
   void txResetDeniedForReadWriteTransaction() {
     assertThatThrownBy(
             () -> {
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
+              try (Txn txn = env.txnWrite()) {
                 txn.reset();
               }
             })
@@ -568,16 +555,13 @@ public final class TxnTest {
   void zeroByteKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> dbi =
+              final Dbi dbi =
                   env.createDbi()
                       .setDbName(DB_1)
                       .withDefaultComparator()
                       .setDbiFlags(MDB_CREATE)
                       .open();
-              final ByteBuffer key = allocateDirect(4);
-              key.putInt(1);
-              assertThat(key.remaining()).isEqualTo(0); // because key.flip() skipped
-              dbi.put(key, bb(2));
+              dbi.put(bb(new byte[0]), bb(2));
             })
         .isInstanceOf(BadValueSizeException.class);
   }

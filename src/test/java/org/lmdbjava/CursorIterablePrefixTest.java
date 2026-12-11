@@ -15,20 +15,16 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteOrder.BIG_ENDIAN;
-import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
-import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getBytes;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,23 +61,8 @@ final class CursorIterablePrefixTest {
     tempDir.cleanup();
   }
 
-  /** Converts between byte arrays and one proxy's buffer type. */
-  private static final class Buffers<T> {
-    final String name;
-    final BufferProxy<T> proxy;
-    final Function<byte[], T> wrap;
-    final Function<T, byte[]> bytes;
-
-    Buffers(
-        final String name,
-        final BufferProxy<T> proxy,
-        final Function<byte[], T> wrap,
-        final Function<T, byte[]> bytes) {
-      this.name = name;
-      this.proxy = proxy;
-      this.wrap = wrap;
-      this.bytes = bytes;
-    }
+  /** Creates one kind of segment from byte arrays. */
+  private record Buffers(String name, Function<byte[], MemorySegment> wrap) {
 
     @Override
     public String toString() {
@@ -91,21 +72,8 @@ final class CursorIterablePrefixTest {
 
   static Stream<Arguments> proxies() {
     return Stream.of(
-        Arguments.of(new Buffers<>("byte[]", PROXY_BA, b -> b, b -> b.clone())),
-        Arguments.of(
-            new Buffers<ByteBuffer>(
-                "ByteBuffer",
-                PROXY_OPTIMAL,
-                b -> {
-                  final ByteBuffer buffer = ByteBuffer.allocateDirect(b.length);
-                  buffer.put(b).flip();
-                  return buffer;
-                },
-                b -> {
-                  final byte[] array = new byte[b.remaining()];
-                  b.duplicate().get(array);
-                  return array;
-                })));
+        Arguments.of(new Buffers("native", TestUtils::bb)),
+        Arguments.of(new Buffers("heap", MemorySegment::ofArray)));
   }
 
   private static int compareUnsigned(final byte[] a, final byte[] b) {
@@ -143,12 +111,12 @@ final class CursorIterablePrefixTest {
     return result;
   }
 
-  private <T> List<byte[]> keys(
-      final Buffers<T> buffers, final Dbi<T> dbi, final Txn<T> txn, final KeyRange<T> range) {
+  private List<byte[]> keys(
+      final Buffers buffers, final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<byte[]> keys = new ArrayList<>();
-    try (CursorIterable<T> iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal<T> kv : iterable) {
-        keys.add(buffers.bytes.apply(kv.key()));
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        keys.add(getBytes(kv.key()));
       }
     }
     return keys;
@@ -158,32 +126,32 @@ final class CursorIterablePrefixTest {
   // matching key) against every key of 1 to 3 bytes, in both directions.
   @ParameterizedTest(name = "{0}")
   @MethodSource("proxies")
-  <T> void matchesEveryKeyWithThePrefixInOrder(final Buffers<T> buffers) {
+  void matchesEveryKeyWithThePrefixInOrder(final Buffers buffers) {
     final List<byte[]> stored = sequences(1, 3);
     stored.sort(UNSIGNED);
-    try (Env<T> env =
-        Env.create(buffers.proxy)
+    try (Env env =
+        Env.create()
             .setMapSize(4, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final Dbi<T> dbi = env.openDbi("db", MDB_CREATE);
-      try (Txn<T> txn = env.txnWrite()) {
+      final Dbi dbi = env.openDbi("db", MDB_CREATE);
+      try (Txn txn = env.txnWrite()) {
         for (final byte[] key : stored) {
-          dbi.put(txn, buffers.wrap.apply(key), buffers.wrap.apply(new byte[] {1}));
+          dbi.put(txn, buffers.wrap().apply(key), buffers.wrap().apply(new byte[] {1}));
         }
         txn.commit();
       }
-      try (Txn<T> txn = env.txnRead()) {
+      try (Txn txn = env.txnRead()) {
         for (final byte[] prefix : sequences(0, 4)) {
           final List<byte[]> expected =
               stored.stream().filter(k -> startsWith(k, prefix)).collect(Collectors.toList());
           final List<byte[]> reversed = new ArrayList<>(expected);
           Collections.reverse(reversed);
           final String label = Arrays.toString(prefix);
-          assertThat(keys(buffers, dbi, txn, KeyRange.prefix(buffers.wrap.apply(prefix))))
+          assertThat(keys(buffers, dbi, txn, KeyRange.prefix(buffers.wrap().apply(prefix))))
               .as("forward %s", label)
               .containsExactlyElementsOf(expected);
-          assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(buffers.wrap.apply(prefix))))
+          assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(buffers.wrap().apply(prefix))))
               .as("backward %s", label)
               .containsExactlyElementsOf(reversed);
         }
@@ -193,55 +161,54 @@ final class CursorIterablePrefixTest {
 
   @Test
   void returnsEveryDuplicateInOrder() {
-    final Buffers<byte[]> buffers = new Buffers<>("byte[]", PROXY_BA, b -> b, b -> b.clone());
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
+    final Buffers buffers = new Buffers("heap", MemorySegment::ofArray);
+    try (Env env =
+        Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final Dbi<byte[]> dbi = env.openDbi("dups", MDB_CREATE, MDB_DUPSORT);
-      try (Txn<byte[]> txn = env.txnWrite()) {
+      final Dbi dbi = env.openDbi("dups", MDB_CREATE, MDB_DUPSORT);
+      try (Txn txn = env.txnWrite()) {
         for (final int first : new int[] {1, 2, 3}) {
           for (final int second : new int[] {1, 2}) {
             for (final int val : new int[] {7, 8, 9}) {
-              dbi.put(txn, new byte[] {(byte) first, (byte) second}, new byte[] {(byte) val});
+              dbi.put(
+                  txn, bb(new byte[] {(byte) first, (byte) second}), bb(new byte[] {(byte) val}));
             }
           }
         }
         txn.commit();
       }
-      try (Txn<byte[]> txn = env.txnRead()) {
+      try (Txn txn = env.txnRead()) {
         final List<String> forward = new ArrayList<>();
-        try (CursorIterable<byte[]> it = dbi.iterate(txn, KeyRange.prefix(new byte[] {2}))) {
-          for (final CursorIterable.KeyVal<byte[]> kv : it) {
-            forward.add(Arrays.toString(kv.key()) + kv.val()[0]);
+        try (CursorIterable it = dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {2})))) {
+          for (final CursorIterable.KeyVal kv : it) {
+            forward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
         }
         assertThat(forward)
             .containsExactly("[2, 1]7", "[2, 1]8", "[2, 1]9", "[2, 2]7", "[2, 2]8", "[2, 2]9");
         final List<String> backward = new ArrayList<>();
-        try (CursorIterable<byte[]> it =
-            dbi.iterate(txn, KeyRange.prefixBackward(new byte[] {2}))) {
-          for (final CursorIterable.KeyVal<byte[]> kv : it) {
-            backward.add(Arrays.toString(kv.key()) + kv.val()[0]);
+        try (CursorIterable it = dbi.iterate(txn, KeyRange.prefixBackward(bb(new byte[] {2})))) {
+          for (final CursorIterable.KeyVal kv : it) {
+            backward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
         }
         assertThat(backward)
             .containsExactly("[2, 2]9", "[2, 2]8", "[2, 2]7", "[2, 1]9", "[2, 1]8", "[2, 1]7");
-        assertThat(keys(buffers, dbi, txn, KeyRange.prefix(new byte[] {4}))).isEmpty();
+        assertThat(keys(buffers, dbi, txn, KeyRange.prefix(bb(new byte[] {4})))).isEmpty();
       }
     }
   }
 
-  private void assertPrefixRejected(final Path dir, final Function<Env<byte[]>, Dbi<byte[]>> open) {
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
-      final Dbi<byte[]> dbi = open.apply(env);
-      try (Txn<byte[]> txn = env.txnRead()) {
-        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(new byte[] {1})))
+  private void assertPrefixRejected(final Path dir, final Function<Env, Dbi> open) {
+    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
+      final Dbi dbi = open.apply(env);
+      try (Txn txn = env.txnRead()) {
+        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {1}))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("default key order");
-        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefixBackward(new byte[] {1})))
+        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefixBackward(bb(new byte[] {1}))))
             .isInstanceOf(IllegalArgumentException.class);
       }
     }
@@ -266,7 +233,7 @@ final class CursorIterablePrefixTest {
         env ->
             env.createDbi()
                 .setDbName("db")
-                .withCallbackComparator(flags -> PROXY_BA.getComparator(flags))
+                .withCallbackComparator(KeyComparators::forFlags)
                 .setDbiFlags(MDB_CREATE)
                 .open());
   }
@@ -275,8 +242,7 @@ final class CursorIterablePrefixTest {
   @Test
   void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
     final Path dir = tempDir.createTempDir();
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
+    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
       env.openDbi("db", MDB_CREATE, MDB_REVERSEKEY);
     }
     assertPrefixRejected(dir, env -> env.openDbi("db"));
@@ -285,86 +251,27 @@ final class CursorIterablePrefixTest {
   // An iterator comparator only affects range checks in Java; LMDB still orders keys bytewise.
   @Test
   void allowedWithIteratorComparator() {
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
+    try (Env env =
+        Env.create()
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final Dbi<byte[]> dbi =
+      final Dbi dbi =
           env.createDbi()
               .setDbName("db")
-              .withIteratorComparator(flags -> PROXY_BA.getComparator(flags))
+              .withIteratorComparator(KeyComparators::forFlags)
               .setDbiFlags(MDB_CREATE)
               .open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
-        dbi.put(txn, new byte[] {1, 1}, new byte[] {0});
-        dbi.put(txn, new byte[] {1, 2}, new byte[] {0});
-        dbi.put(txn, new byte[] {2, 1}, new byte[] {0});
+      try (Txn txn = env.txnWrite()) {
+        dbi.put(txn, bb(new byte[] {1, 1}), bb(new byte[] {0}));
+        dbi.put(txn, bb(new byte[] {1, 2}), bb(new byte[] {0}));
+        dbi.put(txn, bb(new byte[] {2, 1}), bb(new byte[] {0}));
         txn.commit();
       }
-      final Buffers<byte[]> buffers = new Buffers<>("byte[]", PROXY_BA, b -> b, b -> b.clone());
-      try (Txn<byte[]> txn = env.txnRead()) {
-        assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(new byte[] {1})))
+      final Buffers buffers = new Buffers("heap", MemorySegment::ofArray);
+      try (Txn txn = env.txnRead()) {
+        assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(bb(new byte[] {1}))))
             .containsExactly(new byte[] {1, 2}, new byte[] {1, 1});
-      }
-    }
-  }
-
-  static Stream<Arguments> byteBufferProxies() {
-    return Stream.of(
-        Arguments.of("PROXY_OPTIMAL", PROXY_OPTIMAL), Arguments.of("PROXY_SAFE", PROXY_SAFE));
-  }
-
-  private static ByteBuffer direct(final ByteOrder order, final int... bytes) {
-    final ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length).order(order);
-    for (final int b : bytes) {
-      buffer.put((byte) b);
-    }
-    buffer.flip();
-    return buffer;
-  }
-
-  // Matching compares bytes, so a buffer's byte order must not matter, even for prefixes of 8 or
-  // more bytes that are compared a word at a time.
-  @ParameterizedTest(name = "{0}")
-  @MethodSource("byteBufferProxies")
-  void byteOrderOfPrefixAndKeysIsIgnored(final String name, final BufferProxy<ByteBuffer> proxy) {
-    try (Env<ByteBuffer> env =
-        Env.create(proxy)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
-      final Dbi<ByteBuffer> dbi = env.openDbi("db", MDB_CREATE);
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        for (int i = 0; i < 3; i++) {
-          dbi.put(txn, direct(BIG_ENDIAN, 1, 2, 3, 4, 5, 6, 7, 8, i), direct(BIG_ENDIAN, 0));
-        }
-        dbi.put(txn, direct(BIG_ENDIAN, 1, 2, 3, 4, 5, 6, 7, 9), direct(BIG_ENDIAN, 0));
-        txn.commit();
-      }
-      try (Txn<ByteBuffer> txn = env.txnRead()) {
-        for (final KeyRange<ByteBuffer> range :
-            Arrays.asList(
-                KeyRange.prefix(direct(LITTLE_ENDIAN, 1, 2, 3, 4, 5, 6, 7, 8)),
-                KeyRange.prefixBackward(direct(LITTLE_ENDIAN, 1, 2, 3, 4, 5, 6, 7, 8)))) {
-          int count = 0;
-          try (CursorIterable<ByteBuffer> it = dbi.iterate(txn, range)) {
-            for (final CursorIterable.KeyVal<ByteBuffer> kv : it) {
-              count++;
-            }
-          }
-          assertThat(count).as("little-endian prefix, %s", range.getType()).isEqualTo(3);
-        }
-        int count = 0;
-        try (CursorIterable<ByteBuffer> it =
-            dbi.iterate(txn, KeyRange.prefix(direct(BIG_ENDIAN, 1, 2, 3, 4, 5, 6, 7, 8)))) {
-          for (final CursorIterable.KeyVal<ByteBuffer> kv : it) {
-            // A caller may change the order of the reused key buffer while reading it.
-            kv.key().order(LITTLE_ENDIAN);
-            count++;
-          }
-        }
-        assertThat(count).as("key changed to little-endian").isEqualTo(3);
       }
     }
   }

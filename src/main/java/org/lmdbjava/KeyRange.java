@@ -19,21 +19,20 @@ import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.KeyRangeType.BACKWARD_ALL;
 import static org.lmdbjava.KeyRangeType.FORWARD_ALL;
 
+import java.lang.foreign.MemorySegment;
+
 /**
  * Limits the range and direction of keys to iterate.
  *
  * <p>Immutable once created (although the buffers themselves may not be).
- *
- * @param <T> buffer type
  */
-public final class KeyRange<T> {
+public final class KeyRange {
 
-  private static final KeyRange<?> BK = new KeyRange<>(BACKWARD_ALL, null, null);
-  private static final KeyRange<?> FW = new KeyRange<>(FORWARD_ALL, null, null);
-  private final T start;
-  private final T stop;
+  private static final KeyRange BK = new KeyRange(BACKWARD_ALL, null, null);
+  private static final KeyRange FW = new KeyRange(FORWARD_ALL, null, null);
+  private final MemorySegment start;
+  private final MemorySegment stop;
   private final KeyRangeType type;
-  private final int addressThreshold;
 
   /**
    * Construct a key range.
@@ -45,11 +44,7 @@ public final class KeyRange<T> {
    * @param start start key (required if applicable for the passed range type)
    * @param stop stop key (required if applicable for the passed range type)
    */
-  public KeyRange(final KeyRangeType type, final T start, final T stop) {
-    this(type, start, stop, -1);
-  }
-
-  KeyRange(final KeyRangeType type, final T start, final T stop, final int addressThreshold) {
+  public KeyRange(final KeyRangeType type, final MemorySegment start, final MemorySegment stop) {
     requireNonNull(type, "Key range type is required");
     if (type.isStartKeyRequired()) {
       requireNonNull(start, "Start key is required for this key range type");
@@ -60,211 +55,192 @@ public final class KeyRange<T> {
     this.start = start;
     this.stop = stop;
     this.type = type;
-    this.addressThreshold = addressThreshold;
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_ALL} range.
    *
-   * @param <T> buffer type
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> all() {
-    return (KeyRange<T>) FW;
+  public static KeyRange all() {
+    return (KeyRange) FW;
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_ALL} range.
    *
-   * @param <T> buffer type
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> allBackward() {
-    return (KeyRange<T>) BK;
+  public static KeyRange allBackward() {
+    return (KeyRange) BK;
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_AT_LEAST} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> atLeast(final T start) {
-    return new KeyRange<>(KeyRangeType.FORWARD_AT_LEAST, start, null);
+  public static KeyRange atLeast(final MemorySegment start) {
+    return new KeyRange(KeyRangeType.FORWARD_AT_LEAST, start, null);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_AT_LEAST} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> atLeastBackward(final T start) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_AT_LEAST, start, null);
+  public static KeyRange atLeastBackward(final MemorySegment start) {
+    return new KeyRange(KeyRangeType.BACKWARD_AT_LEAST, start, null);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_AT_MOST} range.
    *
-   * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> atMost(final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_AT_MOST, null, stop);
+  public static KeyRange atMost(final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_AT_MOST, null, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_AT_MOST} range.
    *
-   * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> atMostBackward(final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_AT_MOST, null, stop);
+  public static KeyRange atMostBackward(final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_AT_MOST, null, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_CLOSED} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> closed(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_CLOSED, start, stop);
+  public static KeyRange closed(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_CLOSED, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_CLOSED} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> closedBackward(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_CLOSED, start, stop);
+  public static KeyRange closedBackward(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_CLOSED, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_CLOSED_OPEN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> closedOpen(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_CLOSED_OPEN, start, stop);
+  public static KeyRange closedOpen(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_CLOSED_OPEN, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_CLOSED_OPEN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> closedOpenBackward(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_CLOSED_OPEN, start, stop);
+  public static KeyRange closedOpenBackward(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_CLOSED_OPEN, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_GREATER_THAN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> greaterThan(final T start) {
-    return new KeyRange<>(KeyRangeType.FORWARD_GREATER_THAN, start, null);
+  public static KeyRange greaterThan(final MemorySegment start) {
+    return new KeyRange(KeyRangeType.FORWARD_GREATER_THAN, start, null);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_GREATER_THAN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> greaterThanBackward(final T start) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_GREATER_THAN, start, null);
+  public static KeyRange greaterThanBackward(final MemorySegment start) {
+    return new KeyRange(KeyRangeType.BACKWARD_GREATER_THAN, start, null);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_LESS_THAN} range.
    *
-   * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> lessThan(final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_LESS_THAN, null, stop);
+  public static KeyRange lessThan(final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_LESS_THAN, null, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_LESS_THAN} range.
    *
-   * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> lessThanBackward(final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_LESS_THAN, null, stop);
+  public static KeyRange lessThanBackward(final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_LESS_THAN, null, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_OPEN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> open(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_OPEN, start, stop);
+  public static KeyRange open(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_OPEN, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_OPEN} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> openBackward(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_OPEN, start, stop);
+  public static KeyRange openBackward(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_OPEN, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#FORWARD_OPEN_CLOSED} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> openClosed(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.FORWARD_OPEN_CLOSED, start, stop);
+  public static KeyRange openClosed(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.FORWARD_OPEN_CLOSED, start, stop);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_OPEN_CLOSED} range.
    *
-   * @param <T> buffer type
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> openClosedBackward(final T start, final T stop) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_OPEN_CLOSED, start, stop);
+  public static KeyRange openClosedBackward(final MemorySegment start, final MemorySegment stop) {
+    return new KeyRange(KeyRangeType.BACKWARD_OPEN_CLOSED, start, stop);
   }
 
   /**
@@ -275,24 +251,22 @@ public final class KeyRange<T> {
    * {@link DbiFlags#MDB_REVERSEKEY}, {@link DbiFlags#MDB_INTEGERKEY} or a native callback
    * comparator.
    *
-   * @param <T> buffer type
    * @param prefix key prefix (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> prefix(final T prefix) {
-    return new KeyRange<>(KeyRangeType.FORWARD_PREFIX, prefix, null);
+  public static KeyRange prefix(final MemorySegment prefix) {
+    return new KeyRange(KeyRangeType.FORWARD_PREFIX, prefix, null);
   }
 
   /**
    * Create a {@link KeyRangeType#BACKWARD_PREFIX} range: every key that starts with the prefix's
-   * bytes, in reverse key order. See {@link #prefix(Object)}.
+   * bytes, in reverse key order. See {@link #prefix(MemorySegment)}.
    *
-   * @param <T> buffer type
    * @param prefix key prefix (required)
    * @return a key range (never null)
    */
-  public static <T> KeyRange<T> prefixBackward(final T prefix) {
-    return new KeyRange<>(KeyRangeType.BACKWARD_PREFIX, prefix, null);
+  public static KeyRange prefixBackward(final MemorySegment prefix) {
+    return new KeyRange(KeyRangeType.BACKWARD_PREFIX, prefix, null);
   }
 
   /**
@@ -300,7 +274,7 @@ public final class KeyRange<T> {
    *
    * @return start key (may be null)
    */
-  public T getStart() {
+  public MemorySegment getStart() {
     return start;
   }
 
@@ -309,7 +283,7 @@ public final class KeyRange<T> {
    *
    * @return stop key (may be null)
    */
-  public T getStop() {
+  public MemorySegment getStop() {
     return stop;
   }
 
@@ -323,31 +297,16 @@ public final class KeyRange<T> {
   }
 
   /**
-   * How many entries of this range are compared with its stop key, in a read-only transaction,
-   * before the rest is ended by key address, as set by {@link RangeBuilder#addressThreshold(int)}.
-   *
-   * @return the range's threshold, or -1 if it uses the default from {@link
-   *     Env#RANGE_ADDRESS_THRESHOLD_PROP}
-   */
-  int getAddressThreshold() {
-    return addressThreshold;
-  }
-
-  /**
    * Start building a key range by choosing its bounds and direction, as an alternative to the
    * static factories. For example {@code KeyRange.builder().startInclusive(a).stopExclusive(b)
-   * .build()} is the same as {@link #closedOpen(Object, Object) closedOpen(a, b)}, and adding
-   * {@code .reverse()} gives {@link #closedOpenBackward(Object, Object) closedOpenBackward(a, b)}.
+   * .build()} is the same as {@link #closedOpen(MemorySegment, MemorySegment) closedOpen(a, b)},
+   * and adding {@code .reverse()} gives {@link #closedOpenBackward(MemorySegment, MemorySegment)
+   * closedOpenBackward(a, b)}.
    *
    * <p>The start key is where iteration begins and the stop key is where it ends, so in a reversed
    * range the start key is the higher one, as with the backward factories. A bound that is not set
    * is unbounded. The result is an ordinary range whose {@link #getType()} is the matching {@link
    * KeyRangeType}.
-   *
-   * <p>The range's buffer type is taken from the first key set. If that key's declared type is a
-   * subtype of the {@link Dbi}'s buffer type, such as an {@code UnsafeBuffer} for a {@code
-   * Dbi<DirectBuffer>}, name the buffer type: {@code
-   * KeyRange.builder().<DirectBuffer>startInclusive(key)}.
    *
    * @return a new builder (never null)
    */
@@ -390,106 +349,94 @@ public final class KeyRange<T> {
     /**
      * Begin iteration at the start key, including it.
      *
-     * @param <T> buffer type
      * @param start start key (not null)
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> startInclusive(final T start) {
+    public RangeBuilder startInclusive(final MemorySegment start) {
       return start(start, true);
     }
 
     /**
      * Begin iteration just past the start key, excluding it.
      *
-     * @param <T> buffer type
      * @param start start key (not null)
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> startExclusive(final T start) {
+    public RangeBuilder startExclusive(final MemorySegment start) {
       return start(start, false);
     }
 
     /**
      * Begin iteration at the start key.
      *
-     * @param <T> buffer type
      * @param start start key (not null)
      * @param inclusive whether the start key itself is in the range
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> start(final T start, final boolean inclusive) {
-      return new RangeBuilder<T>(forward).start(start, inclusive);
+    public RangeBuilder start(final MemorySegment start, final boolean inclusive) {
+      return new RangeBuilder(forward).start(start, inclusive);
     }
 
     /**
      * End iteration at the stop key, including it.
      *
-     * @param <T> buffer type
      * @param stop stop key (not null)
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> stopInclusive(final T stop) {
+    public RangeBuilder stopInclusive(final MemorySegment stop) {
       return stop(stop, true);
     }
 
     /**
      * End iteration just before the stop key, excluding it.
      *
-     * @param <T> buffer type
      * @param stop stop key (not null)
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> stopExclusive(final T stop) {
+    public RangeBuilder stopExclusive(final MemorySegment stop) {
       return stop(stop, false);
     }
 
     /**
      * End iteration at the stop key.
      *
-     * @param <T> buffer type
      * @param stop stop key (not null)
      * @param inclusive whether the stop key itself is in the range
      * @return a builder for the range
      */
-    public <T> RangeBuilder<T> stop(final T stop, final boolean inclusive) {
-      return new RangeBuilder<T>(forward).stop(stop, inclusive);
+    public RangeBuilder stop(final MemorySegment stop, final boolean inclusive) {
+      return new RangeBuilder(forward).stop(stop, inclusive);
     }
 
     /**
      * Iterate over every key that starts with the prefix's bytes, as {@link
-     * KeyRange#prefix(Object)} does, or {@link KeyRange#prefixBackward(Object)} if reversed. A
-     * prefix range has no separate start or stop key.
+     * KeyRange#prefix(MemorySegment)} does, or {@link KeyRange#prefixBackward(MemorySegment)} if
+     * reversed. A prefix range has no separate start or stop key.
      *
-     * @param <T> buffer type
      * @param prefix key prefix (not null)
      * @return a builder for the prefix range
      */
-    public <T> PrefixBuilder<T> prefix(final T prefix) {
-      return new PrefixBuilder<>(requireNonNull(prefix, "prefix"), forward);
+    public PrefixBuilder prefix(final MemorySegment prefix) {
+      return new PrefixBuilder(requireNonNull(prefix, "prefix"), forward);
     }
 
     /**
      * Build a range over every key.
      *
-     * @param <T> buffer type
      * @return {@link KeyRange#all()}, or {@link KeyRange#allBackward()} if reversed
      */
-    public <T> KeyRange<T> build() {
+    public KeyRange build() {
       return forward ? all() : allBackward();
     }
   }
 
-  /**
-   * Builder for a prefix {@link KeyRange}, from {@link Builder#prefix(Object)}.
-   *
-   * @param <T> buffer type
-   */
-  public static final class PrefixBuilder<T> {
+  /** Builder for a prefix {@link KeyRange}, from {@link Builder#prefix(MemorySegment)}. */
+  public static final class PrefixBuilder {
 
-    private final T prefix;
+    private final MemorySegment prefix;
     private boolean forward;
 
-    private PrefixBuilder(final T prefix, final boolean forward) {
+    private PrefixBuilder(final MemorySegment prefix, final boolean forward) {
       this.prefix = prefix;
       this.forward = forward;
     }
@@ -499,7 +446,7 @@ public final class KeyRange<T> {
      *
      * @return this builder
      */
-    public PrefixBuilder<T> reverse() {
+    public PrefixBuilder reverse() {
       return reverse(true);
     }
 
@@ -509,7 +456,7 @@ public final class KeyRange<T> {
      * @param reverse true to iterate backwards, false to iterate forwards
      * @return this builder
      */
-    public PrefixBuilder<T> reverse(final boolean reverse) {
+    public PrefixBuilder reverse(final boolean reverse) {
       forward = !reverse;
       return this;
     }
@@ -517,10 +464,10 @@ public final class KeyRange<T> {
     /**
      * Build the range.
      *
-     * @return {@link KeyRange#prefix(Object)} or {@link KeyRange#prefixBackward(Object)} (never
-     *     null)
+     * @return {@link KeyRange#prefix(MemorySegment)} or {@link
+     *     KeyRange#prefixBackward(MemorySegment)} (never null)
      */
-    public KeyRange<T> build() {
+    public KeyRange build() {
       return forward ? KeyRange.prefix(prefix) : KeyRange.prefixBackward(prefix);
     }
   }
@@ -528,17 +475,14 @@ public final class KeyRange<T> {
   /**
    * Builder for a {@link KeyRange} with a start key, a stop key or both, from {@link
    * KeyRange#builder()}.
-   *
-   * @param <T> buffer type
    */
-  public static final class RangeBuilder<T> {
+  public static final class RangeBuilder {
 
     private boolean forward;
-    private T start;
+    private MemorySegment start;
     private boolean startInclusive;
-    private T stop;
+    private MemorySegment stop;
     private boolean stopInclusive;
-    private int addressThreshold = -1;
 
     private RangeBuilder(final boolean forward) {
       this.forward = forward;
@@ -549,7 +493,7 @@ public final class KeyRange<T> {
      *
      * @return this builder
      */
-    public RangeBuilder<T> reverse() {
+    public RangeBuilder reverse() {
       return reverse(true);
     }
 
@@ -559,7 +503,7 @@ public final class KeyRange<T> {
      * @param reverse true to iterate backwards, false to iterate forwards
      * @return this builder
      */
-    public RangeBuilder<T> reverse(final boolean reverse) {
+    public RangeBuilder reverse(final boolean reverse) {
       forward = !reverse;
       return this;
     }
@@ -570,7 +514,7 @@ public final class KeyRange<T> {
      * @param start start key (not null)
      * @return this builder
      */
-    public RangeBuilder<T> startInclusive(final T start) {
+    public RangeBuilder startInclusive(final MemorySegment start) {
       return start(start, true);
     }
 
@@ -580,7 +524,7 @@ public final class KeyRange<T> {
      * @param start start key (not null)
      * @return this builder
      */
-    public RangeBuilder<T> startExclusive(final T start) {
+    public RangeBuilder startExclusive(final MemorySegment start) {
       return start(start, false);
     }
 
@@ -591,7 +535,7 @@ public final class KeyRange<T> {
      * @param inclusive whether the start key itself is in the range
      * @return this builder
      */
-    public RangeBuilder<T> start(final T start, final boolean inclusive) {
+    public RangeBuilder start(final MemorySegment start, final boolean inclusive) {
       this.start = requireNonNull(start, "start");
       this.startInclusive = inclusive;
       return this;
@@ -603,7 +547,7 @@ public final class KeyRange<T> {
      * @param stop stop key (not null)
      * @return this builder
      */
-    public RangeBuilder<T> stopInclusive(final T stop) {
+    public RangeBuilder stopInclusive(final MemorySegment stop) {
       return stop(stop, true);
     }
 
@@ -613,7 +557,7 @@ public final class KeyRange<T> {
      * @param stop stop key (not null)
      * @return this builder
      */
-    public RangeBuilder<T> stopExclusive(final T stop) {
+    public RangeBuilder stopExclusive(final MemorySegment stop) {
       return stop(stop, false);
     }
 
@@ -624,36 +568,9 @@ public final class KeyRange<T> {
      * @param inclusive whether the stop key itself is in the range
      * @return this builder
      */
-    public RangeBuilder<T> stop(final T stop, final boolean inclusive) {
+    public RangeBuilder stop(final MemorySegment stop, final boolean inclusive) {
       this.stop = requireNonNull(stop, "stop");
       this.stopInclusive = inclusive;
-      return this;
-    }
-
-    /**
-     * Set how many entries are compared with the stop key, in a read-only transaction, before the
-     * rest of the range is ended by key address instead, overriding the default from {@link
-     * Env#RANGE_ADDRESS_THRESHOLD_PROP}.
-     *
-     * <ul>
-     *   <li>0: off for this range; every entry is compared with the stop key.
-     *   <li>N &gt; 0: compare the first N entries, then end the range by address. A caller that
-     *       knows a range is long can set 1, so only the first entry is compared.
-     * </ul>
-     *
-     * <p>It applies only to ranges with a stop key, and is ignored for ranges built without one. It
-     * cannot turn ending by address on where it is off for every range: when the property is 0, or
-     * the native library is neither LMDB 0.9.x nor 1.x.
-     *
-     * @param entries entries to compare first, or 0 for off (0 or more)
-     * @return this builder
-     * @throws IllegalArgumentException if entries is negative
-     */
-    public RangeBuilder<T> addressThreshold(final int entries) {
-      if (entries < 0) {
-        throw new IllegalArgumentException("Address threshold must not be negative: " + entries);
-      }
-      this.addressThreshold = entries;
       return this;
     }
 
@@ -662,8 +579,8 @@ public final class KeyRange<T> {
      *
      * @return a key range with the matching {@link KeyRangeType} (never null)
      */
-    public KeyRange<T> build() {
-      return new KeyRange<>(type(), start, stop, addressThreshold);
+    public KeyRange build() {
+      return new KeyRange(type(), start, stop);
     }
 
     private KeyRangeType type() {

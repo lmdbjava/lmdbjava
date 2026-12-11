@@ -21,8 +21,8 @@ import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
@@ -36,8 +36,8 @@ import org.junit.jupiter.api.Test;
 final class DbiStreamTest {
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
-  private Dbi<ByteBuffer> dbi;
+  private Env env;
+  private Dbi dbi;
 
   @BeforeEach
   void beforeEach() {
@@ -51,7 +51,7 @@ final class DbiStreamTest {
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file);
     dbi = env.openDbi(DB_1, MDB_CREATE);
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+    try (Txn txn = env.txnWrite()) {
       for (int i = 1; i <= 5; i++) {
         dbi.put(txn, bb(i), bb(i * 10));
       }
@@ -65,27 +65,26 @@ final class DbiStreamTest {
     tempDir.cleanup();
   }
 
-  private static List<Integer> keys(final Stream<CursorIterable.KeyVal<ByteBuffer>> stream) {
-    return stream.map(kv -> kv.key().getInt(0)).collect(Collectors.toList());
+  private static List<Integer> keys(final Stream<CursorIterable.KeyVal> stream) {
+    return stream.map(kv -> getInt(kv.key())).collect(Collectors.toList());
   }
 
   @Test
   void streamsEveryEntryInKeyOrder() {
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
-      assertThat(stream.map(kv -> kv.key().getInt(0) + ":" + kv.val().getInt(0)))
+    try (Txn txn = env.txnRead();
+        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+      assertThat(stream.map(kv -> getInt(kv.key()) + ":" + getInt(kv.val())))
           .containsExactly("1:10", "2:20", "3:30", "4:40", "5:50");
     }
   }
 
   @Test
   void honoursForwardAndBackwardRanges() {
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      try (Stream<CursorIterable.KeyVal<ByteBuffer>> stream =
-          dbi.stream(txn, KeyRange.closed(bb(2), bb(4)))) {
+    try (Txn txn = env.txnRead()) {
+      try (Stream<CursorIterable.KeyVal> stream = dbi.stream(txn, KeyRange.closed(bb(2), bb(4)))) {
         assertThat(keys(stream)).containsExactly(2, 3, 4);
       }
-      try (Stream<CursorIterable.KeyVal<ByteBuffer>> stream =
+      try (Stream<CursorIterable.KeyVal> stream =
           dbi.stream(txn, KeyRange.closedBackward(bb(4), bb(2)))) {
         assertThat(keys(stream)).containsExactly(4, 3, 2);
       }
@@ -94,24 +93,24 @@ final class DbiStreamTest {
 
   @Test
   void isLazyAndStopsEarly() {
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
-      assertThat(stream.map(kv -> kv.key().getInt(0)).filter(k -> k > 2).findFirst()).contains(3);
+    try (Txn txn = env.txnRead();
+        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+      assertThat(stream.map(kv -> getInt(kv.key())).filter(k -> k > 2).findFirst()).contains(3);
     }
   }
 
   @Test
   void closingTheStreamClosesItsCursor() {
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
+    try (Txn txn = env.txnWrite()) {
+      try (Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
         assertThat(stream.count()).isEqualTo(5);
       }
       // With the cursor closed, the write transaction can still be committed.
       dbi.put(txn, bb(6), bb(60));
       txn.commit();
     }
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
+    try (Txn txn = env.txnRead();
+        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.count()).isEqualTo(6);
     }
   }
@@ -120,19 +119,19 @@ final class DbiStreamTest {
   // another part of the pipeline. The JDK's iterator spliterator would, giving [5, 5, 5, 5, 5].
   @Test
   void neverSplits() {
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
+    try (Txn txn = env.txnRead();
+        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.spliterator().trySplit()).isNull();
     }
   }
 
   @Test
   void copiesCanBeSorted() {
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        Stream<CursorIterable.KeyVal<ByteBuffer>> stream = dbi.stream(txn)) {
+    try (Txn txn = env.txnRead();
+        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
       assertThat(
               stream
-                  .map(kv -> kv.key().getInt(0))
+                  .map(kv -> getInt(kv.key()))
                   .sorted(Comparator.reverseOrder())
                   .collect(Collectors.toList()))
           .containsExactly(5, 4, 3, 2, 1);

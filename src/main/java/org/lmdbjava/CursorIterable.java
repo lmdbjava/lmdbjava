@@ -29,36 +29,31 @@ import java.util.Objects;
  * as specified by a {@link KeyRange}.
  *
  * <p>An instance will create and close its own cursor.
- *
- * @param <T> buffer type
  */
-public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T>>, AutoCloseable {
+public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
 
   private final RangeComparator rangeComparator;
-  private final Cursor<T> cursor;
-  private final KeyVal<T> entry;
+  private final Cursor cursor;
+  private final KeyVal entry;
   private boolean iteratorReturned;
-  private final KeyRange<T> range;
-  private final BufferProxy<T> proxy;
+  private final KeyRange range;
 
   CursorIterable(
-      final Txn<T> txn,
-      final Dbi<T> dbi,
-      final KeyRange<T> range,
-      final Comparator<T> comparator,
-      final BufferProxy<T> proxy) {
+      final Txn txn,
+      final Dbi dbi,
+      final KeyRange range,
+      final Comparator<MemorySegment> comparator) {
     this.cursor = dbi.openCursor(txn);
     this.range = range;
-    this.proxy = proxy;
-    this.entry = new KeyVal<>();
+    this.entry = new KeyVal();
 
     try {
       if (comparator != null) {
         // User supplied Java-side comparator so use that
-        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor);
+        this.rangeComparator = new JavaRangeComparator(range, comparator, cursor);
       } else {
         // No Java-side comparator, so call down to LMDB to do the comparison
-        this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
+        this.rangeComparator = new LmdbRangeComparator(txn, dbi, cursor, range);
       }
     } catch (final RuntimeException | Error e) {
       cursor.close();
@@ -87,7 +82,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    * @return an iterator
    */
   @Override
-  public Iterator<KeyVal<T>> iterator() {
+  public Iterator<KeyVal> iterator() {
     if (iteratorReturned) {
       throw new IllegalStateException("Iterator can only be returned once");
     }
@@ -96,7 +91,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     return new RangeIterator();
   }
 
-  private final class RangeIterator implements Iterator<KeyVal<T>> {
+  private final class RangeIterator implements Iterator<KeyVal> {
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
@@ -118,7 +113,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     @Override
-    public KeyVal<T> next() {
+    public KeyVal next() {
       if (!hasNext()) {
         throw new NoSuchElementException();
       }
@@ -163,8 +158,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      * none, which {@link #withinStop()} then rejects.
      */
     private boolean positionPrefix() {
-      final T prefix = range.getStart();
-      if (proxy.isEmpty(prefix)) {
+      final MemorySegment prefix = range.getStart();
+      if (prefix.byteSize() == 0) {
         return forward ? cursor.first() : cursor.last();
       }
       if (forward) {
@@ -172,8 +167,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         return cursor.get(prefix, MDB_SET_RANGE);
       }
       // Seek to the first key after every key with the prefix, then step back onto the last one.
-      // The successor may be a per-thread scratch buffer, so it is used straight away.
-      final T successor = proxy.prefixSuccessor(prefix);
+      final MemorySegment successor = Segments.prefixSuccessor(prefix);
       if (successor != null && cursor.get(successor, MDB_SET_RANGE)) {
         return cursor.prev();
       }
@@ -211,7 +205,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private boolean withinStop() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || proxy.containsPrefix(cursor.key(), range.getStart());
+        return !prefixRange || Segments.containsPrefix(cursor.key(), range.getStart());
       }
       final int c = rangeComparator.compareToStopKey();
       if (forward) {
@@ -221,10 +215,10 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
   }
 
-  public static final class KeyVal<T> {
+  public static final class KeyVal {
 
-    private T k;
-    private T v;
+    private MemorySegment k;
+    private MemorySegment v;
 
     /** Explicitly-defined default constructor to avoid warnings. */
     public KeyVal() {}
@@ -234,7 +228,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      *
      * @return key
      */
-    public T key() {
+    public MemorySegment key() {
       return k;
     }
 
@@ -243,28 +237,28 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      *
      * @return value
      */
-    public T val() {
+    public MemorySegment val() {
       return v;
     }
 
-    void setK(final T key) {
+    void setK(final MemorySegment key) {
       this.k = key;
     }
 
-    void setV(final T val) {
+    void setV(final MemorySegment val) {
       this.v = val;
     }
   }
 
-  private static final class JavaRangeComparator<T> implements RangeComparator {
+  private static final class JavaRangeComparator implements RangeComparator {
 
-    private final Comparator<T> comparator;
-    private final Cursor<T> cursor;
-    private final T start;
-    private final T stop;
+    private final Comparator<MemorySegment> comparator;
+    private final Cursor cursor;
+    private final MemorySegment start;
+    private final MemorySegment stop;
 
     JavaRangeComparator(
-        final KeyRange<T> range, final Comparator<T> comparator, final Cursor<T> cursor) {
+        final KeyRange range, final Comparator<MemorySegment> comparator, final Cursor cursor) {
       this.comparator = comparator;
       this.cursor = cursor;
       this.start = range.getStart();
@@ -291,22 +285,18 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    * Calls down to mdb_cmp to make use of the comparator that LMDB uses for insertion order. Has a
    * very slight overhead as compared to {@link JavaRangeComparator}.
    */
-  private static class LmdbRangeComparator<T> implements RangeComparator {
+  private static class LmdbRangeComparator implements RangeComparator {
 
     private final MemorySegment txnPointer;
     private final int dbiPointer;
     private final MemorySegment cursorKeyPointer;
-    private final Key<T> startKey;
-    private final Key<T> stopKey;
+    private final Key startKey;
+    private final Key stopKey;
     private final MemorySegment startKeyPointer;
     private final MemorySegment stopKeyPointer;
 
     public LmdbRangeComparator(
-        final Txn<T> txn,
-        final Dbi<T> dbi,
-        final Cursor<T> cursor,
-        final KeyRange<T> range,
-        final BufferProxy<T> proxy) {
+        final Txn txn, final Dbi dbi, final Cursor cursor, final KeyRange range) {
       txnPointer = Objects.requireNonNull(txn).pointer();
       dbiPointer = Objects.requireNonNull(dbi).pointer();
       cursorKeyPointer = Objects.requireNonNull(cursor).keyVal().pointerKey();
@@ -314,8 +304,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
       // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.getType().isPrefix() ? null : createKey(range.getStart(), proxy);
-      stopKey = createKey(range.getStop(), proxy);
+      startKey = range.getType().isPrefix() ? null : createKey(range.getStart());
+      stopKey = createKey(range.getStop());
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
     }
@@ -331,18 +321,11 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     @Override
-    public void close() {
-      if (startKey != null) {
-        startKey.close();
-      }
-      if (stopKey != null) {
-        stopKey.close();
-      }
-    }
+    public void close() {}
 
-    private Key<T> createKey(final T keyBuffer, final BufferProxy<T> proxy) {
+    private Key createKey(final MemorySegment keyBuffer) {
       if (keyBuffer != null) {
-        final Key<T> key = proxy.key();
+        final Key key = new Key();
         key.keyIn(keyBuffer);
         return key;
       } else {

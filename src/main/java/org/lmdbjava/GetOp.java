@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 package org.lmdbjava;
 
 /**
- * Flags for use when performing a {@link Cursor#get(java.lang.Object, org.lmdbjava.GetOp)}.
+ * Flags for use when performing a {@link Cursor#get(MemorySegment, GetOp)}.
  *
  * <p>Unlike most other LMDB enums, this enum is not bit masked.
  */

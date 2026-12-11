@@ -27,7 +27,6 @@ public final class LibraryTest {
   @Test
   void coverPrivateConstructors() {
     invokePrivateConstructor(Library.class);
-    invokePrivateConstructor(UnsafeAccess.class);
   }
 
   @Test

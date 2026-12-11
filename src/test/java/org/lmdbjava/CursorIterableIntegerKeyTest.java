@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -45,6 +45,8 @@ import static org.lmdbjava.TestUtils.DB_3;
 import static org.lmdbjava.TestUtils.DB_4;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.bbNative;
+import static org.lmdbjava.TestUtils.getBytes;
+import static org.lmdbjava.TestUtils.getInt;
 import static org.lmdbjava.TestUtils.getNativeInt;
 import static org.lmdbjava.TestUtils.getNativeIntOrLong;
 import static org.lmdbjava.TestUtils.getNativeLong;
@@ -52,8 +54,7 @@ import static org.lmdbjava.TestUtils.getString;
 
 import com.google.common.primitives.UnsignedBytes;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.lang.foreign.MemorySegment;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -88,10 +89,9 @@ import org.lmdbjava.CursorIterable.KeyVal;
 public final class CursorIterableIntegerKeyTest {
 
   private static final DbiFlagSet DBI_FLAGS = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
-  private static final BufferProxy<ByteBuffer> BUFFER_PROXY = ByteBufferProxy.PROXY_OPTIMAL;
 
   private TempDir tempDir;
-  private Env<ByteBuffer> env;
+  private Env env;
   private Deque<Integer> list;
 
   @Parameter public DbiFactory dbiFactory;
@@ -99,9 +99,8 @@ public final class CursorIterableIntegerKeyTest {
   @BeforeEach
   public void before() throws IOException {
     tempDir = new TempDir();
-    final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
     env =
-        Env.create(bufferProxy)
+        Env.create()
             .setMapSize(256, ByteUnit.KIBIBYTES)
             .setMaxReaders(1)
             .setMaxDbs(3)
@@ -119,10 +118,10 @@ public final class CursorIterableIntegerKeyTest {
 
   @Test
   public void testNumericOrderLong() {
-    final Dbi<ByteBuffer> dbi = dbiFactory.factory.apply(env);
+    final Dbi dbi = dbiFactory.factory.apply(env);
 
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = dbi.openCursor(txn);
       long i = 1;
       while (true) {
         //        System.out.println("putting " + i);
@@ -138,10 +137,10 @@ public final class CursorIterableIntegerKeyTest {
     }
 
     final List<Map.Entry<Long, String>> entries = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      try (CursorIterable<ByteBuffer> iterable = dbi.iterate(txn)) {
-        for (KeyVal<ByteBuffer> keyVal : iterable) {
-          assertThat(keyVal.key().remaining()).isEqualTo(Long.BYTES);
+    try (Txn txn = env.txnRead()) {
+      try (CursorIterable iterable = dbi.iterate(txn)) {
+        for (KeyVal keyVal : iterable) {
+          assertThat(keyVal.key().byteSize()).isEqualTo(Long.BYTES);
           final String val = getString(keyVal.val());
           final long key = getNativeLong(keyVal.key());
           entries.add(new AbstractMap.SimpleEntry<>(key, val));
@@ -162,10 +161,10 @@ public final class CursorIterableIntegerKeyTest {
 
   @Test
   public void testNumericOrderInt() {
-    final Dbi<ByteBuffer> dbi = dbiFactory.factory.apply(env);
+    final Dbi dbi = dbiFactory.factory.apply(env);
 
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = dbi.openCursor(txn);
       int i = 1;
       while (true) {
         //        System.out.println("putting " + i);
@@ -181,10 +180,10 @@ public final class CursorIterableIntegerKeyTest {
     }
 
     final List<Map.Entry<Integer, String>> entries = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      try (CursorIterable<ByteBuffer> iterable = dbi.iterate(txn)) {
-        for (KeyVal<ByteBuffer> keyVal : iterable) {
-          assertThat(keyVal.key().remaining()).isEqualTo(Integer.BYTES);
+    try (Txn txn = env.txnRead()) {
+      try (CursorIterable iterable = dbi.iterate(txn)) {
+        for (KeyVal keyVal : iterable) {
+          assertThat(keyVal.key().byteSize()).isEqualTo(Integer.BYTES);
           final String val = getString(keyVal.val());
           final int key = TestUtils.getNativeInt(keyVal.key());
           entries.add(new AbstractMap.SimpleEntry<>(key, val));
@@ -206,10 +205,10 @@ public final class CursorIterableIntegerKeyTest {
 
   @Test
   public void testIntegerKeyKeySize() {
-    final Dbi<ByteBuffer> db = dbiFactory.factory.apply(env);
+    final Dbi db = dbiFactory.factory.apply(env);
     long maxIntAsLong = Integer.MAX_VALUE;
 
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+    try (Txn txn = env.txnWrite()) {
       //      System.out.println("Flags: " + db.listFlags(txn));
       int val = 0;
       db.put(txn, bbNative(0L), bb("val_" + ++val));
@@ -225,12 +224,12 @@ public final class CursorIterableIntegerKeyTest {
       db.put(txn, bbNative(Long.MAX_VALUE), bb("val_" + ++val));
       txn.commit();
     }
-    //    try (Txn<ByteBuffer> txn = env.txnRead()) {
-    //      try (CursorIterable<ByteBuffer> iterable = db.iterate(txn)) {
-    //        for (KeyVal<ByteBuffer> keyVal : iterable) {
+    //    try (Txn txn = env.txnRead()) {
+    //      try (CursorIterable iterable = db.iterate(txn)) {
+    //        for (KeyVal keyVal : iterable) {
     //          final String val = getString(keyVal.val());
     //          final long key = getNativeLong(keyVal.key());
-    //          final int remaining = keyVal.key().remaining();
+    //          final int remaining = keyVal.key().byteSize();
     //          System.out.println("key: " + key + ", val: " + val + ", remaining: " + remaining);
     //        }
     //      }
@@ -277,9 +276,9 @@ public final class CursorIterableIntegerKeyTest {
     list.addAll(asList(2, 3, 4, 5, 6, 7, 8, 9));
   }
 
-  private void populateDatabase(final Dbi<ByteBuffer> dbi) {
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final Cursor<ByteBuffer> c = dbi.openCursor(txn);
+  private void populateDatabase(final Dbi dbi) {
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = dbi.openCursor(txn);
       c.put(bbNative(2), bb(3), MDB_NOOVERWRITE);
       c.put(bbNative(4), bb(5));
       c.put(bbNative(6), bb(7));
@@ -331,9 +330,9 @@ public final class CursorIterableIntegerKeyTest {
   public void iterableOnlyReturnedOnce() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -344,13 +343,13 @@ public final class CursorIterableIntegerKeyTest {
   @Test
   public void iterate() {
     populateTestDataList();
-    final Dbi<ByteBuffer> db = getDb();
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+    final Dbi db = getDb();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = db.iterate(txn)) {
 
-      for (final KeyVal<ByteBuffer> kv : c) {
+      for (final KeyVal kv : c) {
         assertThat(getNativeInt(kv.key())).isEqualTo(list.pollFirst());
-        assertThat(kv.val().getInt()).isEqualTo(list.pollFirst());
+        assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
       }
     }
   }
@@ -358,9 +357,9 @@ public final class CursorIterableIntegerKeyTest {
   public void iteratorOnlyReturnedOnce() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -384,14 +383,14 @@ public final class CursorIterableIntegerKeyTest {
     Assertions.assertThatThrownBy(
             () -> {
               populateTestDataList();
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead();
-                  CursorIterable<ByteBuffer> c = db.iterate(txn)) {
-                final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead();
+                  CursorIterable c = db.iterate(txn)) {
+                final Iterator<KeyVal> i = c.iterator();
                 while (i.hasNext()) {
-                  final KeyVal<ByteBuffer> kv = i.next();
+                  final KeyVal kv = i.next();
                   assertThat(getNativeInt(kv.key())).isEqualTo(list.pollFirst());
-                  assertThat(kv.val().getInt()).isEqualTo(list.pollFirst());
+                  assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
                 }
                 assertThat(i.hasNext()).isEqualTo(false);
                 i.next();
@@ -417,19 +416,9 @@ public final class CursorIterableIntegerKeyTest {
   @Test
   public void openClosedBackwardTestWithGuava() {
     final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
-    final Comparator<ByteBuffer> comparator =
-        (bb1, bb2) -> {
-          final byte[] array1 = new byte[bb1.remaining()];
-          final byte[] array2 = new byte[bb2.remaining()];
-          bb1.mark();
-          bb2.mark();
-          bb1.get(array1);
-          bb2.get(array2);
-          bb1.reset();
-          bb2.reset();
-          return guava.compare(array1, array2);
-        };
-    final Dbi<ByteBuffer> guavaDbi =
+    final Comparator<MemorySegment> comparator =
+        (bb1, bb2) -> guava.compare(getBytes(bb1), getBytes(bb2));
+    final Dbi guavaDbi =
         env.createDbi()
             .setDbName(DB_1)
             .withIteratorComparator(ignored -> comparator)
@@ -454,12 +443,12 @@ public final class CursorIterableIntegerKeyTest {
 
   @Test
   public void removeOddElements() {
-    final Dbi<ByteBuffer> db = getDb();
+    final Dbi db = getDb();
     verify(db, all(), 2, 4, 6, 8);
     int idx = -1;
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      try (CursorIterable<ByteBuffer> ci = db.iterate(txn)) {
-        final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+    try (Txn txn = env.txnWrite()) {
+      try (CursorIterable ci = db.iterate(txn)) {
+        final Iterator<KeyVal> c = ci.iterator();
         while (c.hasNext()) {
           c.next();
           idx++;
@@ -476,10 +465,10 @@ public final class CursorIterableIntegerKeyTest {
   public void nextWithClosedEnvTest() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   env.close();
                   c.next();
@@ -492,12 +481,12 @@ public final class CursorIterableIntegerKeyTest {
   public void removeWithClosedEnvTest() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnWrite()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnWrite()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
-                  final KeyVal<ByteBuffer> keyVal = c.next();
+                  final KeyVal keyVal = c.next();
                   assertThat(keyVal).isNotNull();
 
                   env.close();
@@ -511,10 +500,10 @@ public final class CursorIterableIntegerKeyTest {
   public void hasNextWithClosedEnvTest() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   env.close();
                   c.hasNext();
@@ -527,10 +516,10 @@ public final class CursorIterableIntegerKeyTest {
   public void forEachRemainingWithClosedEnvTest() {
     Assertions.assertThatThrownBy(
             () -> {
-              final Dbi<ByteBuffer> db = getDb();
-              try (Txn<ByteBuffer> txn = env.txnRead()) {
-                try (CursorIterable<ByteBuffer> ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal<ByteBuffer>> c = ci.iterator();
+              final Dbi db = getDb();
+              try (Txn txn = env.txnRead()) {
+                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                  final Iterator<KeyVal> c = ci.iterator();
 
                   env.close();
                   c.forEachRemaining(keyVal -> {});
@@ -540,27 +529,25 @@ public final class CursorIterableIntegerKeyTest {
         .isInstanceOf(Env.AlreadyClosedException.class);
   }
 
-  private void verify(final KeyRange<ByteBuffer> range, final int... expected) {
+  private void verify(final KeyRange range, final int... expected) {
     // Verify using all comparator types
-    final Dbi<ByteBuffer> db = getDb();
+    final Dbi db = getDb();
     verify(range, db, expected);
   }
 
-  private void verify(
-      final Dbi<ByteBuffer> dbi, final KeyRange<ByteBuffer> range, final int... expected) {
+  private void verify(final Dbi dbi, final KeyRange range, final int... expected) {
     verify(range, dbi, expected);
   }
 
-  private void verify(
-      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi, final int... expected) {
+  private void verify(final KeyRange range, final Dbi dbi, final int... expected) {
 
     final List<Integer> results = new ArrayList<>();
 
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
-      for (final KeyVal<ByteBuffer> kv : c) {
-        final int key = kv.key().order(ByteOrder.nativeOrder()).getInt();
-        final int val = kv.val().getInt();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = dbi.iterate(txn, range)) {
+      for (final KeyVal kv : c) {
+        final int key = getNativeInt(kv.key());
+        final int val = getInt(kv.val());
         results.add(key);
         assertThat(val).isEqualTo(key + 1);
       }
@@ -572,17 +559,17 @@ public final class CursorIterableIntegerKeyTest {
     }
   }
 
-  private Dbi<ByteBuffer> getDb() {
-    final Dbi<ByteBuffer> dbi = dbiFactory.factory.apply(env);
+  private Dbi getDb() {
+    final Dbi dbi = dbiFactory.factory.apply(env);
     populateDatabase(dbi);
     return dbi;
   }
 
   private static class DbiFactory {
     private final String name;
-    private final Function<Env<ByteBuffer>, Dbi<ByteBuffer>> factory;
+    private final Function<Env, Dbi> factory;
 
-    private DbiFactory(String name, Function<Env<ByteBuffer>, Dbi<ByteBuffer>> factory) {
+    private DbiFactory(String name, Function<Env, Dbi> factory) {
       this.name = name;
       this.factory = factory;
     }
@@ -639,10 +626,10 @@ public final class CursorIterableIntegerKeyTest {
           .map(Arguments::of);
     }
 
-    private static Comparator<ByteBuffer> buildComparator(final DbiFlagSet dbiFlagSet) {
-      final Comparator<ByteBuffer> baseComparator = BUFFER_PROXY.getComparator(DBI_FLAGS);
+    private static Comparator<MemorySegment> buildComparator(final DbiFlagSet dbiFlagSet) {
+      final Comparator<MemorySegment> baseComparator = KeyComparators.forFlags(DBI_FLAGS);
       return (o1, o2) -> {
-        if (o1.remaining() != o2.remaining()) {
+        if (o1.byteSize() != o2.byteSize()) {
           // Make sure LMDB is always giving us consistent key lengths.
           Assertions.fail(
               "o1: "

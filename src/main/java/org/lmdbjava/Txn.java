@@ -28,28 +28,22 @@ import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 
-/**
- * LMDB transaction.
- *
- * @param <T> buffer type
- */
-public final class Txn<T> implements AutoCloseable {
+/** LMDB transaction. */
+public final class Txn implements AutoCloseable {
 
-  private final KeyVal<T> keyVal;
-  private final Txn<T> parent;
-  private final BufferProxy<T> proxy;
+  private final KeyVal keyVal;
+  private final Txn parent;
   private final MemorySegment ptr;
   private final boolean readOnly;
-  private final Env<T> env;
-  private Txn<T> child;
+  private final Env env;
+  private Txn child;
   private State state;
   private TxnCounter.Stripe stripe;
 
-  Txn(final Env<T> env, final Txn<T> parent, final BufferProxy<T> proxy, final TxnFlagSet flags) {
+  Txn(final Env env, final Txn parent, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
       Objects.requireNonNull(flags);
     }
-    this.proxy = proxy;
     this.readOnly = flags.isSet(MDB_RDONLY_TXN);
     if (env.isReadOnly() && !this.readOnly) {
       throw new EnvIsReadOnly();
@@ -66,7 +60,7 @@ public final class Txn<T> implements AutoCloseable {
       stripe = env.txnCounter().acquire();
     }
     try {
-      this.keyVal = proxy.keyVal();
+      this.keyVal = KeyVal.obtain();
     } catch (final RuntimeException | Error e) {
       release();
       throw e;
@@ -107,9 +101,6 @@ public final class Txn<T> implements AutoCloseable {
   /**
    * Closes this transaction by aborting if not already committed. As with {@link #abort()}, any
    * open child transaction is then done.
-   *
-   * <p>Closing the transaction will invoke {@link BufferProxy#deallocate(java.lang.Object)} for
-   * each read-only buffer (ie the key and value).
    */
   @Override
   public void close() {
@@ -165,7 +156,7 @@ public final class Txn<T> implements AutoCloseable {
    *
    * @return the parent transaction (may be null)
    */
-  public Txn<T> getParent() {
+  public Txn getParent() {
     return parent;
   }
 
@@ -186,7 +177,7 @@ public final class Txn<T> implements AutoCloseable {
    *
    * @return the key buffer (never null)
    */
-  public T key() {
+  public MemorySegment key() {
     return keyVal.key();
   }
 
@@ -242,7 +233,7 @@ public final class Txn<T> implements AutoCloseable {
    *
    * @return the value buffer (never null)
    */
-  public T val() {
+  public MemorySegment val() {
     return keyVal.val();
   }
 
@@ -258,7 +249,7 @@ public final class Txn<T> implements AutoCloseable {
     }
   }
 
-  void checkEnv(final Env<T> expected) {
+  void checkEnv(final Env expected) {
     if (env != expected) {
       throw new IllegalArgumentException("Transaction belongs to another Env");
     }
@@ -281,7 +272,7 @@ public final class Txn<T> implements AutoCloseable {
 
   private void end() {
     state = DONE;
-    final Txn<T> open = child;
+    final Txn open = child;
     if (open != null) {
       open.end();
       open.release();
@@ -291,12 +282,12 @@ public final class Txn<T> implements AutoCloseable {
     }
   }
 
-  KeyVal<T> kv() {
+  KeyVal kv() {
     return keyVal;
   }
 
-  KeyVal<T> newKeyVal() {
-    return proxy.keyVal();
+  KeyVal newKeyVal() {
+    return KeyVal.obtain();
   }
 
   MemorySegment pointer() {

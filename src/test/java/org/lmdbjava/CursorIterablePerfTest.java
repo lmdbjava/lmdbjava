@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,7 +22,7 @@ import static org.lmdbjava.PutFlags.MDB_APPEND;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.TestUtils.bb;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,16 +38,15 @@ class CursorIterablePerfTest {
   private static final int ITERATIONS = 100_000;
 
   private TempDir tempDir;
-  private final List<Dbi<ByteBuffer>> dbs = new ArrayList<>();
+  private final List<Dbi> dbs = new ArrayList<>();
   private final List<Integer> data = new ArrayList<>(ITERATIONS);
-  private Env<ByteBuffer> env;
+  private Env env;
 
   @BeforeEach
   public void before() {
     tempDir = new TempDir();
-    final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
     env =
-        create(bufferProxy)
+        create()
             .setMapSize(1, ByteUnit.GIBIBYTES)
             .setMaxReaders(1)
             .setMaxDbs(3)
@@ -56,14 +55,14 @@ class CursorIterablePerfTest {
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
-    Dbi<ByteBuffer> dbJavaComparator =
+    Dbi dbJavaComparator =
         env.createDbi()
             .setDbName("JavaComparator")
             .withDefaultComparator()
             .setDbiFlags(dbiFlagSet)
             .open();
     // Use LMDB comparator for start/stop keys
-    Dbi<ByteBuffer> dbLmdbComparator =
+    Dbi dbLmdbComparator =
         env.createDbi()
             .setDbName("LmdbComparator")
             .withNativeComparator()
@@ -71,10 +70,10 @@ class CursorIterablePerfTest {
             .open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
-    Dbi<ByteBuffer> dbCallbackComparator =
+    Dbi dbCallbackComparator =
         env.createDbi()
             .setDbName("CallBackComparator")
-            .withCallbackComparator(bufferProxy::getComparator)
+            .withCallbackComparator(KeyComparators::forFlags)
             .setDbiFlags(dbiFlagSet)
             .open();
 
@@ -113,10 +112,10 @@ class CursorIterablePerfTest {
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
 
-      for (final Dbi<ByteBuffer> db : dbs) {
+      for (final Dbi db : dbs) {
         // Clean out the db first
-        try (Txn<ByteBuffer> txn = env.txnWrite();
-            final Cursor<ByteBuffer> cursor = db.openCursor(txn)) {
+        try (Txn txn = env.txnWrite();
+            final Cursor cursor = db.openCursor(txn)) {
           while (cursor.next()) {
             cursor.delete();
           }
@@ -124,7 +123,7 @@ class CursorIterablePerfTest {
 
         final String dbName = db.getNameAsString(StandardCharsets.UTF_8);
         final Instant start = Instant.now();
-        try (Txn<ByteBuffer> txn = env.txnWrite()) {
+        try (Txn txn = env.txnWrite()) {
           for (final Integer i : data) {
             if (randomOrder) {
               db.put(txn, bb(i), bb(i + 1), MDB_NOOVERWRITE);
@@ -158,22 +157,22 @@ class CursorIterablePerfTest {
 
   public void comparePerf(final boolean randomOrder) {
     populateDatabases(randomOrder);
-    final ByteBuffer startKeyBuf = bb(data.get(0));
-    final ByteBuffer stopKeyBuf = bb(data.get(data.size() - 1));
-    final KeyRange<ByteBuffer> keyRange = KeyRange.closed(startKeyBuf, stopKeyBuf);
+    final MemorySegment startKeyBuf = bb(data.get(0));
+    final MemorySegment stopKeyBuf = bb(data.get(data.size() - 1));
+    final KeyRange keyRange = KeyRange.closed(startKeyBuf, stopKeyBuf);
 
     System.out.println("\nIterating over all entries");
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
-      for (final Dbi<ByteBuffer> db : dbs) {
+      for (final Dbi db : dbs) {
         final String dbName = db.getNameAsString();
 
         final Instant start = Instant.now();
         int cnt = 0;
         // Exercise the stop key comparator on every entry
-        try (Txn<ByteBuffer> txn = env.txnRead();
-            CursorIterable<ByteBuffer> cursorIterable = db.iterate(txn, keyRange)) {
-          for (final CursorIterable.KeyVal<ByteBuffer> ignored : cursorIterable) {
+        try (Txn txn = env.txnRead();
+            CursorIterable cursorIterable = db.iterate(txn, keyRange)) {
+          for (final CursorIterable.KeyVal ignored : cursorIterable) {
             cnt++;
           }
         }

@@ -15,28 +15,26 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
-import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
 
 import com.google.common.primitives.SignedBytes;
 import com.google.common.primitives.UnsignedBytes;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 
 /** Tests comparator functions are consistent across buffers. */
@@ -61,23 +59,17 @@ public final class ComparatorTest {
         ParameterDeclarations parameters, ExtensionContext context) {
       return Stream.of(
           Arguments.argumentSet("StringRunner", new StringRunner()),
-          Arguments.argumentSet("ByteArrayRunner", new ByteArrayRunner()),
-          Arguments.argumentSet("UnsignedByteArrayRunner", new UnsignedByteArrayRunner()),
-          Arguments.argumentSet("ByteBufferRunner", new ByteBufferRunner()),
+          Arguments.argumentSet("HeapSegmentRunner", new HeapSegmentRunner()),
+          Arguments.argumentSet("NativeSegmentRunner", new NativeSegmentRunner()),
           Arguments.argumentSet("GuavaUnsignedBytes", new GuavaUnsignedBytes()),
           Arguments.argumentSet("GuavaSignedBytes", new GuavaSignedBytes()));
     }
   }
 
-  @ParameterizedTest
-  @MethodSource("proxies")
-  void reverseKeyHasNoJavaComparator(final BufferProxy<?> proxy) {
-    assertThatThrownBy(() -> proxy.getComparator(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY)))
+  @Test
+  void reverseKeyHasNoJavaComparator() {
+    assertThatThrownBy(() -> KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY)))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  static Stream<BufferProxy<?>> proxies() {
-    return Stream.of(PROXY_OPTIMAL, PROXY_SAFE, PROXY_BA);
   }
 
   private static byte[] buffer(final int... bytes) {
@@ -139,69 +131,34 @@ public final class ComparatorTest {
     assertThat(TestUtils.compare(comparator, LLLLLLLX, LLLLLLLX)).isEqualTo(EQUAL_TO);
   }
 
-  /** Tests {@link ByteArrayProxy}. */
-  private static final class ByteArrayRunner implements ComparatorRunner {
+  /** Tests {@link KeyComparators#lexicographic()} on heap segments. */
+  private static final class HeapSegmentRunner implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<byte[]> c = PROXY_BA.getComparator();
-      return c.compare(o1, o2);
+      return KeyComparators.lexicographic()
+          .compare(MemorySegment.ofArray(o1), MemorySegment.ofArray(o2));
     }
   }
 
-  /** Tests {@link ByteArrayProxy} (unsigned). */
-  private static final class UnsignedByteArrayRunner implements ComparatorRunner {
+  /** Tests {@link KeyComparators#lexicographic()} on slices of larger native segments. */
+  private static final class NativeSegmentRunner implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<byte[]> c = PROXY_BA.getComparator();
-      return c.compare(o1, o2);
-    }
-  }
-
-  /** Tests {@link ByteBufferProxy}. */
-  private static final class ByteBufferRunner implements ComparatorRunner {
-
-    @Override
-    public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<ByteBuffer> c = PROXY_OPTIMAL.getComparator();
-
-      // Convert arrays to buffers that are larger than the array, with
-      // limit set at the array length. One buffer bigger than the other.
-      ByteBuffer o1b = arrayToBuffer(o1, o1.length * 3);
-      ByteBuffer o2b = arrayToBuffer(o2, o2.length * 2);
-      final int result = c.compare(o1b, o2b);
-
-      // Now swap which buffer is bigger
-      o1b = arrayToBuffer(o1, o1.length * 2);
-      o2b = arrayToBuffer(o2, o2.length * 3);
-      final int result2 = c.compare(o1b, o2b);
-
-      assertThat(result2).isEqualTo(result);
-
-      // Now try with buffers sized to the array.
-      o1b = ByteBuffer.wrap(o1);
-      o2b = ByteBuffer.wrap(o2);
-      final int result3 = c.compare(o1b, o2b);
-
-      assertThat(result3).isEqualTo(result);
-
+      final Comparator<MemorySegment> c = KeyComparators.lexicographic();
+      final int result = c.compare(slice(o1, o1.length * 3), slice(o2, o2.length * 2));
+      assertThat(c.compare(slice(o1, o1.length * 2), slice(o2, o2.length * 3))).isEqualTo(result);
+      assertThat(c.compare(TestUtils.bb(o1), TestUtils.bb(o2))).isEqualTo(result);
       return result;
     }
 
-    private ByteBuffer arrayToBuffer(final byte[] arr, final int bufferCapacity) {
-      if (bufferCapacity < arr.length) {
-        throw new IllegalArgumentException("bufferCapacity < arr.length");
-      }
-      final byte[] newArr = Arrays.copyOf(arr, bufferCapacity);
-      final ByteBuffer byteBuffer = ByteBuffer.wrap(newArr);
-      byteBuffer.limit(arr.length);
-      byteBuffer.position(0);
-      return byteBuffer;
+    private static MemorySegment slice(final byte[] arr, final int capacity) {
+      final MemorySegment segment = Arena.ofAuto().allocate(Math.max(1, capacity));
+      MemorySegment.copy(arr, 0, segment, JAVA_BYTE, 0, arr.length);
+      return segment.asSlice(0, arr.length);
     }
   }
-
-  /** Tests {@link DirectBufferProxy}. */
 
   /** Tests using Guava's {@link SignedBytes} comparator. */
   private static final class GuavaSignedBytes implements ComparatorRunner {

@@ -17,10 +17,11 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.lmdbjava.TestUtils.bb;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,25 +59,20 @@ final class DbiStreamCharacteristicsTest {
                 .isInstanceOf(IllegalStateException.class));
   }
 
-  private void withStreamSpliterator(
-      final Consumer<Spliterator<CursorIterable.KeyVal<ByteBuffer>>> assertion) {
+  private void withStreamSpliterator(final Consumer<Spliterator<CursorIterable.KeyVal>> assertion) {
     try {
       final Path path = Files.createTempDirectory("lmdb");
-      try (final Env<ByteBuffer> env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).open(path)) {
-        final Dbi<ByteBuffer> dbi =
-            env.openDbi("test".getBytes(StandardCharsets.UTF_8), DbiFlags.MDB_CREATE);
-        try (final Txn<ByteBuffer> txn = env.txnWrite()) {
-          final ByteBuffer value = ByteBuffer.allocateDirect(0);
+      try (final Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).open(path)) {
+        final Dbi dbi = env.openDbi("test".getBytes(StandardCharsets.UTF_8), DbiFlags.MDB_CREATE);
+        try (final Txn txn = env.txnWrite()) {
+          final MemorySegment value = bb(new byte[0]);
           for (int i = 0; i < 5; i++) {
-            final ByteBuffer key = ByteBuffer.allocateDirect(Integer.BYTES);
-            key.putInt(i).flip();
-            dbi.put(txn, key, value);
+            dbi.put(txn, bb(i), value);
           }
           txn.commit();
         }
-        try (final Txn<ByteBuffer> txn = env.txnRead()) {
-          try (final Stream<CursorIterable.KeyVal<ByteBuffer>> stream =
-              dbi.stream(txn, KeyRange.all())) {
+        try (final Txn txn = env.txnRead()) {
+          try (final Stream<CursorIterable.KeyVal> stream = dbi.stream(txn, KeyRange.all())) {
             assertion.accept(stream.spliterator());
           }
         }

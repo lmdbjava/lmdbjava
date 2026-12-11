@@ -17,10 +17,10 @@ package org.lmdbjava;
 
 import static java.lang.Boolean.getBoolean;
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
@@ -29,7 +29,6 @@ import static org.lmdbjava.ResultCodeMapper.checkRc;
 import java.io.File;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -60,10 +59,8 @@ import org.lmdbjava.DbiBuilder.ComparatorFactory;
  * environment with open transactions. These checks are a diagnostic aid, not a guarantee, and may
  * be disabled with the {@link #DISABLE_CHECKS_PROP} system property. The caller remains responsible
  * for not closing an environment while it is in use.
- *
- * @param <T> buffer type
  */
-public final class Env<T> implements AutoCloseable {
+public final class Env implements AutoCloseable {
 
   /** Java system property name that can be set to disable optional checks. */
   public static final String DISABLE_CHECKS_PROP = "lmdbjava.disable.checks";
@@ -88,20 +85,17 @@ public final class Env<T> implements AutoCloseable {
   private final Map<Integer, MemorySegment> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
-  private final BufferProxy<T> proxy;
   private final MemorySegment ptr;
   private final boolean readOnly;
   private final Path path;
   private final EnvFlagSet envFlagSet;
 
   private Env(
-      final BufferProxy<T> proxy,
       final MemorySegment ptr,
       final boolean readOnly,
       final boolean noSubDir,
       final Path path,
       final EnvFlagSet envFlagSet) {
-    this.proxy = proxy;
     this.readOnly = readOnly;
     this.noSubDir = noSubDir;
     this.ptr = ptr;
@@ -112,23 +106,12 @@ public final class Env<T> implements AutoCloseable {
   }
 
   /**
-   * Create an {@link Env} using the {@link ByteBufferProxy#PROXY_OPTIMAL}.
+   * Create an {@link Env}.
    *
    * @return the environment (never null)
    */
-  public static Builder<ByteBuffer> create() {
-    return new Builder<>(PROXY_OPTIMAL);
-  }
-
-  /**
-   * Create an {@link Env} using the passed {@link BufferProxy}.
-   *
-   * @param <T> buffer type
-   * @param proxy the proxy to use (required)
-   * @return the environment (never null)
-   */
-  public static <T> Builder<T> create(final BufferProxy<T> proxy) {
-    return new Builder<>(proxy);
+  public static Builder create() {
+    return new Builder();
   }
 
   /**
@@ -136,16 +119,15 @@ public final class Env<T> implements AutoCloseable {
    * @param size size in megabytes
    * @param flags the flags for this new environment
    * @return env the environment (never null)
-   * @deprecated Instead use {@link Env#create()} or {@link Env#create(BufferProxy)}
-   *     <p>Opens an environment with a single default database in 0664 mode using the {@link
-   *     ByteBufferProxy#PROXY_OPTIMAL}.
+   * @deprecated Instead use {@link Env#create()}
+   *     <p>Opens an environment with a single default database in 0664 mode.
    */
   @Deprecated
-  public static Env<ByteBuffer> open(final File path, final int size, final EnvFlags... flags) {
-    return new Builder<>(PROXY_OPTIMAL).setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
+  public static Env open(final File path, final int size, final EnvFlags... flags) {
+    return new Builder().setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
   }
 
-  private static <T> ComparatorFactory<T> factory(final Comparator<T> comparator) {
+  private static ComparatorFactory factory(final Comparator<MemorySegment> comparator) {
     return comparator == null ? null : flags -> comparator;
   }
 
@@ -286,15 +268,15 @@ public final class Env<T> implements AutoCloseable {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
-    try (final Txn<T> readTxn = txnRead()) {
+    try (final Txn readTxn = txnRead()) {
       final MemorySegment cursorPtr = Arena.ofAuto().allocate(ADDRESS);
       checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
-      try (final Cursor<T> cursor = new Cursor<>(cursorPtr.get(ADDRESS, 0), readTxn, this)) {
+      try (final Cursor cursor = new Cursor(cursorPtr.get(ADDRESS, 0), readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
         do {
-          final byte[] name = proxy.getBytes(cursor.key());
+          final byte[] name = cursor.key().toArray(JAVA_BYTE);
           result.add(name);
         } while (cursor.next());
       }
@@ -402,8 +384,8 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return A new builder instance for creating/opening a {@link Dbi}.
    */
-  public DbiBuilder<T> createDbi() {
-    return new DbiBuilder<>(this, proxy, readOnly);
+  public DbiBuilder createDbi() {
+    return new DbiBuilder(this, readOnly);
   }
 
   /**
@@ -419,7 +401,7 @@ public final class Env<T> implements AutoCloseable {
    *     order.
    */
   @Deprecated()
-  public Dbi<T> openDbi(final String name, final DbiFlags... flags) {
+  public Dbi openDbi(final String name, final DbiFlags... flags) {
     return openDbi(Dbi.getNameBytes(name), flags);
   }
 
@@ -439,8 +421,8 @@ public final class Env<T> implements AutoCloseable {
    *     used.
    */
   @Deprecated()
-  public Dbi<T> openDbi(
-      final String name, final Comparator<T> comparator, final DbiFlags... flags) {
+  public Dbi openDbi(
+      final String name, final Comparator<MemorySegment> comparator, final DbiFlags... flags) {
     return openDbi(Dbi.getNameBytes(name), comparator, false, flags);
   }
 
@@ -459,9 +441,9 @@ public final class Env<T> implements AutoCloseable {
    *     may significantly impact performance.
    */
   @Deprecated()
-  public Dbi<T> openDbi(
+  public Dbi openDbi(
       final String name,
-      final Comparator<T> comparator,
+      final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
     return openDbi(Dbi.getNameBytes(name), comparator, nativeCb, flags);
@@ -479,8 +461,8 @@ public final class Env<T> implements AutoCloseable {
    *     order.
    */
   @Deprecated()
-  public Dbi<T> openDbi(final byte[] name, final DbiFlags... flags) {
-    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(proxy), false, flags);
+  public Dbi openDbi(final byte[] name, final DbiFlags... flags) {
+    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(), false, flags);
   }
 
   /**
@@ -493,8 +475,8 @@ public final class Env<T> implements AutoCloseable {
    *     is not invoked from native code.
    */
   @Deprecated()
-  public Dbi<T> openDbi(
-      final byte[] name, final Comparator<T> comparator, final DbiFlags... flags) {
+  public Dbi openDbi(
+      final byte[] name, final Comparator<MemorySegment> comparator, final DbiFlags... flags) {
     return openDbi(name, comparator, false, flags);
   }
 
@@ -511,22 +493,21 @@ public final class Env<T> implements AutoCloseable {
    *     ensures the <code>Dbi</code> is available in the <code>Env</code>.
    */
   @Deprecated()
-  public Dbi<T> openDbi(
+  public Dbi openDbi(
       final byte[] name,
-      final Comparator<T> comparator,
+      final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
     return openDbiInOwnTxn(name, factory(comparator), nativeCb, flags);
   }
 
-  private Dbi<T> openDbiInOwnTxn(
+  private Dbi openDbiInOwnTxn(
       final byte[] name,
-      final ComparatorFactory<T> comparatorFactory,
+      final ComparatorFactory comparatorFactory,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
-      final Dbi<T> dbi =
-          new Dbi<>(this, txn, name, comparatorFactory, nativeCb, proxy, DbiFlagSet.of(flags));
+    try (Txn txn = readOnly ? txnRead() : txnWrite()) {
+      final Dbi dbi = new Dbi(this, txn, name, comparatorFactory, nativeCb, DbiFlagSet.of(flags));
       txn.commit(); // even RO Txns require a commit to retain Dbi in Env
       return dbi;
     }
@@ -556,13 +537,13 @@ public final class Env<T> implements AutoCloseable {
    *     threads.
    */
   @Deprecated()
-  public Dbi<T> openDbi(
-      final Txn<T> txn,
+  public Dbi openDbi(
+      final Txn txn,
       final byte[] name,
-      final Comparator<T> comparator,
+      final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    return new Dbi<>(this, txn, name, factory(comparator), nativeCb, proxy, DbiFlagSet.of(flags));
+    return new Dbi(this, txn, name, factory(comparator), nativeCb, DbiFlagSet.of(flags));
   }
 
   /**
@@ -603,9 +584,9 @@ public final class Env<T> implements AutoCloseable {
    *     <p>Obtain a transaction with the requested parent and flags.
    */
   @Deprecated
-  public Txn<T> txn(final Txn<T> parent, final TxnFlags... flags) {
+  public Txn txn(final Txn parent, final TxnFlags... flags) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, TxnFlagSet.of(flags));
+    return new Txn(this, parent, TxnFlagSet.of(flags));
   }
 
   /**
@@ -619,9 +600,9 @@ public final class Env<T> implements AutoCloseable {
    * @return a transaction (never null)
    * @throws Txn.NotReadyException if the parent has been committed or aborted
    */
-  public Txn<T> txn(final Txn<T> parent) {
+  public Txn txn(final Txn parent) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, TxnFlagSet.EMPTY);
+    return new Txn(this, parent, TxnFlagSet.EMPTY);
   }
 
   /**
@@ -638,9 +619,9 @@ public final class Env<T> implements AutoCloseable {
    * @return a transaction (never null)
    * @throws Txn.NotReadyException if the parent has been committed or aborted
    */
-  public Txn<T> txn(final Txn<T> parent, final TxnFlagSet flags) {
+  public Txn txn(final Txn parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, flags != null ? flags : TxnFlagSet.EMPTY);
+    return new Txn(this, parent, flags != null ? flags : TxnFlagSet.EMPTY);
   }
 
   /**
@@ -648,9 +629,9 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return a read-only transaction
    */
-  public Txn<T> txnRead() {
+  public Txn txnRead() {
     checkNotClosed();
-    return new Txn<>(this, null, proxy, TxnFlags.MDB_RDONLY_TXN);
+    return new Txn(this, null, TxnFlags.MDB_RDONLY_TXN);
   }
 
   /**
@@ -658,24 +639,25 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return a read-write transaction
    */
-  public Txn<T> txnWrite() {
+  public Txn txnWrite() {
     checkNotClosed();
-    return new Txn<>(this, null, proxy, TxnFlagSet.EMPTY);
+    return new Txn(this, null, TxnFlagSet.EMPTY);
   }
 
   /**
    * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
    * throws.
    *
-   * <p>Buffers obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
-   * Object)}, point into LMDB-owned memory that is only valid until the transaction closes, so copy
-   * any data needed afterwards inside {@code work}. {@code byte[]} buffers are already copies.
+   * <p>Segments obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
+   * MemorySegment)}, point into LMDB-owned memory that is only valid until the transaction closes,
+   * so copy any data needed afterwards inside {@code work}. {@code byte[]} buffers are already
+   * copies.
    *
    * @param work the work to run (not null)
    */
-  public void read(final Consumer<Txn<T>> work) {
+  public void read(final Consumer<Txn> work) {
     requireNonNull(work);
-    try (Txn<T> txn = txnRead()) {
+    try (Txn txn = txnRead()) {
       work.accept(txn);
     }
   }
@@ -685,17 +667,17 @@ public final class Env<T> implements AutoCloseable {
    * throws, and returns its result.
    *
    * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
-   * value returned by {@link Dbi#get(Txn, Object)}: that memory is only valid until the transaction
-   * closes, which happens before this method returns. Return a copy instead. {@code byte[]} buffers
-   * are already copies.
+   * value returned by {@link Dbi#get(Txn, MemorySegment)}: that memory is only valid until the
+   * transaction closes, which happens before this method returns. Return a copy instead. {@code
+   * byte[]} buffers are already copies.
    *
    * @param work the work to run (not null)
    * @param <R> result type
    * @return the result of {@code work}
    */
-  public <R> R readValue(final Function<Txn<T>, R> work) {
+  public <R> R readValue(final Function<Txn, R> work) {
     requireNonNull(work);
-    try (Txn<T> txn = txnRead()) {
+    try (Txn txn = txnRead()) {
       return work.apply(txn);
     }
   }
@@ -709,9 +691,9 @@ public final class Env<T> implements AutoCloseable {
    *
    * @param work the work to run (not null)
    */
-  public void write(final Consumer<Txn<T>> work) {
+  public void write(final Consumer<Txn> work) {
     requireNonNull(work);
-    try (Txn<T> txn = txnWrite()) {
+    try (Txn txn = txnWrite()) {
       work.accept(txn);
       commitIfReady(txn);
     }
@@ -730,16 +712,16 @@ public final class Env<T> implements AutoCloseable {
    * @param <R> result type
    * @return the result of {@code work}
    */
-  public <R> R writeValue(final Function<Txn<T>, R> work) {
+  public <R> R writeValue(final Function<Txn, R> work) {
     requireNonNull(work);
-    try (Txn<T> txn = txnWrite()) {
+    try (Txn txn = txnWrite()) {
       final R result = work.apply(txn);
       commitIfReady(txn);
       return result;
     }
   }
 
-  private static void commitIfReady(final Txn<?> txn) {
+  private static void commitIfReady(final Txn txn) {
     if (txn.getState() == Txn.State.READY) {
       txn.commit();
     }
@@ -867,12 +849,8 @@ public final class Env<T> implements AutoCloseable {
     }
   }
 
-  /**
-   * Builder for configuring and opening Env.
-   *
-   * @param <T> buffer type
-   */
-  public static final class Builder<T> {
+  /** Builder for configuring and opening Env. */
+  public static final class Builder {
 
     static final int MAX_READERS_DEFAULT = 126;
     static final long MAP_SIZE_DEFAULT = ByteUnit.MEBIBYTES.toBytes(1);
@@ -882,15 +860,11 @@ public final class Env<T> implements AutoCloseable {
     private int maxDbs = 1;
     private int maxReaders = MAX_READERS_DEFAULT;
     private boolean opened;
-    private final BufferProxy<T> proxy;
     private int mode = POSIX_MODE_DEFAULT;
     private final AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> flagSetBuilder =
         EnvFlagSet.builder();
 
-    Builder(final BufferProxy<T> proxy) {
-      requireNonNull(proxy);
-      this.proxy = proxy;
-    }
+    Builder() {}
 
     /**
      * Opens the environment.
@@ -903,7 +877,7 @@ public final class Env<T> implements AutoCloseable {
      *     and {@link Builder#setEnvFlags(EnvFlags...)}.
      */
     @Deprecated
-    public Env<T> open(final File path, final int mode, final EnvFlags... flags) {
+    public Env open(final File path, final int mode, final EnvFlags... flags) {
       setFilePermissions(mode);
       setEnvFlags(flags);
       return open(requireNonNull(path).toPath());
@@ -917,7 +891,7 @@ public final class Env<T> implements AutoCloseable {
      * @deprecated Instead use {@link Builder#open(Path)}
      */
     @Deprecated
-    public Env<T> open(final File path) {
+    public Env open(final File path) {
       return open(requireNonNull(path).toPath());
     }
 
@@ -931,7 +905,7 @@ public final class Env<T> implements AutoCloseable {
      *     Builder#setEnvFlags(EnvFlags...)}.
      */
     @Deprecated
-    public Env<T> open(final File path, final EnvFlags... flags) {
+    public Env open(final File path, final EnvFlags... flags) {
       setEnvFlags(flags);
       return open(requireNonNull(path).toPath());
     }
@@ -942,7 +916,7 @@ public final class Env<T> implements AutoCloseable {
      * @param path file system destination
      * @return an environment ready for use
      */
-    public Env<T> open(final Path path) {
+    public Env open(final Path path) {
       requireNonNull(path);
       if (opened) {
         throw new AlreadyOpenException();
@@ -965,7 +939,7 @@ public final class Env<T> implements AutoCloseable {
           final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
           checkRc(LIB.mdb_env_open(ptr, nativePath, flags.getMask(), mode));
         }
-        return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
+        return new Env(ptr, readOnly, noSubDir, path, flags);
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
         throw e;
@@ -978,7 +952,7 @@ public final class Env<T> implements AutoCloseable {
      * @param mapSize new limit in bytes
      * @return the builder
      */
-    public Builder<T> setMapSize(final long mapSize) {
+    public Builder setMapSize(final long mapSize) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -996,7 +970,7 @@ public final class Env<T> implements AutoCloseable {
      * @param byteUnit The unit that mapSize is in.
      * @return the builder
      */
-    public Builder<T> setMapSize(final long mapSize, final ByteUnit byteUnit) {
+    public Builder setMapSize(final long mapSize, final ByteUnit byteUnit) {
       requireNonNull(byteUnit);
       if (mapSize < 0) {
         throw new IllegalArgumentException("Negative value; overflow?");
@@ -1010,7 +984,7 @@ public final class Env<T> implements AutoCloseable {
      * @param dbs new limit
      * @return the builder
      */
-    public Builder<T> setMaxDbs(final int dbs) {
+    public Builder setMaxDbs(final int dbs) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -1024,7 +998,7 @@ public final class Env<T> implements AutoCloseable {
      * @param readers new limit
      * @return the builder
      */
-    public Builder<T> setMaxReaders(final int readers) {
+    public Builder setMaxReaders(final int readers) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -1039,7 +1013,7 @@ public final class Env<T> implements AutoCloseable {
      * @param mode Unix permissions to set on created files and semaphores
      * @return the builder
      */
-    public Builder<T> setFilePermissions(final int mode) {
+    public Builder setFilePermissions(final int mode) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -1054,7 +1028,7 @@ public final class Env<T> implements AutoCloseable {
      *     being set.
      * @return this builder instance.
      */
-    public Builder<T> setEnvFlags(final Collection<EnvFlags> envFlags) {
+    public Builder setEnvFlags(final Collection<EnvFlags> envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
         envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
@@ -1069,7 +1043,7 @@ public final class Env<T> implements AutoCloseable {
      *     being set.
      * @return this builder instance.
      */
-    public Builder<T> setEnvFlags(final EnvFlags... envFlags) {
+    public Builder setEnvFlags(final EnvFlags... envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
         Arrays.stream(envFlags).filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
@@ -1084,7 +1058,7 @@ public final class Env<T> implements AutoCloseable {
      *     flags being set.
      * @return this builder instance.
      */
-    public Builder<T> setEnvFlags(final EnvFlagSet envFlagSet) {
+    public Builder setEnvFlags(final EnvFlagSet envFlagSet) {
       flagSetBuilder.clear();
       if (envFlagSet != null) {
         this.flagSetBuilder.setFlags(envFlagSet.getFlags());
@@ -1098,7 +1072,7 @@ public final class Env<T> implements AutoCloseable {
      * @param envFlag The flag to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
      */
-    public Builder<T> addEnvFlag(final EnvFlags envFlag) {
+    public Builder addEnvFlag(final EnvFlags envFlag) {
       this.flagSetBuilder.addFlag(envFlag);
       return this;
     }
@@ -1109,7 +1083,7 @@ public final class Env<T> implements AutoCloseable {
      * @param envFlagSet The set of flags to add to any existing flags. A null value is a no-op.
      * @return this builder instance.
      */
-    public Builder<T> addEnvFlags(final EnvFlagSet envFlagSet) {
+    public Builder addEnvFlags(final EnvFlagSet envFlagSet) {
       if (envFlagSet != null) {
         flagSetBuilder.addFlags(envFlagSet.getFlags());
       }
@@ -1123,7 +1097,7 @@ public final class Env<T> implements AutoCloseable {
      *     a no-op.
      * @return this builder instance.
      */
-    public Builder<T> addEnvFlags(final Collection<EnvFlags> envFlags) {
+    public Builder addEnvFlags(final Collection<EnvFlags> envFlags) {
       if (envFlags != null) {
         flagSetBuilder.addFlags(envFlags);
       }

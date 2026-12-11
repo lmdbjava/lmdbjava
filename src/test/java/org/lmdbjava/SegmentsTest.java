@@ -16,29 +16,22 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
+import static org.lmdbjava.TestUtils.getBytes;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Unit tests for the prefix helpers {@link BufferProxy#containsPrefix} and {@link
- * BufferProxy#prefixSuccessor} across every {@link BufferProxy} implementation.
- *
- * <p>These methods back the (reverse) prefix iteration added for gh-269 but had no direct unit
- * coverage. Buffers are built in big-endian order (the default), so the "least significant byte" is
- * the last byte, matching the byte-array behaviour.
- */
-final class BufferProxyPrefixTest {
+/** Tests {@link Segments#containsPrefix} and {@link Segments#prefixSuccessor}. */
+final class SegmentsTest {
 
   static Stream<Arguments> proxies() {
     return Stream.of(
-        Arguments.argumentSet("ByteArrayProxy", new ByteArrayAdapter()),
-        Arguments.argumentSet("ByteBufferProxy", new ByteBufferAdapter()));
+        Arguments.argumentSet("native", new Adapter(TestUtils::bb)),
+        Arguments.argumentSet("heap", new Adapter(MemorySegment::ofArray)));
   }
 
   private static byte[] bytes(final int... values) {
@@ -107,54 +100,14 @@ final class BufferProxyPrefixTest {
     assertThat(adapter.increment(bytes())).isNull();
   }
 
-  /** Abstracts buffer construction so the same assertions run against every proxy type. */
-  interface Adapter {
+  private record Adapter(Function<byte[], MemorySegment> segment) {
 
-    boolean containsPrefix(byte[] buffer, byte[] prefix);
-
-    /**
-     * @return the incremented bytes, or null if the proxy returned null.
-     */
-    byte[] increment(byte[] buffer);
-  }
-
-  private static final class ByteArrayAdapter implements Adapter {
-
-    @Override
-    public boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
-      return PROXY_BA.containsPrefix(buffer, prefix);
+    boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
+      return Segments.containsPrefix(segment.apply(buffer), segment.apply(prefix));
     }
 
-    @Override
-    public byte[] increment(final byte[] buffer) {
-      return PROXY_BA.prefixSuccessor(buffer);
-    }
-  }
-
-  private static final class ByteBufferAdapter implements Adapter {
-
-    private static ByteBuffer bb(final byte[] bytes) {
-      final ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length);
-      buffer.put(bytes);
-      buffer.flip();
-      return buffer;
-    }
-
-    @Override
-    public boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
-      return PROXY_OPTIMAL.containsPrefix(bb(buffer), bb(prefix));
-    }
-
-    @Override
-    public byte[] increment(final byte[] buffer) {
-      final ByteBuffer result = PROXY_OPTIMAL.prefixSuccessor(bb(buffer));
-      if (result == null) {
-        return null;
-      }
-      final ByteBuffer dup = result.duplicate();
-      final byte[] out = new byte[dup.remaining()];
-      dup.get(out);
-      return out;
+    byte[] increment(final byte[] buffer) {
+      return getBytes(Segments.prefixSuccessor(segment.apply(buffer)));
     }
   }
 }

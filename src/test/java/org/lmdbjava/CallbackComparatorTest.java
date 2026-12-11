@@ -20,9 +20,10 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.ref.WeakReference;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -32,39 +33,37 @@ import org.junit.jupiter.api.Test;
 /** Test callback comparators outlive the {@link Dbi} that set them. */
 public final class CallbackComparatorTest {
 
-  private static final Comparator<ByteBuffer> NATURAL =
-      ByteBufferProxy.PROXY_OPTIMAL.getComparator();
+  private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
 
   @Test
   void callbackOutlivesItsDbi() throws InterruptedException {
     try (TempDir tempDir = new TempDir();
-        Env<ByteBuffer> env =
+        Env env =
             create()
                 .setMapSize(4, ByteUnit.MEBIBYTES)
                 .setMaxDbs(40)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final WeakReference<Dbi<ByteBuffer>> reversed =
+      final WeakReference<Dbi> reversed =
           new WeakReference<>(open(env, "reversed", NATURAL.reversed()));
       for (int i = 0; i < 20 && reversed.get() != null; i++) {
         System.gc();
         Thread.sleep(50);
       }
-      final List<Dbi<ByteBuffer>> natural = new ArrayList<>();
+      final List<Dbi> natural = new ArrayList<>();
       for (int i = 0; i < 30; i++) {
         System.gc();
         natural.add(open(env, "natural" + i, NATURAL));
       }
 
-      final Dbi<ByteBuffer> again =
-          env.createDbi().setDbName("reversed").withDefaultComparator().open();
+      final Dbi again = env.createDbi().setDbName("reversed").withDefaultComparator().open();
       for (int i = 0; i < 200; i++) {
         again.put(bb(i), bb(i));
       }
-      try (Txn<ByteBuffer> txn = env.txnRead();
-          Cursor<ByteBuffer> cursor = again.openCursor(txn)) {
+      try (Txn txn = env.txnRead();
+          Cursor cursor = again.openCursor(txn)) {
         assertThat(cursor.first()).isTrue();
-        assertThat(cursor.key().getInt(0)).isEqualTo(199);
+        assertThat(getInt(cursor.key())).isEqualTo(199);
       }
       assertThat(natural).hasSize(30);
     }
@@ -73,20 +72,20 @@ public final class CallbackComparatorTest {
   @Test
   void getDbiNamesKeepsUnnamedCallback() {
     try (TempDir tempDir = new TempDir();
-        Env<ByteBuffer> env =
+        Env env =
             create()
                 .setMapSize(4, ByteUnit.MEBIBYTES)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi<ByteBuffer> db =
+      final Dbi db =
           env.createDbi().withoutDbName().withCallbackComparator(f -> NATURAL.reversed()).open();
       db.put(bb(0), bb(0));
       env.getDbiNames();
       db.put(bb(1), bb(1));
-      try (Txn<ByteBuffer> txn = env.txnRead();
-          Cursor<ByteBuffer> cursor = db.openCursor(txn)) {
+      try (Txn txn = env.txnRead();
+          Cursor cursor = db.openCursor(txn)) {
         assertThat(cursor.first()).isTrue();
-        assertThat(cursor.key().getInt(0)).isEqualTo(1);
+        assertThat(getInt(cursor.key())).isEqualTo(1);
       }
     }
   }
@@ -94,19 +93,19 @@ public final class CallbackComparatorTest {
   @Test
   void unnamedCallbackOutlivesClose() throws InterruptedException {
     try (TempDir tempDir = new TempDir();
-        Env<ByteBuffer> env =
+        Env env =
             create()
                 .setMapSize(4, ByteUnit.MEBIBYTES)
                 .setMaxDbs(40)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
-      final Comparator<ByteBuffer> counting =
+      final Comparator<MemorySegment> counting =
           (a, b) -> {
             calls.incrementAndGet();
             return NATURAL.compare(a, b);
           };
-      final WeakReference<Dbi<ByteBuffer>> unnamed =
+      final WeakReference<Dbi> unnamed =
           new WeakReference<>(
               env.createDbi().withoutDbName().withCallbackComparator(f -> counting).open());
       for (int i = 0; i < 20; i++) {
@@ -123,8 +122,8 @@ public final class CallbackComparatorTest {
     }
   }
 
-  private static Dbi<ByteBuffer> open(
-      final Env<ByteBuffer> env, final String name, final Comparator<ByteBuffer> comparator) {
+  private static Dbi open(
+      final Env env, final String name, final Comparator<MemorySegment> comparator) {
     return env.createDbi()
         .setDbName(name)
         .withCallbackComparator(flags -> comparator)

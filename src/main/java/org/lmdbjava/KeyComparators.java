@@ -1,0 +1,105 @@
+/*
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lmdbjava;
+
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
+import static java.util.Objects.requireNonNull;
+
+import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
+
+/** {@link Comparator}s that match the orders LMDB stores keys in. */
+public final class KeyComparators {
+
+  private KeyComparators() {}
+
+  /**
+   * Compares keys as unsigned bytes, as LMDB does by default.
+   *
+   * @param o1 left operand (required)
+   * @param o2 right operand (required)
+   * @return as specified by {@link Comparable} interface
+   */
+  public static int compareLexicographically(final MemorySegment o1, final MemorySegment o2) {
+    requireNonNull(o1);
+    requireNonNull(o2);
+    final long index = o1.mismatch(o2);
+    if (index == -1) {
+      return 0;
+    }
+    if (index == o1.byteSize()) {
+      return -1;
+    }
+    if (index == o2.byteSize()) {
+      return 1;
+    }
+    return Integer.compare(
+        Byte.toUnsignedInt(o1.get(JAVA_BYTE, index)), Byte.toUnsignedInt(o2.get(JAVA_BYTE, index)));
+  }
+
+  /**
+   * Compares 4 or 8 byte unsigned integer keys in native byte order, as used by {@link
+   * DbiFlags#MDB_INTEGERKEY}.
+   *
+   * @param o1 left operand (required)
+   * @param o2 right operand (required)
+   * @return as specified by {@link Comparable} interface
+   */
+  public static int compareAsIntegerKeys(final MemorySegment o1, final MemorySegment o2) {
+    requireNonNull(o1);
+    requireNonNull(o2);
+    final long length = o1.byteSize();
+    if (length != o2.byteSize()) {
+      throw new IllegalArgumentException(
+          "Integer keys must have identical lengths, not " + length + " and " + o2.byteSize());
+    }
+    if (length == Long.BYTES) {
+      return Long.compareUnsigned(o1.get(JAVA_LONG_UNALIGNED, 0), o2.get(JAVA_LONG_UNALIGNED, 0));
+    }
+    if (length == Integer.BYTES) {
+      return Integer.compareUnsigned(o1.get(JAVA_INT_UNALIGNED, 0), o2.get(JAVA_INT_UNALIGNED, 0));
+    }
+    return compareLexicographically(o1, o2);
+  }
+
+  /**
+   * The comparator for a database with the given flags.
+   *
+   * @param dbiFlagSet the database's flags
+   * @return a comparator matching LMDB's order
+   * @throws IllegalArgumentException if {@link DbiFlags#MDB_REVERSEKEY} is set, as there is no Java
+   *     comparator for its order
+   */
+  public static Comparator<MemorySegment> forFlags(final DbiFlagSet dbiFlagSet) {
+    if (dbiFlagSet.isSet(DbiFlags.MDB_REVERSEKEY)) {
+      throw new IllegalArgumentException("No Java comparator for " + DbiFlags.MDB_REVERSEKEY);
+    }
+    return dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)
+        ? KeyComparators::compareAsIntegerKeys
+        : KeyComparators::compareLexicographically;
+  }
+
+  /**
+   * The comparator for LMDB's default key order.
+   *
+   * @return a comparator matching LMDB's default order
+   */
+  public static Comparator<MemorySegment> lexicographic() {
+    return KeyComparators::compareLexicographically;
+  }
+}

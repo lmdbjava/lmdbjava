@@ -15,6 +15,7 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
@@ -24,7 +25,7 @@ import static org.lmdbjava.KeyRange.closedOpenBackward;
 import static org.lmdbjava.KeyRange.greaterThanBackward;
 import static org.lmdbjava.TestUtils.DB_1;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,8 +41,8 @@ final class CursorIterableDupsortTest {
   private static final int[] KEYS = {0x01, 0x02, 0x80};
 
   private TempDir tempDir;
-  private Dbi<ByteBuffer> db;
-  private Env<ByteBuffer> env;
+  private Dbi db;
+  private Env env;
 
   @BeforeEach
   void beforeEach() {
@@ -51,14 +52,15 @@ final class CursorIterableDupsortTest {
   private void populate(final boolean unsigned) {
     final Path dir = tempDir.createTempDir();
     env = Env.create().setMaxDbs(1).open(dir);
-    final DbiBuilder.Stage2<ByteBuffer> stage2 = env.createDbi().setDbName(DB_1);
+    final DbiBuilder.Stage2 stage2 = env.createDbi().setDbName(DB_1);
     db =
         (unsigned
                 ? stage2.withDefaultComparator()
-                : stage2.withIteratorComparator(ignored -> ByteBuffer::compareTo))
+                : stage2.withIteratorComparator(
+                    ignored -> CursorIterableDupsortTest::compareSigned))
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
-    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+    try (Txn txn = env.txnWrite()) {
       for (final int key : KEYS) {
         for (int val = 1; val <= 3; val++) {
           db.put(txn, bb(key), bb(val));
@@ -112,20 +114,26 @@ final class CursorIterableDupsortTest {
         .containsExactly("80/3", "80/2", "80/1", "2/3", "2/2", "2/1", "1/3", "1/2", "1/1");
   }
 
-  private List<String> iterate(final KeyRange<ByteBuffer> range) {
+  private List<String> iterate(final KeyRange range) {
     final List<String> result = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> iterable = db.iterate(txn, range)) {
-      for (final KeyVal<ByteBuffer> kv : iterable) {
-        result.add(Integer.toHexString(kv.key().get(0) & 0xFF) + "/" + kv.val().get(0));
+    try (Txn txn = env.txnRead();
+        CursorIterable iterable = db.iterate(txn, range)) {
+      for (final KeyVal kv : iterable) {
+        result.add(
+            Integer.toHexString(kv.key().get(JAVA_BYTE, 0) & 0xFF)
+                + "/"
+                + kv.val().get(JAVA_BYTE, 0));
       }
     }
     return result;
   }
 
-  private static ByteBuffer bb(final int value) {
-    final ByteBuffer bb = ByteBuffer.allocateDirect(1);
-    bb.put((byte) value).flip();
-    return bb;
+  private static MemorySegment bb(final int value) {
+    return TestUtils.bb(new byte[] {(byte) value});
+  }
+
+  // Compares the single byte keys as signed values, unlike LMDB.
+  private static int compareSigned(final MemorySegment a, final MemorySegment b) {
+    return Byte.compare(a.get(JAVA_BYTE, 0), b.get(JAVA_BYTE, 0));
   }
 }

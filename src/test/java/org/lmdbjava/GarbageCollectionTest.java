@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,15 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.fail;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getBytes;
 
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -37,15 +36,15 @@ class GarbageCollectionTest {
   void buffersNotGarbageCollectedTest() {
     try (final TempDir tempDir = new TempDir()) {
       final Path dir = tempDir.createTempDir();
-      try (Env<ByteBuffer> env = Env.create().setMapSize(2_085_760_999).setMaxDbs(1).open(dir)) {
-        final Dbi<ByteBuffer> db =
+      try (Env env = Env.create().setMapSize(2_085_760_999).setMaxDbs(1).open(dir)) {
+        final Dbi db =
             env.createDbi()
                 .setDbName(DB_NAME)
                 .withDefaultComparator()
                 .setDbiFlags(MDB_CREATE)
                 .open();
 
-        try (Txn<ByteBuffer> txn = env.txnWrite()) {
+        try (Txn txn = env.txnWrite()) {
           for (int i = 0; i < 5_000; i++) {
             putBuffer(db, txn, i);
           }
@@ -63,7 +62,7 @@ class GarbageCollectionTest {
                     return 0;
                   });
           final int gcRecordWrites = Integer.getInteger("gcRecordWrites", 50);
-          try (Txn<ByteBuffer> txn = env.txnWrite()) {
+          try (Txn txn = env.txnWrite()) {
             for (int i = 0; i < gcRecordWrites; i++) {
               putBuffer(db, txn, i);
             }
@@ -72,14 +71,12 @@ class GarbageCollectionTest {
         }
 
         // Find corrupt keys
-        try (Txn<ByteBuffer> txn = env.txnRead()) {
-          try (Cursor<ByteBuffer> c = db.openCursor(txn)) {
+        try (Txn txn = env.txnRead()) {
+          try (Cursor c = db.openCursor(txn)) {
             if (c.first()) {
               do {
-                final byte[] rkey = new byte[c.key().remaining()];
-                c.key().get(rkey);
-                final byte[] rval = new byte[c.val().remaining()];
-                c.val().get(rval);
+                final byte[] rkey = getBytes(c.key());
+                final byte[] rval = getBytes(c.val());
                 final String skey = new String(rkey, UTF_8);
                 final String sval = new String(rval, UTF_8);
                 if (!skey.startsWith("Uncorruptedkey")) {
@@ -96,11 +93,7 @@ class GarbageCollectionTest {
     }
   }
 
-  private void putBuffer(final Dbi<ByteBuffer> db, final Txn<ByteBuffer> txn, final int i) {
-    final ByteBuffer key = allocateDirect(24);
-    final ByteBuffer val = allocateDirect(24);
-    key.put((KEY_PREFIX + i).getBytes(UTF_8)).flip();
-    val.put((VAL_PREFIX + i).getBytes(UTF_8)).flip();
-    db.put(txn, key, val);
+  private void putBuffer(final Dbi db, final Txn txn, final int i) {
+    db.put(txn, bb(KEY_PREFIX + i), bb(VAL_PREFIX + i));
   }
 }

@@ -15,14 +15,16 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
 import java.util.Random;
 import java.util.stream.Stream;
@@ -34,7 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 public final class ComparatorIntegerKeyTest {
 
   static Stream<Arguments> comparatorProvider() {
-    return Stream.of(Arguments.argumentSet("ByteBufferRunner", new ByteBufferRunner()));
+    return Stream.of(Arguments.argumentSet("SegmentRunner", new SegmentRunner()));
   }
 
   private static byte[] buffer(final int... bytes) {
@@ -183,84 +185,47 @@ public final class ComparatorIntegerKeyTest {
     }
   }
 
-  /** Tests {@link ByteBufferProxy}. */
-  private static final class ByteBufferRunner implements ComparatorRunner {
+  /** Tests {@link KeyComparators#forFlags} for {@link DbiFlags#MDB_INTEGERKEY}. */
+  private static final class SegmentRunner implements ComparatorRunner {
 
-    private static final Comparator<ByteBuffer> COMPARATOR =
-        PROXY_OPTIMAL.getComparator(DbiFlags.MDB_INTEGERKEY);
+    private static final Comparator<MemorySegment> COMPARATOR =
+        KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_INTEGERKEY));
 
     @Override
-    public int compare(long long1, long long2) {
-      // Convert arrays to buffers that are larger than the array, with
-      // limit set at the array length. One buffer bigger than the other.
-      ByteBuffer o1b = longToBuffer(long1, Long.BYTES * 3);
-      ByteBuffer o2b = longToBuffer(long2, Long.BYTES * 2);
-      final int result = COMPARATOR.compare(o1b, o2b);
-
-      // Now swap which buffer is bigger
-      o1b = longToBuffer(long1, Long.BYTES * 2);
-      o2b = longToBuffer(long2, Long.BYTES * 3);
-      final int result2 = COMPARATOR.compare(o1b, o2b);
-
-      assertThat(result2).isEqualTo(result);
-
-      // Now try with buffers sized to the array.
-      o1b = longToBuffer(long1, Long.BYTES);
-      o2b = longToBuffer(long2, Long.BYTES);
-      final int result3 = COMPARATOR.compare(o1b, o2b);
-
-      assertThat(result3).isEqualTo(result);
-      return result;
+    public int compare(final long long1, final long long2) {
+      return compareAll(segment(long1, Long.BYTES * 3), segment(long2, Long.BYTES * 2), Long.BYTES);
     }
 
     @Override
-    public int compare(int int1, int int2) {
-      // Convert arrays to buffers that are larger than the array, with
-      // limit set at the array length. One buffer bigger than the other.
-      ByteBuffer o1b = intToBuffer(int1, Integer.BYTES * 3);
-      ByteBuffer o2b = intToBuffer(int2, Integer.BYTES * 2);
-      final int result = COMPARATOR.compare(o1b, o2b);
+    public int compare(final int int1, final int int2) {
+      return compareAll(
+          segment(int1, Integer.BYTES * 3), segment(int2, Integer.BYTES * 2), Integer.BYTES);
+    }
 
-      // Now swap which buffer is bigger
-      o1b = intToBuffer(int1, Integer.BYTES * 2);
-      o2b = intToBuffer(int2, Integer.BYTES * 3);
-      final int result2 = COMPARATOR.compare(o1b, o2b);
-
-      assertThat(result2).isEqualTo(result);
-
-      // Now try with buffers sized to the array.
-      o1b = intToBuffer(int1, Integer.BYTES);
-      o2b = intToBuffer(int2, Integer.BYTES);
-      final int result3 = COMPARATOR.compare(o1b, o2b);
-
-      assertThat(result3).isEqualTo(result);
+    // Slices of larger segments, in native and heap memory, must all compare alike.
+    private static int compareAll(
+        final MemorySegment o1, final MemorySegment o2, final int length) {
+      final int result = COMPARATOR.compare(o1.asSlice(0, length), o2.asSlice(0, length));
+      final MemorySegment h1 = MemorySegment.ofArray(o1.toArray(JAVA_BYTE)).asSlice(0, length);
+      final MemorySegment h2 = MemorySegment.ofArray(o2.toArray(JAVA_BYTE)).asSlice(0, length);
+      assertThat(COMPARATOR.compare(h1, h2)).isEqualTo(result);
       return result;
     }
 
-    private ByteBuffer longToBuffer(final long val, final int bufferCapacity) {
-      final ByteBuffer byteBuffer = ByteBuffer.allocate(bufferCapacity);
-      byteBuffer.order(ByteOrder.nativeOrder());
-      byteBuffer.putLong(0, val);
-      byteBuffer.limit(Long.BYTES);
-      byteBuffer.position(0);
-      return byteBuffer;
+    private static MemorySegment segment(final long val, final int capacity) {
+      final MemorySegment segment = Arena.ofAuto().allocate(capacity);
+      segment.set(JAVA_LONG_UNALIGNED, 0, val);
+      return segment;
     }
 
-    private ByteBuffer intToBuffer(final int val, final int bufferCapacity) {
-      final ByteBuffer byteBuffer = ByteBuffer.allocate(bufferCapacity);
-      byteBuffer.order(ByteOrder.nativeOrder());
-      byteBuffer.putInt(0, val);
-      byteBuffer.limit(Integer.BYTES);
-      byteBuffer.position(0);
-      return byteBuffer;
+    private static MemorySegment segment(final int val, final int capacity) {
+      final MemorySegment segment = Arena.ofAuto().allocate(capacity);
+      segment.set(JAVA_INT_UNALIGNED, 0, val);
+      return segment;
     }
   }
 
-  /** Tests {@link DirectBufferProxy}. */
-
-  /** Tests {@link ByteBufProxy}. */
-
-  /** Interface that can test a {@link BufferProxy} <code>compare</code> method. */
+  /** Compares two integer keys written in native order. */
   private interface ComparatorRunner {
 
     /**
