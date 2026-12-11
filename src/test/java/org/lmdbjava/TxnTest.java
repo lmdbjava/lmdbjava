@@ -276,6 +276,14 @@ public final class TxnTest {
   }
 
   @Test
+  void txCloseAfterCommitAndEnvClosed() {
+    final Txn<ByteBuffer> txnRead = env.txnRead();
+    txnRead.commit();
+    env.close();
+    txnRead.close();
+  }
+
+  @Test
   void txCloseAgainAfterEnvClosed() {
     final Txn<ByteBuffer> txnRead = env.txnRead();
     txnRead.close();
@@ -300,15 +308,11 @@ public final class TxnTest {
   }
 
   @Test
-  void txCloseDeniedIfEnvClosed() {
-    assertThatThrownBy(
-            () -> {
-              final Txn<ByteBuffer> txnRead = env.txnRead();
-              txnRead.abort();
-              env.close();
-              txnRead.close();
-            })
-        .isInstanceOf(AlreadyClosedException.class);
+  void txCloseAfterAbortAndEnvClosed() {
+    final Txn<ByteBuffer> txnRead = env.txnRead();
+    txnRead.abort();
+    env.close();
+    txnRead.close();
   }
 
   @Test

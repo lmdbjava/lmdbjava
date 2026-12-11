@@ -115,7 +115,7 @@ public final class Txn<T> implements AutoCloseable {
     if (state == RELEASED) {
       return;
     }
-    if (SHOULD_CHECK) {
+    if (SHOULD_CHECK && state != DONE) {
       env.checkNotClosed();
     }
     if (state == READY || state == RESET) {
