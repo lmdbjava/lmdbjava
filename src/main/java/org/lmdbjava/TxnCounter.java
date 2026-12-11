@@ -37,13 +37,19 @@ final class TxnCounter {
   private volatile boolean closing;
 
   TxnCounter() {
-    final int wanted = Runtime.getRuntime().availableProcessors() * 4;
-    final int count = Math.min(MAX_STRIPES, Math.max(MIN_STRIPES, Integer.highestOneBit(wanted)));
+    final int count = stripeCount(Runtime.getRuntime().availableProcessors());
     stripes = new Stripe[count];
     for (int i = 0; i < count; i++) {
       stripes[i] = new Stripe();
     }
     mask = count - 1;
+  }
+
+  /** At least four stripes per processor, rounded up to a power of two and then bounded. */
+  static int stripeCount(final int processors) {
+    final int wanted = processors * 4;
+    final int roundedUp = Integer.highestOneBit(wanted * 2 - 1);
+    return Math.min(MAX_STRIPES, Math.max(MIN_STRIPES, roundedUp));
   }
 
   Stripe acquire() {

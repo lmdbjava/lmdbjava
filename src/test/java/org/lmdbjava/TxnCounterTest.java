@@ -235,4 +235,15 @@ final class TxnCounterTest {
     assertThat(unexpected).isEmpty();
     assertThat(refused).isPositive();
   }
+
+  @Test
+  void stripeCountGivesAtLeastFourPerProcessor() {
+    assertThat(TxnCounter.stripeCount(1)).isEqualTo(64);
+    assertThat(TxnCounter.stripeCount(16)).isEqualTo(64);
+    assertThat(TxnCounter.stripeCount(17)).isEqualTo(128);
+    assertThat(TxnCounter.stripeCount(24)).isEqualTo(128);
+    assertThat(TxnCounter.stripeCount(32)).isEqualTo(128);
+    assertThat(TxnCounter.stripeCount(48)).isEqualTo(256);
+    assertThat(TxnCounter.stripeCount(1_024)).isEqualTo(256);
+  }
 }
