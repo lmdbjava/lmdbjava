@@ -144,11 +144,20 @@ final class CursorIterableLongRangeTest {
             }
             for (final int start : BOUNDS) {
               for (final int stop : BOUNDS) {
-                final KeyRange<byte[]> range =
-                    new KeyRange<>(type, type.isStartKeyRequired() ? key(start) : null, key(stop));
-                assertThat(actual(dbi, txn, range))
-                    .as("%s %s (%d, %d)", readOnly ? "read" : "write", type, start, stop)
-                    .containsExactlyElementsOf(expected(type, start, stop, dupsort));
+                // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
+                for (final int threshold : new int[] {-1, 1, 0}) {
+                  final KeyRange<byte[]> range =
+                      new KeyRange<>(
+                          type,
+                          type.isStartKeyRequired() ? key(start) : null,
+                          key(stop),
+                          threshold);
+                  assertThat(actual(dbi, txn, range))
+                      .as(
+                          "%s %s (%d, %d) threshold %d",
+                          readOnly ? "read" : "write", type, start, stop, threshold)
+                      .containsExactlyElementsOf(expected(type, start, stop, dupsort));
+                }
               }
             }
           }
@@ -205,5 +214,50 @@ final class CursorIterableLongRangeTest {
     final Field f = target.getClass().getDeclaredField(name);
     f.setAccessible(true);
     return f.get(target);
+  }
+
+  @Test
+  void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
+    try (Env<byte[]> env =
+        Env.create(PROXY_BA)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<byte[]> dbi =
+          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      try (Txn<byte[]> txn = env.txnWrite()) {
+        for (int k = 2; k <= MAX_KEY; k += 2) {
+          dbi.put(txn, key(k), new byte[] {0});
+        }
+        txn.commit();
+      }
+      try (Txn<byte[]> txn = env.txnRead()) {
+        final KeyRange<byte[]> immediate =
+            KeyRange.builder()
+                .startInclusive(key(2))
+                .stopInclusive(key(200))
+                .addressThreshold(1)
+                .build();
+        try (CursorIterable<byte[]> iterable = dbi.iterate(txn, immediate)) {
+          final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+          it.next();
+          assertThat(field(iterable, "stopCursor")).as("threshold 1, first entry").isNotNull();
+        }
+        final KeyRange<byte[]> never =
+            KeyRange.builder()
+                .startInclusive(key(2))
+                .stopInclusive(key(400))
+                .addressThreshold(0)
+                .build();
+        try (CursorIterable<byte[]> iterable = dbi.iterate(txn, never)) {
+          int count = 0;
+          for (final CursorIterable.KeyVal<byte[]> ignored : iterable) {
+            count++;
+          }
+          assertThat(count).isEqualTo(MAX_KEY / 2);
+          assertThat(field(iterable, "stopCursor")).as("threshold 0").isNull();
+        }
+      }
+    }
   }
 }

@@ -33,6 +33,7 @@ public final class KeyRange<T> {
   private final T start;
   private final T stop;
   private final KeyRangeType type;
+  private final int addressThreshold;
 
   /**
    * Construct a key range.
@@ -45,6 +46,10 @@ public final class KeyRange<T> {
    * @param stop stop key (required if applicable for the passed range type)
    */
   public KeyRange(final KeyRangeType type, final T start, final T stop) {
+    this(type, start, stop, -1);
+  }
+
+  KeyRange(final KeyRangeType type, final T start, final T stop, final int addressThreshold) {
     requireNonNull(type, "Key range type is required");
     if (type.isStartKeyRequired()) {
       requireNonNull(start, "Start key is required for this key range type");
@@ -55,6 +60,7 @@ public final class KeyRange<T> {
     this.start = start;
     this.stop = stop;
     this.type = type;
+    this.addressThreshold = addressThreshold;
   }
 
   /**
@@ -317,6 +323,17 @@ public final class KeyRange<T> {
   }
 
   /**
+   * How many entries of this range are compared with its stop key, in a read-only transaction,
+   * before the rest is ended by key address, as set by {@link RangeBuilder#addressThreshold(int)}.
+   *
+   * @return the range's threshold, or -1 if it uses the default from {@link
+   *     Env#RANGE_ADDRESS_THRESHOLD_PROP}
+   */
+  public int getAddressThreshold() {
+    return addressThreshold;
+  }
+
+  /**
    * Start building a key range by choosing its bounds and direction, as an alternative to the
    * static factories. For example {@code KeyRange.builder().startInclusive(a).stopExclusive(b)
    * .build()} is the same as {@link #closedOpen(Object, Object) closedOpen(a, b)}, and adding
@@ -521,6 +538,7 @@ public final class KeyRange<T> {
     private boolean startInclusive;
     private T stop;
     private boolean stopInclusive;
+    private int addressThreshold = -1;
 
     private RangeBuilder(final boolean forward) {
       this.forward = forward;
@@ -613,12 +631,31 @@ public final class KeyRange<T> {
     }
 
     /**
+     * Set how many entries are compared with the stop key, in a read-only transaction, before the
+     * rest of the range is ended by key address instead, overriding the default from {@link
+     * Env#RANGE_ADDRESS_THRESHOLD_PROP}. A caller that knows a range is long can set 1, so only the
+     * first entry is compared; 0 always compares. Setting the property to 0 turns ending by address
+     * off for every range, whatever is set here, and it is used only with LMDB 0.9.x.
+     *
+     * @param entries entries to compare first (0 or more)
+     * @return this builder
+     * @throws IllegalArgumentException if entries is negative
+     */
+    public RangeBuilder<T> addressThreshold(final int entries) {
+      if (entries < 0) {
+        throw new IllegalArgumentException("Address threshold must not be negative: " + entries);
+      }
+      this.addressThreshold = entries;
+      return this;
+    }
+
+    /**
      * Build the range.
      *
      * @return a key range with the matching {@link KeyRangeType} (never null)
      */
     public KeyRange<T> build() {
-      return new KeyRange<>(type(), start, stop);
+      return new KeyRange<>(type(), start, stop, addressThreshold);
     }
 
     private KeyRangeType type() {

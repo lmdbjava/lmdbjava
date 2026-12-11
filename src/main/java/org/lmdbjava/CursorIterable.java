@@ -143,10 +143,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
-    // Comparisons left before the stop is found by address; 0 if it never is, because the
-    // transaction can write or the range has no stop key
+    // Comparisons left before the stop is found by address; 0 if it never is, because the property
+    // or the range's own threshold is 0, the transaction can write or the range has no stop key
     private int comparisonsLeft =
-        txn.isReadOnly() && type.isStopKeyRequired() ? ADDRESS_THRESHOLD : 0;
+        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && type.isStopKeyRequired()
+            ? range.getAddressThreshold() < 0 ? ADDRESS_THRESHOLD : range.getAddressThreshold()
+            : 0;
     // Key address of the first entry past the stop key, or 0 if there is none; set with stopCursor
     private long stopAddress;
     private boolean positioned;
