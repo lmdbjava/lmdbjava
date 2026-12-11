@@ -17,7 +17,6 @@ package org.lmdbjava;
 
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
-import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
@@ -35,6 +34,12 @@ import java.util.Objects;
  */
 public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
 
+  private static final int FIRST = SeekOp.MDB_FIRST.getCode();
+  private static final int LAST = SeekOp.MDB_LAST.getCode();
+  private static final int NEXT = SeekOp.MDB_NEXT.getCode();
+  private static final int PREV = SeekOp.MDB_PREV.getCode();
+  private static final int SET_RANGE = GetOp.MDB_SET_RANGE.getCode();
+
   private final RangeComparator rangeComparator;
   private final Cursor cursor;
   private final KeyVal entry;
@@ -48,12 +53,12 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       final Comparator<MemorySegment> comparator) {
     this.cursor = dbi.openCursor(txn);
     this.range = range;
-    this.entry = new KeyVal(txn, cursor.kv());
+    this.entry = new KeyVal(txn, cursor.keyVal().pointerKey(), cursor.keyVal().pointerVal());
 
     try {
       if (comparator != null) {
         // User supplied Java-side comparator so use that
-        this.rangeComparator = new JavaRangeComparator(range, comparator, cursor);
+        this.rangeComparator = new JavaRangeComparator(range, comparator, entry);
       } else {
         // No Java-side comparator, so call down to LMDB to do the comparison
         this.rangeComparator = new LmdbRangeComparator(txn, dbi, cursor, range);
@@ -102,11 +107,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean pending;
     private boolean exhausted;
     private boolean removable;
-    // Held here, not reached through the Cursor, as C2 reloads fields after every native call.
+    // Moves the native cursor itself, as C2 reloads fields after every native call and a chain
+    // of them through Cursor costs more than LMDB's own step.
     private final MemorySegment ptrCursor = cursor.pointer();
-    private final MemorySegment ptrKey = cursor.kv().pointerKey();
-    private final MemorySegment ptrVal = cursor.kv().pointerVal();
-    private final int stepOp = (forward ? SeekOp.MDB_NEXT : SeekOp.MDB_PREV).getCode();
+    private final MemorySegment ptrKey = cursor.keyVal().pointerKey();
+    private final MemorySegment ptrVal = cursor.keyVal().pointerVal();
 
     @Override
     public boolean hasNext() {
@@ -146,20 +151,46 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean step() {
+      return forward ? seek(NEXT) : seek(PREV);
+    }
+
+    private boolean moveFirst() {
+      return seek(FIRST);
+    }
+
+    private boolean moveLast() {
+      return seek(LAST);
+    }
+
+    private boolean moveNext() {
+      return seek(NEXT);
+    }
+
+    private boolean movePrev() {
+      return seek(PREV);
+    }
+
+    private boolean seek(final int op) {
       if (SHOULD_CHECK) {
-        return forward ? cursor.next() : cursor.prev();
+        cursor.checkUsable();
       }
-      final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, stepOp);
-      if (rc == MDB_NOTFOUND) {
-        return false;
+      return found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op));
+    }
+
+    private boolean seekRange(final MemorySegment key) {
+      if (SHOULD_CHECK) {
+        cursor.checkUsable();
       }
-      checkRc(rc);
-      return true;
+      final MemorySegment transientKey = Segments.in(key, ptrKey);
+      final boolean found = found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, SET_RANGE));
+      ReferenceUtil.reachabilityFence0(transientKey);
+      ReferenceUtil.reachabilityFence0(key);
+      return found;
     }
 
     private boolean position() {
       if (!type.isStartKeyRequired()) {
-        return forward ? cursor.first() : cursor.last();
+        return forward ? moveFirst() : moveLast();
       }
       if (prefixRange) {
         return positionPrefix();
@@ -174,52 +205,60 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean positionPrefix() {
       final MemorySegment prefix = range.getStart();
       if (prefix.byteSize() == 0) {
-        return forward ? cursor.first() : cursor.last();
+        return forward ? moveFirst() : moveLast();
       }
       if (forward) {
         // The prefix itself sorts before every key that starts with it.
-        return cursor.get(prefix, MDB_SET_RANGE);
+        return seekRange(prefix);
       }
       // Seek to the first key after every key with the prefix, then step back onto the last one.
       final MemorySegment successor = Segments.prefixSuccessor(prefix);
-      if (successor != null && cursor.get(successor, MDB_SET_RANGE)) {
-        return cursor.prev();
+      if (successor != null && seekRange(successor)) {
+        return movePrev();
       }
-      return cursor.last();
+      return moveLast();
     }
 
     private boolean positionForward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = seekRange(range.getStart());
       if (!type.isStartKeyInclusive()) {
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+          found = moveNext();
         }
       }
       return found;
     }
 
     private boolean positionBackward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = seekRange(range.getStart());
       if (!found) {
-        found = cursor.last();
+        found = moveLast();
       } else if (type.isStartKeyInclusive()) {
         // Move to the last duplicate of the start key, see issue 267
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+          found = moveNext();
         }
-        found = found ? cursor.prev() : cursor.last();
+        found = found ? movePrev() : moveLast();
       }
       final int excluded = type.isStartKeyInclusive() ? 1 : 0;
       while (found && rangeComparator.compareToStartKey() >= excluded) {
-        found = cursor.prev();
+        found = movePrev();
       }
       return found;
+    }
+
+    private boolean found(final int rc) {
+      if (rc == MDB_NOTFOUND) {
+        return false;
+      }
+      checkRc(rc);
+      return true;
     }
 
     private boolean withinStop() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || Segments.containsPrefix(cursor.key(), range.getStart());
+        return !prefixRange || Segments.containsPrefix(entry.key(), range.getStart());
       }
       final int c = rangeComparator.compareToStopKey();
       if (forward) {
@@ -235,9 +274,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private final MemorySegment ptrVal;
     private final Txn txn;
 
-    KeyVal(final Txn txn, final org.lmdbjava.KeyVal kv) {
-      this.ptrKey = kv.pointerKey();
-      this.ptrVal = kv.pointerVal();
+    KeyVal(final Txn txn, final MemorySegment ptrKey, final MemorySegment ptrVal) {
+      this.ptrKey = ptrKey;
+      this.ptrVal = ptrVal;
       this.txn = txn;
     }
 
@@ -263,26 +302,26 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private static final class JavaRangeComparator implements RangeComparator {
 
     private final Comparator<MemorySegment> comparator;
-    private final Cursor cursor;
+    private final KeyVal entry;
     private final MemorySegment start;
     private final MemorySegment stop;
 
     JavaRangeComparator(
-        final KeyRange range, final Comparator<MemorySegment> comparator, final Cursor cursor) {
+        final KeyRange range, final Comparator<MemorySegment> comparator, final KeyVal entry) {
       this.comparator = comparator;
-      this.cursor = cursor;
+      this.entry = entry;
       this.start = range.getStart();
       this.stop = range.getStop();
     }
 
     @Override
     public int compareToStartKey() {
-      return comparator.compare(cursor.key(), start);
+      return comparator.compare(entry.key(), start);
     }
 
     @Override
     public int compareToStopKey() {
-      return comparator.compare(cursor.key(), stop);
+      return comparator.compare(entry.key(), stop);
     }
 
     @Override

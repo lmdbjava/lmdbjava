@@ -167,9 +167,7 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
     }
     final MemorySegment transientKey = kv.keyIn(key);
     final MemorySegment transientVal = kv.valIn(data);
@@ -198,9 +196,7 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
     }
     final MemorySegment transientKey = kv.keyIn(key);
 
@@ -520,9 +516,7 @@ public final class Cursor implements AutoCloseable {
   public boolean seek(final SeekOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(op);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
       if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
         throw new IllegalArgumentException(op + " requires a key and value");
       }
@@ -545,6 +539,13 @@ public final class Cursor implements AutoCloseable {
    */
   public MemorySegment val() {
     return Segments.out(ptrVal, txn.scope());
+  }
+
+  /** Checks the Env, this cursor and its transaction are all usable for a read. */
+  void checkUsable() {
+    env.checkNotClosed();
+    checkNotClosed();
+    txn.checkReady();
   }
 
   private void checkNotClosed() {
@@ -577,9 +578,5 @@ public final class Cursor implements AutoCloseable {
 
   MemorySegment pointer() {
     return ptrCursor;
-  }
-
-  KeyVal kv() {
-    return kv;
   }
 }
