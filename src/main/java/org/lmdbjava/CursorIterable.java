@@ -158,12 +158,9 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     public boolean hasNext() {
       if (!pending && !exhausted) {
         removable = false;
-        if (positioned) {
-          pending = step() && withinStop();
-        } else {
-          positioned = true;
-          pending = position() && withinStop();
-        }
+        final boolean found = positioned ? step() : position();
+        positioned = true;
+        pending = found && withinStop();
         exhausted = !pending;
       }
       return pending;
@@ -300,10 +297,17 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         return cursor.keyVal().keyAddress() != stopAddress;
       }
       final boolean within = withinStopByComparison();
-      if (within && comparisonsLeft > 0 && --comparisonsLeft == 0) {
-        stopAddress = findStopAddress();
+      if (comparisonsLeft > 0 && within) {
+        countComparison();
       }
       return within;
+    }
+
+    /** Kept out of {@link #withinStop()} so that stays small enough to inline. */
+    private void countComparison() {
+      if (--comparisonsLeft == 0) {
+        stopAddress = findStopAddress();
+      }
     }
 
     private boolean withinStopByComparison() {
