@@ -163,7 +163,10 @@ public final class Dbi<T> {
       env.checkNotClosed();
     }
     LIB.mdb_dbi_close(env.pointer(), ptr);
-    env.releaseComparator(ptr);
+    // LMDB never closes the unnamed DB, so it keeps calling its comparator
+    if (name != null) {
+      env.releaseComparator(ptr);
+    }
   }
 
   /**

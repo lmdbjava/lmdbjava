@@ -26,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** Test callback comparators outlive the {@link Dbi} that set them. */
@@ -87,6 +88,38 @@ public final class CallbackComparatorTest {
         assertThat(cursor.first()).isTrue();
         assertThat(cursor.key().getInt(0)).isEqualTo(1);
       }
+    }
+  }
+
+  @Test
+  void unnamedCallbackOutlivesClose() throws InterruptedException {
+    try (TempDir tempDir = new TempDir();
+        Env<ByteBuffer> env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setMaxDbs(40)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final AtomicInteger calls = new AtomicInteger();
+      final Comparator<ByteBuffer> counting =
+          (a, b) -> {
+            calls.incrementAndGet();
+            return NATURAL.compare(a, b);
+          };
+      final WeakReference<Dbi<ByteBuffer>> unnamed =
+          new WeakReference<>(
+              env.createDbi().withoutDbName().withCallbackComparator(f -> counting).open());
+      for (int i = 0; i < 20; i++) {
+        open(env, "named" + i, NATURAL);
+      }
+      unnamed.get().close();
+      for (int i = 0; i < 20 && unnamed.get() != null; i++) {
+        System.gc();
+        Thread.sleep(50);
+      }
+      final int before = calls.get();
+      open(env, "last", NATURAL);
+      assertThat(calls.get()).isGreaterThan(before);
     }
   }
 
