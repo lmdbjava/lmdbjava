@@ -31,7 +31,9 @@ import java.util.SplittableRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.lmdbjava.ByteUnit;
+import org.lmdbjava.Cursor;
 import org.lmdbjava.CursorIterable;
+import org.lmdbjava.GetOp;
 import org.lmdbjava.Dbi;
 import org.lmdbjava.Env;
 import org.lmdbjava.KeyRange;
@@ -60,6 +62,8 @@ public class ApiBench {
 
   static final int ENTRIES = 100_000;
   static final int RANGE = 1_000;
+  // Under the 32 entries after which a range is ended by key address
+  static final int SHORT_RANGE = 16;
   static final int BATCH = 1_000;
   static final int VAL_SIZE = 100;
   static final ValueLayout.OfLong LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
@@ -194,6 +198,70 @@ public class ApiBench {
         bh.consume(db.dbi.put(txn, r.key, r.val));
       }
       txn.commit();
+    }
+  }
+
+  /** A heap key, for callers that use byte arrays; the FFM API reads them without a copy. */
+  @State(Scope.Thread)
+  public static class HeapReader {
+    final SplittableRandom random = new SplittableRandom(42);
+    final MemorySegment key = MemorySegment.ofArray(new byte[Long.BYTES]);
+  }
+
+  /** A read transaction and a cursor in it, kept for an iteration. */
+  @State(Scope.Thread)
+  public static class CursorSnapshot {
+    Txn txn;
+    Cursor cursor;
+
+    @Setup(Level.Iteration)
+    public void setup(final Db db) {
+      txn = db.env.txnRead();
+      cursor = db.dbi.openCursor(txn);
+      db.snapshots.incrementAndGet();
+    }
+
+    @TearDown(Level.Iteration)
+    public void tearDown(final Db db) {
+      cursor.close();
+      txn.close();
+      db.snapshots.decrementAndGet();
+    }
+  }
+
+  @Benchmark
+  public long scanShortRange(final Db db, final Reader r, final Snapshot s) {
+    final long first = r.random.nextLong(ENTRIES - SHORT_RANGE);
+    r.start.set(LONG, 0, first);
+    r.stop.set(LONG, 0, first + SHORT_RANGE - 1);
+    return scan(db.dbi, s.txn, KeyRange.closed(r.start, r.stop));
+  }
+
+  @Benchmark
+  public long cursorSeek(final Reader r, final CursorSnapshot s) {
+    r.key.set(LONG, 0, r.random.nextLong(ENTRIES));
+    s.cursor.get(r.key, GetOp.MDB_SET_KEY);
+    return s.cursor.val().get(LONG, 0);
+  }
+
+  @Benchmark
+  public long cursorWalk(final Reader r, final CursorSnapshot s) {
+    r.key.set(LONG, 0, r.random.nextLong(ENTRIES - RANGE));
+    final Cursor c = s.cursor;
+    long sum = 0;
+    boolean found = c.get(r.key, GetOp.MDB_SET_RANGE);
+    for (int i = 0; i < RANGE && found; i++) {
+      sum += c.key().get(LONG, 0) + c.val().get(LONG, 0);
+      found = c.next();
+    }
+    return sum;
+  }
+
+  @Benchmark
+  public long getHeapKey(final Db db, final HeapReader r) {
+    r.key.set(LONG, 0, r.random.nextLong(ENTRIES));
+    try (Txn txn = db.env.txnRead()) {
+      return db.dbi.get(txn, r.key).get(LONG, 0);
     }
   }
 }
