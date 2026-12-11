@@ -129,6 +129,8 @@ final class Library {
       function("mdb_set_compare", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
   private static final MethodHandle STAT =
       function("mdb_stat", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+  // LMDB's and the C library's messages are far shorter, and getString stops at the NUL.
+  private static final long MAX_ERROR_MESSAGE = 1_024;
   private static final MethodHandle STRERROR = function("mdb_strerror", ADDRESS, JAVA_INT);
   private static final MethodHandle TXN_ABORT = handle("mdb_txn_abort", ADDRESS);
   private static final MethodHandle TXN_BEGIN =
@@ -466,7 +468,7 @@ final class Library {
     String mdb_strerror(final int rc) {
       try {
         final MemorySegment msg = (MemorySegment) STRERROR.invokeExact(rc);
-        return msg.reinterpret(Long.MAX_VALUE).getString(0);
+        return msg.reinterpret(MAX_ERROR_MESSAGE).getString(0);
       } catch (final Throwable t) {
         throw rethrow(t);
       }

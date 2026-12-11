@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static org.lmdbjava.Env.SHOULD_CHECK;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -27,9 +28,6 @@ final class Segments {
   static final int MDB_VAL_STRUCT_SIZE = 2 * Long.BYTES;
   static final int STRUCT_FIELD_OFFSET_DATA = Long.BYTES;
   static final int STRUCT_FIELD_OFFSET_SIZE = 0;
-
-  // All memory, so a slice of it is one allocation that escape analysis can remove.
-  private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
 
   private Segments() {}
 
@@ -71,9 +69,11 @@ final class Segments {
   static MemorySegment out(final MemorySegment val, final Arena scope) {
     final long address = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
-    return scope == null
-        ? ALL.asSlice(address, size)
-        : MemorySegment.ofAddress(address).reinterpret(size, scope, null);
+    final MemorySegment segment = MemorySegment.ofAddress(address);
+    // SHOULD_CHECK is a constant, so when checks are off only the unscoped form is compiled.
+    return SHOULD_CHECK && scope != null
+        ? segment.reinterpret(size, scope, null)
+        : segment.reinterpret(size);
   }
 
   static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {
