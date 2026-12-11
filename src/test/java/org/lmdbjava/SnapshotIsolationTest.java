@@ -15,12 +15,16 @@
  */
 package org.lmdbjava;
 
-import static java.nio.ByteBuffer.allocateDirect;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
+import static java.nio.ByteOrder.BIG_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
@@ -45,6 +49,9 @@ final class SnapshotIsolationTest {
   private static final int READERS = 4;
   private static final int MIN_READS = 20;
 
+  private static final ValueLayout.OfInt INT = JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN);
+  private static final ValueLayout.OfLong LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+
   private TempDir tempDir;
 
   @BeforeEach
@@ -57,38 +64,34 @@ final class SnapshotIsolationTest {
     tempDir.cleanup();
   }
 
-  private static ByteBuffer account(final ByteBuffer buffer, final int account) {
-    buffer.clear();
-    buffer.putInt(0, account);
-    buffer.limit(Integer.BYTES);
-    return buffer;
+  private static MemorySegment account(final MemorySegment segment, final int account) {
+    segment.set(INT, 0, account);
+    return segment;
   }
 
-  private static ByteBuffer balance(final ByteBuffer buffer, final long balance) {
-    buffer.clear();
-    buffer.putLong(0, balance);
-    buffer.limit(Long.BYTES);
-    return buffer;
+  private static MemorySegment balance(final MemorySegment segment, final long balance) {
+    segment.set(LONG, 0, balance);
+    return segment;
   }
 
   @ParameterizedTest(name = "notls={0}")
   @ValueSource(booleans = {false, true})
   void readersSeeAConstantTotal(final boolean notls) throws InterruptedException {
-    final Env.Builder<ByteBuffer> builder =
+    final Env.Builder builder =
         Env.create().setMapSize(16, ByteUnit.MEBIBYTES).setMaxDbs(1).setMaxReaders(16);
-    try (Env<ByteBuffer> env =
+    try (Env env =
         notls
             ? builder.setEnvFlags(MDB_NOTLS).open(tempDir.createTempDir())
             : builder.open(tempDir.createTempDir())) {
-      final Dbi<ByteBuffer> dbi =
+      final Dbi dbi =
           env.createDbi()
               .setDbName("accounts")
               .withDefaultComparator()
               .setDbiFlags(MDB_CREATE)
               .open();
-      final ByteBuffer key = allocateDirect(Integer.BYTES);
-      final ByteBuffer val = allocateDirect(Long.BYTES);
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
+      final MemorySegment val = Arena.ofAuto().allocate(Long.BYTES);
+      try (Txn txn = env.txnWrite()) {
         for (int a = 0; a < ACCOUNTS; a++) {
           dbi.put(txn, account(key, a), balance(val, OPENING_BALANCE));
         }
@@ -112,24 +115,24 @@ final class SnapshotIsolationTest {
         }
       }
       assertThat(failures).isEmpty();
-      try (Txn<ByteBuffer> txn = env.txnRead()) {
+      try (Txn txn = env.txnRead()) {
         assertThat(sumByIteration(dbi, txn)).isEqualTo(TOTAL);
       }
     }
   }
 
-  private static void transfer(final Env<ByteBuffer> env, final Dbi<ByteBuffer> dbi) {
+  private static void transfer(final Env env, final Dbi dbi) {
     final Random random = new Random(7);
-    final ByteBuffer key = allocateDirect(Integer.BYTES);
-    final ByteBuffer val = allocateDirect(Long.BYTES);
+    final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
+    final MemorySegment val = Arena.ofAuto().allocate(Long.BYTES);
     for (int t = 0; t < TRANSFERS; t++) {
       final int from = random.nextInt(ACCOUNTS);
       final int to = random.nextInt(ACCOUNTS);
       final long amount = random.nextInt(100);
-      try (Txn<ByteBuffer> txn = env.txnWrite()) {
-        final long fromBalance = dbi.get(txn, account(key, from)).getLong(0);
+      try (Txn txn = env.txnWrite()) {
+        final long fromBalance = dbi.get(txn, account(key, from)).get(LONG, 0);
         dbi.put(txn, account(key, from), balance(val, fromBalance - amount));
-        final long toBalance = dbi.get(txn, account(key, to)).getLong(0);
+        final long toBalance = dbi.get(txn, account(key, to)).get(LONG, 0);
         dbi.put(txn, account(key, to), balance(val, toBalance + amount));
         txn.commit();
       }
@@ -137,19 +140,16 @@ final class SnapshotIsolationTest {
   }
 
   private static void read(
-      final Env<ByteBuffer> env,
-      final Dbi<ByteBuffer> dbi,
-      final AtomicBoolean writing,
-      final Queue<String> failures) {
-    final ByteBuffer key = allocateDirect(Integer.BYTES);
+      final Env env, final Dbi dbi, final AtomicBoolean writing, final Queue<String> failures) {
+    final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
     try {
       for (int reads = 0; writing.get() || reads < MIN_READS; reads++) {
-        try (Txn<ByteBuffer> txn = env.txnRead()) {
+        try (Txn txn = env.txnRead()) {
           final long iterated = sumByIteration(dbi, txn);
           Thread.yield();
           long looked = 0;
           for (int a = 0; a < ACCOUNTS; a++) {
-            looked += dbi.get(txn, account(key, a)).getLong(0);
+            looked += dbi.get(txn, account(key, a)).get(LONG, 0);
           }
           if (iterated != TOTAL || looked != TOTAL) {
             failures.add("iterated " + iterated + ", looked up " + looked);
@@ -161,11 +161,11 @@ final class SnapshotIsolationTest {
     }
   }
 
-  private static long sumByIteration(final Dbi<ByteBuffer> dbi, final Txn<ByteBuffer> txn) {
+  private static long sumByIteration(final Dbi dbi, final Txn txn) {
     long sum = 0;
-    try (CursorIterable<ByteBuffer> iterable = dbi.iterate(txn)) {
-      for (final CursorIterable.KeyVal<ByteBuffer> kv : iterable) {
-        sum += kv.val().getLong(0);
+    try (CursorIterable iterable = dbi.iterate(txn)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        sum += kv.val().get(LONG, 0);
       }
     }
     return sum;
