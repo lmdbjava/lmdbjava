@@ -47,6 +47,9 @@ public final class Cursor implements AutoCloseable {
 
   private boolean closed;
   private final KeyVal kv;
+  // Held directly, as C2 reloads fields after every native call.
+  private final MemorySegment ptrKey;
+  private final MemorySegment ptrVal;
   private final MemorySegment ptrCursor;
   private Txn txn;
   private final Env env;
@@ -57,6 +60,8 @@ public final class Cursor implements AutoCloseable {
     this.ptrCursor = ptr;
     this.txn = txn;
     this.kv = txn.newKeyVal();
+    this.ptrKey = kv.pointerKey();
+    this.ptrVal = kv.pointerVal();
     this.env = env;
   }
 
@@ -169,7 +174,7 @@ public final class Cursor implements AutoCloseable {
     final MemorySegment transientKey = kv.keyIn(key);
     final MemorySegment transientVal = kv.valIn(data);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -199,7 +204,7 @@ public final class Cursor implements AutoCloseable {
     }
     final MemorySegment transientKey = kv.keyIn(key);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -217,7 +222,7 @@ public final class Cursor implements AutoCloseable {
    * @return the key that the cursor is located at.
    */
   public MemorySegment key() {
-    return kv.key(txn.scope());
+    return Segments.out(ptrKey, txn.scope());
   }
 
   KeyVal keyVal() {
@@ -314,8 +319,7 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final MemorySegment transientKey = kv.keyIn(key);
     final MemorySegment transientVal = kv.valIn(val);
-    final int rc =
-        LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -498,7 +502,7 @@ public final class Cursor implements AutoCloseable {
     kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    checkRc(LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flagsMask));
+    checkRc(LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, flagsMask));
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(key);
     return val();
@@ -524,7 +528,7 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -540,7 +544,7 @@ public final class Cursor implements AutoCloseable {
    * @return the value that the cursor is located at.
    */
   public MemorySegment val() {
-    return kv.val(txn.scope());
+    return Segments.out(ptrVal, txn.scope());
   }
 
   private void checkNotClosed() {
@@ -569,5 +573,13 @@ public final class Cursor implements AutoCloseable {
     FullException() {
       super(MDB_CURSOR_FULL, "Cursor stack too deep - internal error");
     }
+  }
+
+  MemorySegment pointer() {
+    return ptrCursor;
+  }
+
+  KeyVal kv() {
+    return kv;
   }
 }

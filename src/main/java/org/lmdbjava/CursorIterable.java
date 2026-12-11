@@ -15,8 +15,11 @@
  */
 package org.lmdbjava;
 
+import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
+import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.ResultCodeMapper.checkRc;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
@@ -45,7 +48,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       final Comparator<MemorySegment> comparator) {
     this.cursor = dbi.openCursor(txn);
     this.range = range;
-    this.entry = new KeyVal(cursor);
+    this.entry = new KeyVal(txn, cursor.kv());
 
     try {
       if (comparator != null) {
@@ -99,6 +102,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean pending;
     private boolean exhausted;
     private boolean removable;
+    // Held here, not reached through the Cursor, as C2 reloads fields after every native call.
+    private final MemorySegment ptrCursor = cursor.pointer();
+    private final MemorySegment ptrKey = cursor.kv().pointerKey();
+    private final MemorySegment ptrVal = cursor.kv().pointerVal();
+    private final int stepOp = (forward ? SeekOp.MDB_NEXT : SeekOp.MDB_PREV).getCode();
 
     @Override
     public boolean hasNext() {
@@ -138,7 +146,15 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean step() {
-      return forward ? cursor.next() : cursor.prev();
+      if (SHOULD_CHECK) {
+        return forward ? cursor.next() : cursor.prev();
+      }
+      final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, stepOp);
+      if (rc == MDB_NOTFOUND) {
+        return false;
+      }
+      checkRc(rc);
+      return true;
     }
 
     private boolean position() {
@@ -215,10 +231,14 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   public static final class KeyVal {
 
-    private final Cursor cursor;
+    private final MemorySegment ptrKey;
+    private final MemorySegment ptrVal;
+    private final Txn txn;
 
-    KeyVal(final Cursor cursor) {
-      this.cursor = cursor;
+    KeyVal(final Txn txn, final org.lmdbjava.KeyVal kv) {
+      this.ptrKey = kv.pointerKey();
+      this.ptrVal = kv.pointerVal();
+      this.txn = txn;
     }
 
     /**
@@ -227,7 +247,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return key
      */
     public MemorySegment key() {
-      return cursor.key();
+      return Segments.out(ptrKey, txn.scope());
     }
 
     /**
@@ -236,7 +256,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return value
      */
     public MemorySegment val() {
-      return cursor.val();
+      return Segments.out(ptrVal, txn.scope());
     }
   }
 

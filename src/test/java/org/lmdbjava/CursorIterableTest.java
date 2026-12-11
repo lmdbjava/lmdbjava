@@ -18,7 +18,9 @@ package org.lmdbjava;
 import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.KeyRange.all;
@@ -338,6 +340,7 @@ public final class CursorIterableTest {
 
   @Test
   void nextWithClosedEnvTest() {
+    assumeTrue(SHOULD_CHECK);
     assertThatThrownBy(
             () -> {
               final Dbi db = getDb();
@@ -387,6 +390,7 @@ public final class CursorIterableTest {
 
   @Test
   void removeWithClosedEnvTest() {
+    assumeTrue(SHOULD_CHECK);
     assertThatThrownBy(
             () -> {
               final Dbi db = getDb();
@@ -408,6 +412,7 @@ public final class CursorIterableTest {
 
   @Test
   void hasNextWithClosedEnvTest() {
+    assumeTrue(SHOULD_CHECK);
     assertThatThrownBy(
             () -> {
               final Dbi db = getDb();
@@ -426,6 +431,7 @@ public final class CursorIterableTest {
 
   @Test
   void forEachRemainingWithClosedEnvTest() {
+    assumeTrue(SHOULD_CHECK);
     assertThatThrownBy(
             () -> {
               final Dbi db = getDb();

@@ -245,6 +245,23 @@
         <configuration>
           <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
         </configuration>
+        <executions>
+          <execution>
+            <!-- Iteration takes a separate path when checks are disabled -->
+            <id>checks-disabled</id>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <includes>
+                <include>**/CursorIterable*Test.java</include>
+              </includes>
+              <systemPropertyVariables>
+                <lmdbjava.disable.checks>true</lmdbjava.disable.checks>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
