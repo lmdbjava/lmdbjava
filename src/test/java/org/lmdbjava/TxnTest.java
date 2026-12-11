@@ -33,10 +33,13 @@ import static org.lmdbjava.Txn.State.RELEASED;
 import static org.lmdbjava.Txn.State.RESET;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.PooledByteBufAllocator;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -435,6 +438,29 @@ public final class TxnTest {
               }
             })
         .isInstanceOf(IncompatibleParent.class);
+  }
+
+  @Test
+  void failedTxnDoesNotKeepEnvInUse() {
+    final AtomicBoolean fail = new AtomicBoolean();
+    final PooledByteBufAllocator allocator =
+        new PooledByteBufAllocator(true) {
+          @Override
+          public ByteBuf directBuffer() {
+            if (fail.get()) {
+              throw new IllegalStateException("allocation failed");
+            }
+            return super.directBuffer();
+          }
+        };
+    final Env<ByteBuf> nettyEnv =
+        create(new ByteBufProxy(allocator))
+            .setMaxReaders(1)
+            .setEnvFlags(MDB_NOSUBDIR)
+            .open(tempDir.createTempFile());
+    fail.set(true);
+    assertThatThrownBy(nettyEnv::txnRead).hasMessage("allocation failed");
+    nettyEnv.close();
   }
 
   @Test

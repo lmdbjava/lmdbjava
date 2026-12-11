@@ -64,7 +64,12 @@ public final class Txn<T> implements AutoCloseable {
     if (SHOULD_CHECK) {
       stripe = env.txnCounter().acquire();
     }
-    this.keyVal = proxy.keyVal();
+    try {
+      this.keyVal = proxy.keyVal();
+    } catch (final RuntimeException | Error e) {
+      release();
+      throw e;
+    }
     final Pointer txnPtr = keyVal.pointerKey();
     final Pointer txnParentPtr = parent == null ? null : parent.ptr;
     try {
