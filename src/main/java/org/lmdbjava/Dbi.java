@@ -602,6 +602,9 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = txn.kv().keyIn(key);

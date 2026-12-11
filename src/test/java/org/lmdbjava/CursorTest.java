@@ -30,6 +30,7 @@ import static org.lmdbjava.PutFlags.MDB_APPENDDUP;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
+import static org.lmdbjava.PutFlags.MDB_RESERVE;
 import static org.lmdbjava.SeekOp.MDB_FIRST;
 import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
 import static org.lmdbjava.SeekOp.MDB_LAST;
@@ -150,6 +151,19 @@ public final class CursorTest {
     try (Txn<ByteBuffer> txn = env.txnWrite();
         Cursor<ByteBuffer> c = db.openCursor(txn)) {
       assertThatThrownBy(() -> c.put(bb(1), bb(2), PutFlagSet.of(MDB_MULTIPLE)))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void putRejectsMdbReserve() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn<ByteBuffer> txn = env.txnWrite();
+        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+      assertThatThrownBy(() -> c.put(bb(1), bb(2), PutFlagSet.of(MDB_RESERVE)))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> db.put(txn, bb(1), bb(2), PutFlagSet.of(MDB_RESERVE)))
           .isInstanceOf(IllegalArgumentException.class);
     }
   }

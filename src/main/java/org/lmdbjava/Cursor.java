@@ -313,6 +313,9 @@ public final class Cursor<T> implements AutoCloseable {
       if (flags != null && flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
       }
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = kv.keyIn(key);
