@@ -40,7 +40,8 @@ import jnr.ffi.provider.MemoryManager;
  * <p>This proxy requires Netty's {@code PooledUnsafeDirectByteBuf}, so Netty must be permitted to
  * use {@code sun.misc.Unsafe}. Netty 4.2 does not use it by default on Java 25 and later, so there
  * set the system property {@code io.netty.noUnsafe=false}, or initialising {@link #PROXY_NETTY}
- * throws {@link IllegalStateException}.
+ * throws {@link IllegalStateException}. Netty's {@code paranoid} leak detection level wraps every
+ * buffer, so it has the same effect.
  *
  * <p>{@link ByteBuf#nioBuffer()} does not reflect LMDB memory for buffers returned by this proxy.
  * Copy the readable bytes with {@link ByteBuf#getBytes(int, ByteBuffer)}, or use {@link
