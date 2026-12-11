@@ -140,6 +140,21 @@ public final class CursorTest {
   }
 
   @Test
+  void putRejectsMdbMultiple() {
+    final Dbi<ByteBuffer> db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
+            .open();
+    try (Txn<ByteBuffer> txn = env.txnWrite();
+        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+      assertThatThrownBy(() -> c.put(bb(1), bb(2), PutFlagSet.of(MDB_MULTIPLE)))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void closedEnvRejectsSeekFirstCall() {
     assertThatThrownBy(
             () -> {
