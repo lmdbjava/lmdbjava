@@ -329,7 +329,7 @@ public final class KeyRange<T> {
    * @return the range's threshold, or -1 if it uses the default from {@link
    *     Env#RANGE_ADDRESS_THRESHOLD_PROP}
    */
-  public int getAddressThreshold() {
+  int getAddressThreshold() {
     return addressThreshold;
   }
 
