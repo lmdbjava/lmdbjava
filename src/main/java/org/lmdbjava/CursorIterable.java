@@ -48,8 +48,6 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    */
   static final int ADDRESS_THRESHOLD = addressThreshold();
 
-  private final boolean stopByAddress;
-
   /**
    * In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
    * found once, by positioning this second cursor on the first entry past the range, and each entry
@@ -73,8 +71,6 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     this.cursor = dbi.openCursor(txn);
     this.range = range;
     this.proxy = proxy;
-    this.stopByAddress =
-        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && range.getType().isStopKeyRequired();
     this.txn = txn;
     this.dbi = dbi;
     this.comparator = comparator;
@@ -147,10 +143,11 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
-    private final org.lmdbjava.KeyVal<T> cursorKeyVal = cursor.keyVal();
-    private int comparisonsLeft = ADDRESS_THRESHOLD;
-    private boolean stopAddressKnown;
-    // Key address of the first entry past the stop key, or 0 if there is none
+    // Comparisons left before the stop is found by address; 0 if it never is, because the
+    // transaction can write or the range has no stop key
+    private int comparisonsLeft =
+        txn.isReadOnly() && type.isStopKeyRequired() ? ADDRESS_THRESHOLD : 0;
+    // Key address of the first entry past the stop key, or 0 if there is none; set with stopCursor
     private long stopAddress;
     private boolean positioned;
     private boolean pending;
@@ -296,23 +293,15 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       }
     }
 
-    private boolean withinStop() {
-      if (!stopByAddress) {
-        return withinStopByComparison();
-      }
-      if (stopAddressKnown) {
-        // Map addresses are never 0, so with no entry past the stop key every entry is within it
-        return cursorKeyVal.keyAddress() != stopAddress;
-      }
-      return withinStopCounting();
-    }
-
     /** Short ranges are compared throughout; long ones switch to comparing addresses. */
-    private boolean withinStopCounting() {
+    private boolean withinStop() {
+      if (stopCursor != null) {
+        // Map addresses are never 0, so with no entry past the stop key every entry is within it
+        return cursor.keyVal().keyAddress() != stopAddress;
+      }
       final boolean within = withinStopByComparison();
-      if (within && --comparisonsLeft == 0) {
+      if (within && comparisonsLeft > 0 && --comparisonsLeft == 0) {
         stopAddress = findStopAddress();
-        stopAddressKnown = true;
       }
       return within;
     }
