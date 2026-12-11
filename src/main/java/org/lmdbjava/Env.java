@@ -73,9 +73,18 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Java system property name for how many entries of a range with a stop key are compared with
    * that key in a read-only transaction before the rest of the range is ended by key address
-   * instead. Default 32; 0 always compares, for every range. A range can override a non-zero
-   * default with {@link KeyRange.RangeBuilder#addressThreshold(int)}. Address ending is used only
-   * with LMDB 0.9.x, whose read-only transactions keep keys at fixed addresses.
+   * instead.
+   *
+   * <ul>
+   *   <li>Not set: 32.
+   *   <li>0: off for every range, whatever a range sets; a deployment-time off switch.
+   *   <li>N &gt; 0: the default for every range. A range can set its own value, including 0 for
+   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
+   * </ul>
+   *
+   * <p>A negative or non-numeric value is rejected when {@link CursorIterable} is first used.
+   * Ending by address is used only with LMDB 0.9.x, whose read-only transactions keep keys at fixed
+   * addresses, so it is off with any other native library version.
    */
   public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
 

@@ -633,11 +633,18 @@ public final class KeyRange<T> {
     /**
      * Set how many entries are compared with the stop key, in a read-only transaction, before the
      * rest of the range is ended by key address instead, overriding the default from {@link
-     * Env#RANGE_ADDRESS_THRESHOLD_PROP}. A caller that knows a range is long can set 1, so only the
-     * first entry is compared; 0 always compares. Setting the property to 0 turns ending by address
-     * off for every range, whatever is set here, and it is used only with LMDB 0.9.x.
+     * Env#RANGE_ADDRESS_THRESHOLD_PROP}.
      *
-     * @param entries entries to compare first (0 or more)
+     * <ul>
+     *   <li>0: off for this range; every entry is compared with the stop key.
+     *   <li>N &gt; 0: compare the first N entries, then end the range by address. A caller that
+     *       knows a range is long can set 1, so only the first entry is compared.
+     * </ul>
+     *
+     * <p>This cannot turn ending by address on where it is off for every range: when the property
+     * is 0, or the native library is not LMDB 0.9.x.
+     *
+     * @param entries entries to compare first, or 0 for off (0 or more)
      * @return this builder
      * @throws IllegalArgumentException if entries is negative
      */

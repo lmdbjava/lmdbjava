@@ -103,7 +103,25 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     if (v.major != 0 || v.minor != 9) {
       return 0;
     }
-    return Math.max(0, Integer.getInteger(Env.RANGE_ADDRESS_THRESHOLD_PROP, 32));
+    return parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
+  }
+
+  static int parseAddressThreshold(final String value) {
+    if (value == null) {
+      return 32;
+    }
+    final int threshold;
+    try {
+      threshold = Integer.parseInt(value.trim());
+    } catch (final NumberFormatException e) {
+      throw new IllegalArgumentException(
+          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must be a whole number: " + value, e);
+    }
+    if (threshold < 0) {
+      throw new IllegalArgumentException(
+          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must not be negative: " + value);
+    }
+    return threshold;
   }
 
   @Override

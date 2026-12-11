@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
@@ -259,5 +260,16 @@ final class CursorIterableLongRangeTest {
         }
       }
     }
+  }
+
+  @Test
+  void parsesTheThresholdProperty() {
+    assertThat(CursorIterable.parseAddressThreshold(null)).isEqualTo(32);
+    assertThat(CursorIterable.parseAddressThreshold("0")).isEqualTo(0);
+    assertThat(CursorIterable.parseAddressThreshold(" 5 ")).isEqualTo(5);
+    assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("-1"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("many"))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }
