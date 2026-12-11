@@ -529,6 +529,41 @@ public final class CursorIterableTest {
     for (int idx = 0; idx < results.size(); idx++) {
       assertThat(results.get(idx)).isEqualTo(expected[idx]);
     }
+
+    // The same range read with next() alone, and with hasNext() called twice before each next()
+    assertThat(keysByNextOnly(range, dbi)).isEqualTo(results);
+    assertThat(keysWithRepeatedHasNext(range, dbi)).isEqualTo(results);
+  }
+
+  private List<Integer> keysByNextOnly(
+      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi) {
+    final List<Integer> keys = new ArrayList<>();
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
+      final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+      while (true) {
+        try {
+          keys.add(i.next().key().getInt());
+        } catch (final NoSuchElementException e) {
+          break;
+        }
+      }
+      assertThat(i.hasNext()).isFalse();
+    }
+    return keys;
+  }
+
+  private List<Integer> keysWithRepeatedHasNext(
+      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi) {
+    final List<Integer> keys = new ArrayList<>();
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
+      final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+      while (i.hasNext() && i.hasNext()) {
+        keys.add(i.next().key().getInt());
+      }
+    }
+    return keys;
   }
 
   private Dbi<ByteBuffer> getDb() {
