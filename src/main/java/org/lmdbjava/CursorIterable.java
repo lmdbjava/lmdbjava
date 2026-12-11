@@ -45,7 +45,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       final Comparator<MemorySegment> comparator) {
     this.cursor = dbi.openCursor(txn);
     this.range = range;
-    this.entry = new KeyVal();
+    this.entry = new KeyVal(cursor);
 
     try {
       if (comparator != null) {
@@ -119,8 +119,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       }
       pending = false;
       removable = true;
-      entry.setK(cursor.key());
-      entry.setV(cursor.val());
       return entry;
     }
 
@@ -217,11 +215,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   public static final class KeyVal {
 
-    private MemorySegment k;
-    private MemorySegment v;
+    private final Cursor cursor;
 
-    /** Explicitly-defined default constructor to avoid warnings. */
-    public KeyVal() {}
+    KeyVal(final Cursor cursor) {
+      this.cursor = cursor;
+    }
 
     /**
      * The key.
@@ -229,7 +227,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return key
      */
     public MemorySegment key() {
-      return k;
+      return cursor.key();
     }
 
     /**
@@ -238,15 +236,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return value
      */
     public MemorySegment val() {
-      return v;
-    }
-
-    void setK(final MemorySegment key) {
-      this.k = key;
-    }
-
-    void setV(final MemorySegment val) {
-      this.v = val;
+      return cursor.val();
     }
   }
 
