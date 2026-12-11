@@ -16,8 +16,9 @@
 package org.lmdbjava;
 
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.Library.outSlot;
 
-import jnr.ffi.byref.IntByReference;
+import jnr.ffi.Pointer;
 
 /** LMDB metadata functions. */
 public final class Meta {
@@ -45,13 +46,13 @@ public final class Meta {
    * @return the version data
    */
   public static Version version() {
-    final IntByReference major = new IntByReference();
-    final IntByReference minor = new IntByReference();
-    final IntByReference patch = new IntByReference();
+    final Pointer major = outSlot();
+    final Pointer minor = outSlot();
+    final Pointer patch = outSlot();
 
     LIB.mdb_version(major, minor, patch);
 
-    return new Version(major.intValue(), minor.intValue(), patch.intValue());
+    return new Version(major.getInt(0), minor.getInt(0), patch.getInt(0));
   }
 
   /** Immutable return value from {@link #version()}. */

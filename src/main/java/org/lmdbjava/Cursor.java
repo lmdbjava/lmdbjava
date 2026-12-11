@@ -20,6 +20,7 @@ import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
@@ -31,7 +32,6 @@ import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.SeekOp.MDB_PREV;
 
 import jnr.ffi.Pointer;
-import jnr.ffi.byref.NativeLongByReference;
 
 /**
  * A cursor handle for iterating through the key-value pairs of a {@link Dbi}.
@@ -48,12 +48,11 @@ public final class Cursor<T> implements AutoCloseable {
 
   private boolean closed;
   private final KeyVal<T> kv;
-  private final Pointer ptrCursor;
+  private final long ptrCursor;
   private Txn<T> txn;
   private final Env<T> env;
 
-  Cursor(final Pointer ptr, final Txn<T> txn, final Env<T> env) {
-    requireNonNull(ptr);
+  Cursor(final long ptr, final Txn<T> txn, final Env<T> env) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
@@ -98,9 +97,10 @@ public final class Cursor<T> implements AutoCloseable {
       checkNotClosed();
       txn.checkReady();
     }
-    final NativeLongByReference longByReference = new NativeLongByReference();
-    checkRc(LIB.mdb_cursor_count(ptrCursor, longByReference));
-    return longByReference.longValue();
+    // size_t is pointer-sized on every platform LMDB is shipped for
+    final Pointer countSlot = outSlot();
+    checkRc(LIB.mdb_cursor_count(ptrCursor, countSlot));
+    return countSlot.getAddress(0);
   }
 
   /**

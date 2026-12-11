@@ -37,7 +37,7 @@ public final class Txn<T> implements AutoCloseable {
   private final KeyVal<T> keyVal;
   private final Txn<T> parent;
   private final BufferProxy<T> proxy;
-  private final Pointer ptr;
+  private final long ptr;
   private final boolean readOnly;
   private final Env<T> env;
   private Txn<T> child;
@@ -71,7 +71,7 @@ public final class Txn<T> implements AutoCloseable {
       throw e;
     }
     final Pointer txnPtr = keyVal.pointerKey();
-    final Pointer txnParentPtr = parent == null ? null : parent.ptr;
+    final long txnParentPtr = parent == null ? 0L : parent.ptr;
     try {
       checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
     } catch (final RuntimeException e) {
@@ -79,7 +79,7 @@ public final class Txn<T> implements AutoCloseable {
       release();
       throw e;
     }
-    ptr = txnPtr.getPointer(0);
+    ptr = txnPtr.getAddress(0);
     if (parent != null) {
       parent.child = this;
     }
@@ -298,7 +298,7 @@ public final class Txn<T> implements AutoCloseable {
     return proxy.keyVal();
   }
 
-  Pointer pointer() {
+  long pointer() {
     return ptr;
   }
 
