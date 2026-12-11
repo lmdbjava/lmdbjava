@@ -225,6 +225,12 @@ final class Library {
    *       which the 64-bit calling conventions accept where C takes an <code>int</code>.
    *   <li>No LMDB function reports through errno, so every method is <code>@IgnoreError</code>.
    * </ul>
+   *
+   * <p>LMDB keeps the callbacks passed to <code>mdb_set_compare</code>, <code>mdb_set_dupsort
+   * </code>, <code>mdb_set_relfunc</code> and <code>mdb_env_set_assert</code> after the call
+   * returns. The caller must keep each callback object strongly reachable until the database or
+   * environment is closed, as {@link Env} does for comparators: once jnr-ffi's closure is
+   * collected, LMDB would call freed code.
    */
   public interface Lmdb {
 

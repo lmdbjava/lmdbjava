@@ -561,9 +561,11 @@ public final class LibraryBindingTest {
           LibraryLoader.create(LibC.class)
               .load(Platform.getNativePlatform().getStandardCLibraryName());
       final boolean mac = Platform.getNativePlatform().getOS() == Platform.OS.DARWIN;
-      // O_WRONLY | O_CREAT | O_TRUNC
-      final int oflags = mac ? 0x1 | 0x200 | 0x400 : 0x1 | 0x40 | 0x200;
-      final int fd = libc.open(file.toString(), oflags, 0644);
+      // open() is variadic, so create the file here and pass only the two fixed arguments
+      Files.createFile(file);
+      // O_WRONLY | O_TRUNC
+      final int oflags = mac ? 0x1 | 0x400 : 0x1 | 0x200;
+      final int fd = libc.open(file.toString(), oflags);
       assertThat(fd).isGreaterThanOrEqualTo(0);
       try {
         assertThat(copy(fd, copyFlags)).isEqualTo(MDB_SUCCESS);
@@ -582,7 +584,7 @@ public final class LibraryBindingTest {
 
   /** The C library calls the copy test needs. */
   public interface LibC {
-    int open(String path, int flags, int mode);
+    int open(String path, int flags);
 
     int close(int fd);
   }
@@ -716,10 +718,11 @@ public final class LibraryBindingTest {
   @Test
   void databaseHandlesAreSmallIntegers() {
     final long txn = begin(0, 0);
+    final int b;
     try {
       final int main = openDbi(txn, null, 0);
       final int a = openDbi(txn, "a", create());
-      final int b = openDbi(txn, "b", create() | DbiFlags.MDB_DUPSORT.getMask());
+      b = openDbi(txn, "b", create() | DbiFlags.MDB_DUPSORT.getMask());
       assertThat(main).isEqualTo(1);
       assertThat(a).isEqualTo(2);
       assertThat(b).isEqualTo(3);
@@ -728,12 +731,13 @@ public final class LibraryBindingTest {
       assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.getMask()).isNotZero();
       assertThat(LIB.mdb_dbi_flags(txn, a, flags)).isEqualTo(MDB_SUCCESS);
       assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.getMask()).isZero();
-      assertThat(LIB.mdb_txn_commit(txn)).isEqualTo(MDB_SUCCESS);
-      LIB.mdb_dbi_close(env, b);
     } catch (final RuntimeException | Error e) {
       LIB.mdb_txn_abort(txn);
       throw e;
     }
+    // mdb_txn_commit frees the handle whether or not it succeeds, so it is outside the try
+    assertThat(LIB.mdb_txn_commit(txn)).isEqualTo(MDB_SUCCESS);
+    LIB.mdb_dbi_close(env, b);
   }
 
   @Test
