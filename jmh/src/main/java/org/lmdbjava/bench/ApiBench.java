@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.SplittableRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.lmdbjava.ByteUnit;
 import org.lmdbjava.CursorIterable;
 import org.lmdbjava.Dbi;
@@ -69,6 +70,7 @@ public class ApiBench {
     Env env;
     Dbi dbi;
     long scanSum;
+    final AtomicInteger snapshots = new AtomicInteger();
 
     @Setup(Level.Trial)
     public void setup() throws IOException {
@@ -100,6 +102,14 @@ public class ApiBench {
 
     @TearDown(Level.Trial)
     public void tearDown() throws IOException {
+      // Other threads may still be closing their snapshots when the last one gets here.
+      final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+      while (snapshots.get() > 0) {
+        if (System.nanoTime() > deadline) {
+          throw new IllegalStateException(snapshots.get() + " snapshots still open");
+        }
+        Thread.onSpinWait();
+      }
       env.close();
       try (var files = Files.list(dir)) {
         for (final Path file : files.toList()) {
@@ -127,11 +137,13 @@ public class ApiBench {
     @Setup(Level.Iteration)
     public void setup(final Db db) {
       txn = db.env.txnRead();
+      db.snapshots.incrementAndGet();
     }
 
     @TearDown(Level.Iteration)
-    public void tearDown() {
+    public void tearDown(final Db db) {
       txn.close();
+      db.snapshots.decrementAndGet();
     }
   }
 
