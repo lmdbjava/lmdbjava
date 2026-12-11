@@ -308,7 +308,8 @@ public final class Env<T> implements AutoCloseable {
     try (final Txn<T> readTxn = txnRead()) {
       final Pointer cursorSlot = outSlot();
       checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorSlot));
-      try (final Cursor<T> cursor = new Cursor<>(cursorSlot.getAddress(0), readTxn, this)) {
+      try (final Cursor<T> cursor =
+          new Cursor<>(cursorSlot.getAddress(0), readTxn, this, readTxn.newKeyVal())) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
