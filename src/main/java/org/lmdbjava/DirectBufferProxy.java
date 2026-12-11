@@ -50,7 +50,7 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
    * A thread-safe pool for a given length. If the buffer found is valid (ie not of a negative
    * length) then that buffer is used. If no valid buffer is found, a new buffer is created.
    */
-  private static final ThreadLocal<ArrayDeque<DirectBuffer>> BUFFERS =
+  static final ThreadLocal<ArrayDeque<DirectBuffer>> BUFFERS =
       withInitial(() -> new ArrayDeque<>(16));
 
   /** Per-thread scratch buffer for {@link #prefixSuccessor}, grown as needed. */
@@ -167,7 +167,9 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   @Override
   protected void deallocate(final DirectBuffer buff) {
     final ArrayDeque<DirectBuffer> q = BUFFERS.get();
-    q.offer(buff);
+    if (q.size() < BUFFER_POOL_SIZE) {
+      q.offer(buff);
+    }
   }
 
   @Override

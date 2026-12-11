@@ -46,6 +46,9 @@ public abstract class BufferProxy<T> {
   /** Explicitly-defined default constructor to avoid warnings. */
   private static final int KEY_VAL_POOL_SIZE = 16;
 
+  /** Each pooled {@link KeyVal} frees a key and a value buffer when closed. */
+  static final int BUFFER_POOL_SIZE = 2 * KEY_VAL_POOL_SIZE;
+
   private final ThreadLocal<ArrayDeque<KeyVal<T>>> keyVals = withInitial(ArrayDeque::new);
 
   protected BufferProxy() {}

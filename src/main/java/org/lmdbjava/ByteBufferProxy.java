@@ -99,7 +99,7 @@ public final class ByteBufferProxy {
      * A thread-safe pool for a given length. If the buffer found is valid (ie not of a negative
      * length) then that buffer is used. If no valid buffer is found, a new buffer is created.
      */
-    private static final ThreadLocal<ArrayDeque<ByteBuffer>> BUFFERS =
+    static final ThreadLocal<ArrayDeque<ByteBuffer>> BUFFERS =
         withInitial(() -> new ArrayDeque<>(16));
 
     /** Per-thread scratch buffer for {@link #prefixSuccessor}, grown as needed. */
@@ -244,7 +244,9 @@ public final class ByteBufferProxy {
     protected final void deallocate(final ByteBuffer buff) {
       buff.order(BIG_ENDIAN);
       final ArrayDeque<ByteBuffer> queue = BUFFERS.get();
-      queue.offer(buff);
+      if (queue.size() < BUFFER_POOL_SIZE) {
+        queue.offer(buff);
+      }
     }
 
     @Override
