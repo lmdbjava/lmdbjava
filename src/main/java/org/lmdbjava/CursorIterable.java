@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.function.Supplier;
 import jnr.ffi.Pointer;
 
 /**
@@ -56,7 +55,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     try {
       if (comparator != null) {
         // User supplied Java-side comparator so use that
-        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor::key);
+        this.rangeComparator = new JavaRangeComparator<>(range, comparator, cursor);
       } else {
         // No Java-side comparator, so call down to LMDB to do the comparison
         this.rangeComparator = new LmdbRangeComparator<>(txn, dbi, cursor, range, proxy);
@@ -260,28 +259,26 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private static final class JavaRangeComparator<T> implements RangeComparator {
 
     private final Comparator<T> comparator;
-    private final Supplier<T> currentKeySupplier;
+    private final Cursor<T> cursor;
     private final T start;
     private final T stop;
 
     JavaRangeComparator(
-        final KeyRange<T> range,
-        final Comparator<T> comparator,
-        final Supplier<T> currentKeySupplier) {
+        final KeyRange<T> range, final Comparator<T> comparator, final Cursor<T> cursor) {
       this.comparator = comparator;
-      this.currentKeySupplier = currentKeySupplier;
+      this.cursor = cursor;
       this.start = range.getStart();
       this.stop = range.getStop();
     }
 
     @Override
     public int compareToStartKey() {
-      return comparator.compare(currentKeySupplier.get(), start);
+      return comparator.compare(cursor.key(), start);
     }
 
     @Override
     public int compareToStopKey() {
-      return comparator.compare(currentKeySupplier.get(), stop);
+      return comparator.compare(cursor.key(), stop);
     }
 
     @Override
