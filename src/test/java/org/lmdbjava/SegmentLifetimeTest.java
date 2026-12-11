@@ -18,10 +18,12 @@ package org.lmdbjava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
 
 import java.lang.foreign.MemorySegment;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,5 +110,75 @@ final class SegmentLifetimeTest {
       parent.commit();
     }
     assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void unreadableOnAnotherThreadWhileOpen() {
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment val = db.get(txn, bb(1));
+      assertThat(onAnotherThread(() -> getInt(val))).isInstanceOf(WrongThreadException.class);
+      assertThat(getInt(val)).isEqualTo(10);
+    }
+  }
+
+  @Test
+  void closeOnAnotherThreadLeavesTxnOpen() {
+    final Txn txn = env.txnRead();
+    final MemorySegment val = db.get(txn, bb(1));
+    assertThat(onAnotherThread(txn::close)).isInstanceOf(WrongThreadException.class);
+    assertThat(getInt(val)).isEqualTo(10);
+    txn.close();
+  }
+
+  @Test
+  void commitOnAnotherThreadLeavesTxnOpen() {
+    try (Txn txn = env.txnWrite()) {
+      db.put(txn, bb(2), bb(20));
+      assertThat(onAnotherThread(txn::commit)).isInstanceOf(WrongThreadException.class);
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      assertThat(getInt(db.get(txn, bb(2)))).isEqualTo(20);
+    }
+  }
+
+  @Test
+  void readableAndClosableOnAnotherThreadWithNoTls() {
+    try (Env notls =
+        Env.create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .setEnvFlags(MDB_NOTLS)
+            .open(tempDir.createTempDir())) {
+      final Dbi dbi =
+          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      dbi.put(bb(1), bb(10));
+      final Txn txn = notls.txnRead();
+      final MemorySegment val = dbi.get(txn, bb(1));
+      assertThat(onAnotherThread(() -> assertThat(getInt(val)).isEqualTo(10))).isNull();
+      assertThat(onAnotherThread(txn::close)).isNull();
+      assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  private static Throwable onAnotherThread(final Runnable action) {
+    final AtomicReference<Throwable> thrown = new AtomicReference<>();
+    final Thread thread =
+        new Thread(
+            () -> {
+              try {
+                action.run();
+              } catch (final Throwable t) {
+                thrown.set(t);
+              }
+            });
+    thread.start();
+    try {
+      thread.join();
+    } catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+    return thrown.get();
   }
 }

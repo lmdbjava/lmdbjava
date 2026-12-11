@@ -29,7 +29,14 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 
-/** LMDB transaction. */
+/**
+ * LMDB transaction.
+ *
+ * <p>When {@link Env#SHOULD_CHECK} is set, the segments a transaction returns cannot be read once
+ * it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOTLS}, they also cannot be read on
+ * another thread, and the transaction cannot be ended on another thread. Either throws {@link
+ * WrongThreadException} and leaves the transaction open.
+ */
 public final class Txn implements AutoCloseable {
 
   private final KeyVal keyVal;
@@ -226,8 +233,8 @@ public final class Txn implements AutoCloseable {
       throw new ResetException();
     }
     checkReady();
-    state = RESET;
     closeScope();
+    state = RESET;
     LIB.mdb_txn_reset(ptr);
   }
 
@@ -249,7 +256,8 @@ public final class Txn implements AutoCloseable {
 
   private void openScope() {
     if (SHOULD_CHECK) {
-      scope = Arena.ofShared();
+      // Without MDB_NOTLS LMDB ties the transaction to its thread, so the segments are too.
+      scope = env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS) ? Arena.ofShared() : Arena.ofConfined();
     }
   }
 
@@ -294,8 +302,9 @@ public final class Txn implements AutoCloseable {
   }
 
   private void end() {
-    state = DONE;
+    // First, so a confined scope closed on the wrong thread throws before anything changes.
     closeScope();
+    state = DONE;
     final Txn open = child;
     if (open != null) {
       open.end();
