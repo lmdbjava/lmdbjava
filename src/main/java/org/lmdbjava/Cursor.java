@@ -501,6 +501,9 @@ public final class Cursor<T> implements AutoCloseable {
   /**
    * Reposition the key/value buffers based on the passed operation.
    *
+   * <p>{@link SeekOp#MDB_GET_BOTH} and {@link SeekOp#MDB_GET_BOTH_RANGE} need a key and value, so
+   * use {@link #get(Object, Object, SeekOp)} for them.
+   *
    * @param op options for this operation
    * @return false if requested position not found
    */
@@ -510,6 +513,9 @@ public final class Cursor<T> implements AutoCloseable {
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
+      if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
+        throw new IllegalArgumentException(op + " requires a key and value");
+      }
     }
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());

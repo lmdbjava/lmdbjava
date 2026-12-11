@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.BufferProxy.MDB_VAL_STRUCT_SIZE;
+import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_DATA;
 import static org.lmdbjava.BufferProxy.STRUCT_FIELD_OFFSET_SIZE;
 import static org.lmdbjava.Library.RUNTIME;
 
@@ -49,6 +50,7 @@ final class KeyVal<T> implements AutoCloseable {
     ptrKey = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
     ptrArray = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE * 2, false);
     ptrVal = ptrArray.slice(0, MDB_VAL_STRUCT_SIZE);
+    clearPointers();
   }
 
   @Override
@@ -67,7 +69,15 @@ final class KeyVal<T> implements AutoCloseable {
   void reopen() {
     k = proxy.allocate();
     v = proxy.allocate();
+    clearPointers();
     closed = false;
+  }
+
+  private void clearPointers() {
+    ptrKey.putLong(STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrKey.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
+    ptrVal.putLong(STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrVal.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
   T key() {

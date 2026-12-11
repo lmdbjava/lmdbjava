@@ -43,6 +43,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava.Cursor.ClosedException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Txn.NotReadyException;
@@ -116,6 +118,24 @@ public final class CursorTest {
       c.close();
       assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), 1, MDB_MULTIPLE))
           .isInstanceOf(ClosedException.class);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = SeekOp.class,
+      names = {"MDB_GET_BOTH", "MDB_GET_BOTH_RANGE"})
+  void seekRejectsOpsNeedingKeyAndValue(final SeekOp op) {
+    final Dbi<ByteBuffer> db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .open();
+    try (Txn<ByteBuffer> txn = env.txnWrite();
+        Cursor<ByteBuffer> c = db.openCursor(txn)) {
+      c.put(bb(1), bb(2));
+      assertThatThrownBy(() -> c.seek(op)).isInstanceOf(IllegalArgumentException.class);
     }
   }
 
