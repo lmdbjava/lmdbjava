@@ -63,7 +63,12 @@ final class DbiStreamCharacteristicsTest {
     try {
       final Path path = Files.createTempDirectory("lmdb");
       try (final Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).open(path)) {
-        final Dbi dbi = env.openDbi("test".getBytes(StandardCharsets.UTF_8), DbiFlags.MDB_CREATE);
+        final Dbi dbi =
+            env.createDbi()
+                .setDbName("test".getBytes(StandardCharsets.UTF_8))
+                .withDefaultComparator()
+                .setDbiFlags(DbiFlags.MDB_CREATE)
+                .open();
         try (final Txn txn = env.txnWrite()) {
           final MemorySegment value = bb(new byte[0]);
           for (int i = 0; i < 5; i++) {

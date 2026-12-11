@@ -26,7 +26,6 @@ import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
-import java.io.File;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.Charset;
@@ -37,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.lmdbjava.DbiBuilder.ComparatorFactory;
 
 /**
  * An LMDB environment, holding one or more databases ({@link Dbi}s). It supports one write
@@ -133,23 +130,6 @@ public final class Env implements AutoCloseable {
     return new Builder();
   }
 
-  /**
-   * @param path file system destination
-   * @param size size in megabytes
-   * @param flags the flags for this new environment
-   * @return env the environment (never null)
-   * @deprecated Instead use {@link Env#create()}
-   *     <p>Opens an environment with a single default database in 0664 mode.
-   */
-  @Deprecated
-  public static Env open(final File path, final int size, final EnvFlags... flags) {
-    return new Builder().setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
-  }
-
-  private static ComparatorFactory factory(final Comparator<MemorySegment> comparator) {
-    return comparator == null ? null : flags -> comparator;
-  }
-
   void keepComparator(final int dbi, final MemorySegment comparator) {
     comparators.put(dbi, comparator);
   }
@@ -195,31 +175,6 @@ public final class Env implements AutoCloseable {
     }
     closed = true;
     LIB.mdb_env_close(ptr);
-  }
-
-  /**
-   * Copies an LMDB environment to the specified destination path.
-   *
-   * <p>This function may be used to make a backup of an existing environment. No lockfile is
-   * created, since it gets recreated at need.
-   *
-   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
-   *
-   * <p>Note: This call can trigger significant file size growth if run in parallel with write
-   * transactions, because it employs a read-only transaction. See long-lived transactions under
-   * "Caveats" in the LMDB native documentation.
-   *
-   * @param path writable destination path as described above
-   * @param flags special options for this copy
-   * @deprecated Use {@link Env#copy(Path, CopyFlagSet)}
-   */
-  @Deprecated
-  public void copy(final File path, final CopyFlags... flags) {
-    requireNonNull(path);
-    copy(path.toPath(), CopyFlagSet.of(flags));
   }
 
   /**
@@ -408,164 +363,6 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * @param name name of the database (or null if no name is required)
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and default
-   *     {@link Comparator} that is not invoked from native code, as {@link
-   *     DbiBuilder.Stage2#withDefaultComparator()} does.
-   *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
-   *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
-   *     order.
-   */
-  @Deprecated()
-  public Dbi openDbi(final String name, final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), flags);
-  }
-
-  /**
-   * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons. If null, LMDB's
-   *     comparator will be used.
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
-   *     {@link Comparator} for use by {@link CursorIterable} when comparing start/stop keys.
-   *     <p>It is very important that the passed comparator behaves in the same way as the
-   *     comparator LMDB uses for its insertion order (for the type of data that will be stored in
-   *     the database), or you fully understand the implications of them behaving differently.
-   *     LMDB's comparator is unsigned lexicographical, unless {@link DbiFlags#MDB_INTEGERKEY} is
-   *     used.
-   */
-  @Deprecated()
-  public Dbi openDbi(
-      final String name, final Comparator<MemorySegment> comparator, final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), comparator, false, flags);
-  }
-
-  /**
-   * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator for cursor start/stop key comparisons and optionally for
-   *     LMDB to call back to. If null, LMDB's comparator will be used.
-   * @param nativeCb whether LMDB native code calls back to the Java comparator
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
-   *     {@link Comparator}. The comparator will be used by {@link CursorIterable} when comparing
-   *     start/stop keys as a minimum. If nativeCb is {@code true}, this comparator will also be
-   *     called by LMDB to determine insertion/iteration order. Calling back to a java comparator
-   *     may significantly impact performance.
-   */
-  @Deprecated()
-  public Dbi openDbi(
-      final String name,
-      final Comparator<MemorySegment> comparator,
-      final boolean nativeCb,
-      final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), comparator, nativeCb, flags);
-  }
-
-  /**
-   * @param name name of the database (or null if no name is required)
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with a default {@link Comparator} that is
-   *     not invoked from native code, as {@link DbiBuilder.Stage2#withDefaultComparator()} does.
-   *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
-   *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
-   *     order.
-   */
-  @Deprecated()
-  public Dbi openDbi(final byte[] name, final DbiFlags... flags) {
-    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(), false, flags);
-  }
-
-  /**
-   * @param name name of the database (or null if no name is required)
-   * @param comparator custom iterator comparator (or null to use LMDB default)
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
-   *     is not invoked from native code.
-   */
-  @Deprecated()
-  public Dbi openDbi(
-      final byte[] name, final Comparator<MemorySegment> comparator, final DbiFlags... flags) {
-    return openDbi(name, comparator, false, flags);
-  }
-
-  /**
-   * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator callback (or null to use LMDB default)
-   * @param nativeCb whether native code calls back to the Java comparator
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
-   *     may be invoked from native code if specified.
-   *     <p>This method will automatically commit the private transaction before returning. This
-   *     ensures the <code>Dbi</code> is available in the <code>Env</code>.
-   */
-  @Deprecated()
-  public Dbi openDbi(
-      final byte[] name,
-      final Comparator<MemorySegment> comparator,
-      final boolean nativeCb,
-      final DbiFlags... flags) {
-    return openDbiInOwnTxn(name, factory(comparator), nativeCb, flags);
-  }
-
-  private Dbi openDbiInOwnTxn(
-      final byte[] name,
-      final ComparatorFactory comparatorFactory,
-      final boolean nativeCb,
-      final DbiFlags... flags) {
-    try (Txn txn = readOnly ? txnRead() : txnWrite()) {
-      final Dbi dbi = new Dbi(this, txn, name, comparatorFactory, nativeCb, DbiFlagSet.of(flags));
-      txn.commit(); // even RO Txns require a commit to retain Dbi in Env
-      return dbi;
-    }
-  }
-
-  /**
-   * @param txn transaction to use (required; not closed)
-   * @param name name of the database (or null if no name is required)
-   * @param comparator custom comparator callback (or null to use LMDB default)
-   * @param nativeCb whether native LMDB code should call back to the Java comparator
-   * @param flags to open the database with
-   * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
-   *     <p>Open the {@link Dbi} using the passed {@link Txn}.
-   *     <p>The caller must commit the transaction after this method returns in order to retain the
-   *     <code>Dbi</code> in the <code>Env</code>.
-   *     <p>A {@link Comparator} may be provided when calling this method. Such comparator is
-   *     primarily used by {@link CursorIterable} instances. A secondary (but uncommon) use of the
-   *     comparator is to act as a callback from the native library if <code>nativeCb</code> is
-   *     <code>true</code>. This is usually avoided due to the overhead of native code calling back
-   *     into Java. It is instead highly recommended to set the correct {@link DbiFlags} to allow
-   *     the native library to correctly order the intended keys.
-   *     <p>If <code>null</code> is passed as the comparator, LMDB compares start/stop keys. If a
-   *     custom comparator is provided, it must strictly match the lexicographical order of keys in
-   *     the native LMDB database.
-   *     <p>This method (and its overloaded convenience variants) must not be called from concurrent
-   *     threads.
-   */
-  @Deprecated()
-  public Dbi openDbi(
-      final Txn txn,
-      final byte[] name,
-      final Comparator<MemorySegment> comparator,
-      final boolean nativeCb,
-      final DbiFlags... flags) {
-    return new Dbi(this, txn, name, factory(comparator), nativeCb, DbiFlagSet.of(flags));
-  }
-
-  /**
    * Return statistics about this environment.
    *
    * @return an immutable statistics object.
@@ -593,19 +390,6 @@ public final class Env implements AutoCloseable {
     }
     final int f = force ? 1 : 0;
     checkRc(LIB.mdb_env_sync(ptr, f));
-  }
-
-  /**
-   * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags (eg for a reusable, read-only transaction)
-   * @return a transaction (never null)
-   * @deprecated Instead use {@link Env#txn(Txn, TxnFlagSet)}
-   *     <p>Obtain a transaction with the requested parent and flags.
-   */
-  @Deprecated
-  public Txn txn(final Txn parent, final TxnFlags... flags) {
-    checkNotClosed();
-    return new Txn(this, parent, TxnFlagSet.of(flags));
   }
 
   /**
@@ -884,50 +668,6 @@ public final class Env implements AutoCloseable {
         EnvFlagSet.builder();
 
     Builder() {}
-
-    /**
-     * Opens the environment.
-     *
-     * @param path file system destination
-     * @param mode Unix permissions to set on created files and semaphores
-     * @param flags the flags for this new environment
-     * @return an environment ready for use
-     * @deprecated Instead use {@link Builder#open(Path)}, {@link Builder#setFilePermissions(int)}
-     *     and {@link Builder#setEnvFlags(EnvFlags...)}.
-     */
-    @Deprecated
-    public Env open(final File path, final int mode, final EnvFlags... flags) {
-      setFilePermissions(mode);
-      setEnvFlags(flags);
-      return open(requireNonNull(path).toPath());
-    }
-
-    /**
-     * Opens the environment.
-     *
-     * @param path file system destination
-     * @return an environment ready for use
-     * @deprecated Instead use {@link Builder#open(Path)}
-     */
-    @Deprecated
-    public Env open(final File path) {
-      return open(requireNonNull(path).toPath());
-    }
-
-    /**
-     * Opens the environment with 0664 mode.
-     *
-     * @param path file system destination
-     * @param flags the flags for this new environment
-     * @return an environment ready for use
-     * @deprecated Instead use {@link Builder#open(Path)} and {@link
-     *     Builder#setEnvFlags(EnvFlags...)}.
-     */
-    @Deprecated
-    public Env open(final File path, final EnvFlags... flags) {
-      setEnvFlags(flags);
-      return open(requireNonNull(path).toPath());
-    }
 
     /**
      * Opens the environment.

@@ -110,16 +110,6 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * @deprecated Instead use {@link Cursor#delete(PutFlagSet)}. <hr> Delete current key/data pair.
-   *     <p>This function deletes the key/data pair to which the cursor refers.
-   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA}
-   */
-  @Deprecated
-  public void delete(final PutFlags... flags) {
-    delete(PutFlagSet.of(flags));
-  }
-
-  /**
    * Delete current key/data pair.
    *
    * <p>This function deletes the key/data pair to which the cursor refers.
@@ -252,21 +242,6 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * @deprecated Use {@link Cursor#put(MemorySegment, MemorySegment, PutFlagSet)} instead. <hr>
-   *     Store by cursor.
-   *     <p>This function stores key/data pairs into the database.
-   * @param key key to store
-   * @param val data to store
-   * @param flags options for this operation
-   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
-   *     key/value existed already.
-   */
-  @Deprecated
-  public boolean put(final MemorySegment key, final MemorySegment val, final PutFlags... flags) {
-    return put(key, val, PutFlagSet.of(flags));
-  }
-
-  /**
    * Store by cursor.
    *
    * <p>This function stores key/data pairs into the database.
@@ -326,27 +301,6 @@ public final class Cursor implements AutoCloseable {
     ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
-  }
-
-  /**
-   * @deprecated Use {@link Cursor#put(MemorySegment, MemorySegment, PutFlagSet)} instead. <hr> Put
-   *     multiple values into the database in one <code>MDB_MULTIPLE</code> operation.
-   *     <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
-   *     contain fixed-sized values to be inserted. The size of each element is calculated from the
-   *     buffer's size divided by the given element count. For example, to populate 10 X 4 byte
-   *     integers at once, present a buffer of 40 bytes and specify the element as 10.
-   * @param key key to store in the database (not null)
-   * @param val value to store in the database (not null)
-   * @param elements number of elements contained in the passed value buffer
-   * @param flags options for operation (must set <code>MDB_MULTIPLE</code>)
-   */
-  @Deprecated
-  public void putMultiple(
-      final MemorySegment key,
-      final MemorySegment val,
-      final int elements,
-      final PutFlags... flags) {
-    putMultiple(key, val, elements, PutFlagSet.of(flags));
   }
 
   /**
@@ -429,24 +383,6 @@ public final class Cursor implements AutoCloseable {
     }
     checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
     this.txn = newTxn;
-  }
-
-  /**
-   * @deprecated Use {@link Cursor#reserve(MemorySegment, int, PutFlagSet)} instead. <hr> Reserve
-   *     space for data of the given size, but don't copy the given val. Instead, return a pointer
-   *     to the reserved space, which the caller can fill in later - before the next update
-   *     operation or the transaction ends. This saves an extra memcpy if the data is being
-   *     generated later. LMDB does nothing else with this memory, the caller is expected to modify
-   *     all of the space requested.
-   *     <p>This flag must not be specified if the database was opened with MDB_DUPSORT
-   * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database (not null)
-   * @param flags options for this operation
-   * @return a buffer that can be used to modify the value
-   */
-  @Deprecated
-  public MemorySegment reserve(final MemorySegment key, final int size, final PutFlags... flags) {
-    return reserve(key, size, PutFlagSet.of(flags));
   }
 
   /**

@@ -130,11 +130,9 @@ final class CursorIterablePrefixTest {
     final List<byte[]> stored = sequences(1, 3);
     stored.sort(UNSIGNED);
     try (Env env =
-        Env.create()
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
-      final Dbi dbi = env.openDbi("db", MDB_CREATE);
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi =
+          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (final byte[] key : stored) {
           dbi.put(txn, buffers.wrap().apply(key), buffers.wrap().apply(new byte[] {1}));
@@ -163,11 +161,13 @@ final class CursorIterablePrefixTest {
   void returnsEveryDuplicateInOrder() {
     final Buffers buffers = new Buffers("heap", MemorySegment::ofArray);
     try (Env env =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
-      final Dbi dbi = env.openDbi("dups", MDB_CREATE, MDB_DUPSORT);
+        Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi =
+          env.createDbi()
+              .setDbName("dups")
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+              .open();
       try (Txn txn = env.txnWrite()) {
         for (final int first : new int[] {1, 2, 3}) {
           for (final int second : new int[] {1, 2}) {
@@ -202,7 +202,7 @@ final class CursorIterablePrefixTest {
   }
 
   private void assertPrefixRejected(final Path dir, final Function<Env, Dbi> open) {
-    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
+    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
       final Dbi dbi = open.apply(env);
       try (Txn txn = env.txnRead()) {
         assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {1}))))
@@ -217,13 +217,25 @@ final class CursorIterablePrefixTest {
   @Test
   void rejectedForReverseKeyDatabase() {
     assertPrefixRejected(
-        tempDir.createTempDir(), env -> env.openDbi("db", MDB_CREATE, MDB_REVERSEKEY));
+        tempDir.createTempDir(),
+        env ->
+            env.createDbi()
+                .setDbName("db")
+                .withDefaultComparator()
+                .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
+                .open());
   }
 
   @Test
   void rejectedForIntegerKeyDatabase() {
     assertPrefixRejected(
-        tempDir.createTempDir(), env -> env.openDbi("db", MDB_CREATE, MDB_INTEGERKEY));
+        tempDir.createTempDir(),
+        env ->
+            env.createDbi()
+                .setDbName("db")
+                .withDefaultComparator()
+                .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+                .open());
   }
 
   @Test
@@ -242,20 +254,22 @@ final class CursorIterablePrefixTest {
   @Test
   void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
-      env.openDbi("db", MDB_CREATE, MDB_REVERSEKEY);
+    try (Env env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
+      env.createDbi()
+          .setDbName("db")
+          .withDefaultComparator()
+          .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
+          .open();
     }
-    assertPrefixRejected(dir, env -> env.openDbi("db"));
+    assertPrefixRejected(
+        dir, env -> env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags().open());
   }
 
   // An iterator comparator only affects range checks in Java; LMDB still orders keys bytewise.
   @Test
   void allowedWithIteratorComparator() {
     try (Env env =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
+        Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi =
           env.createDbi()
               .setDbName("db")

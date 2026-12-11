@@ -50,7 +50,7 @@ final class DbiStreamTest {
             .setMaxDbs(2)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file);
-    dbi = env.openDbi(DB_1, MDB_CREATE);
+    dbi = env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       for (int i = 1; i <= 5; i++) {
         dbi.put(txn, bb(i), bb(i * 10));

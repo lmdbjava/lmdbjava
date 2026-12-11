@@ -173,7 +173,8 @@ final class KeyRangeBuilderTest {
             .setMaxDbs(1)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      final Dbi dbi = env.openDbi(DB_1, MDB_CREATE);
+      final Dbi dbi =
+          env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int i = 1; i <= 9; i++) {
           dbi.put(txn, bb(i), bb(i));

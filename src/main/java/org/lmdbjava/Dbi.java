@@ -550,26 +550,6 @@ public final class Dbi {
   }
 
   /**
-   * @param txn transaction handle (not null; not committed; must be R-W)
-   * @param key key to store in the database (not null)
-   * @param val value to store in the database (not null)
-   * @param flags Special options for this operation
-   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
-   *     key/value existed already.
-   * @deprecated Use {@link Dbi#put(Txn, MemorySegment, MemorySegment, PutFlagSet)} instead, with a
-   *     statically held {@link PutFlagSet}. <hr>
-   *     <p>Store a key/value pair in the database.
-   *     <p>This function stores key/data pairs in the database. The default behavior is to enter
-   *     the new key/data pair, replacing any previously existing key if duplicates are disallowed,
-   *     or adding a duplicate data item if duplicates are allowed ({@link DbiFlags#MDB_DUPSORT}).
-   */
-  @Deprecated
-  public boolean put(
-      final Txn txn, final MemorySegment key, final MemorySegment val, final PutFlags... flags) {
-    return put(txn, key, val, PutFlagSet.of(flags));
-  }
-
-  /**
    * Store a key/value pair in the database.
    *
    * @param txn transaction handle (not null; not committed; must be R-W)

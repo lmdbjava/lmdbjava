@@ -124,10 +124,7 @@ final class CursorIterableLongRangeTest {
   @CsvSource({"false,false", "false,true", "true,false", "true,true"})
   void matchesEveryEntryInTheRange(final boolean dupsort, final boolean nativeComparator) {
     try (Env env =
-        Env.create()
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
       final DbiBuilder.Stage2 named = env.createDbi().setDbName("db");
       final DbiBuilder.Stage3 compared =
           nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
@@ -184,10 +181,7 @@ final class CursorIterableLongRangeTest {
   void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env env =
-        Env.create()
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi =
           env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
@@ -227,10 +221,7 @@ final class CursorIterableLongRangeTest {
   void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env env =
-        Env.create()
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi =
           env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
@@ -308,7 +299,7 @@ final class CursorIterableLongRangeTest {
     return Env.create()
         .setMapSize(4, ByteUnit.MEBIBYTES)
         .setMaxDbs(1)
-        .open(tempDir.createTempDir().toFile());
+        .open(tempDir.createTempDir());
   }
 
   @Test

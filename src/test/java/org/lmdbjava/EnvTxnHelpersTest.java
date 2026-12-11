@@ -42,12 +42,8 @@ final class EnvTxnHelpersTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile());
-    dbi = env.openDbi("db", MDB_CREATE);
+    env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
+    dbi = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
   }
 
   @AfterEach

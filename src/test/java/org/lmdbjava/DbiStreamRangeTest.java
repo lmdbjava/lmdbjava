@@ -175,7 +175,12 @@ public final class DbiStreamRangeTest {
               .setMaxDbs(1)
               .setEnvFlags(MDB_NOSUBDIR)
               .open(file)) {
-        final Dbi dbi = env.openDbi(DB_1, comparator, nativeCb, flags.toArray(new DbiFlags[0]));
+        final Dbi dbi =
+            (nativeCb
+                    ? env.createDbi().setDbName(DB_1).withCallbackComparator(f -> comparator)
+                    : env.createDbi().setDbName(DB_1).withIteratorComparator(f -> comparator))
+                .setDbiFlags(flags)
+                .open();
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {
           final KeyRangeType keyRangeType = KeyRangeType.valueOf(keyType.trim());
