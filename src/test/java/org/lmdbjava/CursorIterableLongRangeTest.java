@@ -20,11 +20,14 @@ import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -152,5 +155,55 @@ final class CursorIterableLongRangeTest {
         }
       }
     }
+  }
+
+  @Test
+  void addressThresholdDefaultsTo32WithLmdb09() {
+    final Meta.Version v = Meta.version();
+    assertThat(v.major == 0 && v.minor == 9).as("native library is LMDB 0.9.x").isTrue();
+    assertThat(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP)).isNull();
+    assertThat(CursorIterable.ADDRESS_THRESHOLD).isEqualTo(32);
+  }
+
+  @Test
+  void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
+    try (Env<byte[]> env =
+        Env.create(PROXY_BA)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<byte[]> dbi =
+          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      try (Txn<byte[]> txn = env.txnWrite()) {
+        for (int k = 2; k <= MAX_KEY; k += 2) {
+          dbi.put(txn, key(k), new byte[] {0});
+        }
+        txn.commit();
+      }
+      try (Txn<byte[]> txn = env.txnRead()) {
+        final CursorIterable<byte[]> iterable = dbi.iterate(txn, KeyRange.closed(key(2), key(200)));
+        final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+        for (int i = 0; i < CursorIterable.ADDRESS_THRESHOLD - 1; i++) {
+          it.next();
+        }
+        assertThat(field(iterable, "stopCursor")).as("before the threshold").isNull();
+        it.next();
+        final Object stopCursor = field(iterable, "stopCursor");
+        assertThat(stopCursor).as("at the threshold").isNotNull();
+        while (it.hasNext()) {
+          it.next();
+        }
+        assertThat(field(stopCursor, "closed")).as("after the last entry").isEqualTo(false);
+        iterable.close();
+        assertThat(field(stopCursor, "closed")).as("after close").isEqualTo(true);
+      }
+    }
+  }
+
+  private static Object field(final Object target, final String name)
+      throws ReflectiveOperationException {
+    final Field f = target.getClass().getDeclaredField(name);
+    f.setAccessible(true);
+    return f.get(target);
   }
 }

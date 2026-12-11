@@ -71,6 +71,14 @@ public final class Env<T> implements AutoCloseable {
   public static final String DISABLE_CHECKS_PROP = "lmdbjava.disable.checks";
 
   /**
+   * Java system property name for how many entries of a range with a stop key are compared with
+   * that key in a read-only transaction before the rest of the range is ended by key address
+   * instead. Default 32; 0 always compares. Address ending is used only with LMDB 0.9.x, whose
+   * read-only transactions keep keys at fixed addresses.
+   */
+  public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
+
+  /**
    * The default {@link Charset} used to convert DB names from a byte[] to a String or to encode a
    * String as a byte[]. Only used if not explicit {@link Charset} is provided.
    */

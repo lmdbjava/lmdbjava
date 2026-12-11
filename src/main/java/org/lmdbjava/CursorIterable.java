@@ -41,10 +41,25 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private boolean iteratorReturned;
   private final KeyRange<T> range;
   private final BufferProxy<T> proxy;
-  // In a read-only transaction LMDB returns keys at fixed addresses in the memory map, so the end
-  // of a long range is found once, with a second cursor, and then recognised by its key's address
-  private static final int COMPARISONS_BEFORE_ADDRESS = 32;
+
+  /**
+   * Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
+   * always compare. See {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+   */
+  static final int ADDRESS_THRESHOLD = addressThreshold();
+
   private final boolean stopByAddress;
+
+  /**
+   * In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
+   * found once, by positioning this second cursor on the first entry past the range, and each entry
+   * is then recognised by its key's address. The cursor must stay open and positioned there until
+   * this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS, pages come from a
+   * reference-counted cache, and a page keeps its address only while a cursor holds it. Null until
+   * the range has passed {@link #ADDRESS_THRESHOLD} entries.
+   */
+  private Cursor<T> stopCursor;
+
   private final Txn<T> txn;
   private final Dbi<T> dbi;
   private final Comparator<T> comparator;
@@ -58,7 +73,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     this.cursor = dbi.openCursor(txn);
     this.range = range;
     this.proxy = proxy;
-    this.stopByAddress = txn.isReadOnly() && range.getType().isStopKeyRequired();
+    this.stopByAddress =
+        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && range.getType().isStopKeyRequired();
     this.txn = txn;
     this.dbi = dbi;
     this.comparator = comparator;
@@ -81,8 +97,24 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     return new LmdbRangeComparator<>(txn, dbi, c, range, proxy);
   }
 
+  /**
+   * Reads {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}. Ending a range by key address relies on LMDB
+   * 0.9.x keeping a read-only transaction's keys at fixed addresses, so it is off with any other
+   * native library version until that has been verified.
+   */
+  private static int addressThreshold() {
+    final Meta.Version v = Meta.version();
+    if (v.major != 0 || v.minor != 9) {
+      return 0;
+    }
+    return Math.max(0, Integer.getInteger(Env.RANGE_ADDRESS_THRESHOLD_PROP, 32));
+  }
+
   @Override
   public void close() {
+    if (stopCursor != null) {
+      stopCursor.close();
+    }
     cursor.close();
     try {
       rangeComparator.close();
@@ -116,7 +148,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
     private final org.lmdbjava.KeyVal<T> cursorKeyVal = cursor.keyVal();
-    private int comparisonsLeft = COMPARISONS_BEFORE_ADDRESS;
+    private int comparisonsLeft = ADDRESS_THRESHOLD;
     private boolean stopAddressKnown;
     // Key address of the first entry past the stop key, or 0 if there is none
     private long stopAddress;
@@ -235,11 +267,13 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     /**
      * Find the key address of the first entry, in iteration order, whose key is past the stop key,
-     * or 0 if there is none. A second cursor is used, so this one keeps its place.
+     * or 0 if there is none. The search uses {@link #stopCursor}, so this one keeps its place, and
+     * leaves it positioned on that entry.
      */
     private long findStopAddress() {
-      try (Cursor<T> c = dbi.openCursor(txn);
-          RangeComparator cmp = rangeComparator(c)) {
+      final Cursor<T> c = dbi.openCursor(txn);
+      stopCursor = c;
+      try (RangeComparator cmp = rangeComparator(c)) {
         final boolean inclusive = type.isStopKeyInclusive();
         boolean found = c.get(range.getStop(), MDB_SET_RANGE);
         if (forward) {
