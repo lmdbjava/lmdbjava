@@ -561,8 +561,9 @@ public final class LibraryBindingTest {
           LibraryLoader.create(LibC.class)
               .load(Platform.getNativePlatform().getStandardCLibraryName());
       final boolean mac = Platform.getNativePlatform().getOS() == Platform.OS.DARWIN;
-      // open() is variadic, so create the file here and pass only the two fixed arguments
-      Files.createFile(file);
+      // open() is variadic, so create or empty the file here and pass only the two fixed
+      // arguments
+      Files.write(file, new byte[0]);
       // O_WRONLY | O_TRUNC
       final int oflags = mac ? 0x1 | 0x400 : 0x1 | 0x200;
       final int fd = libc.open(file.toString(), oflags);
@@ -736,8 +737,11 @@ public final class LibraryBindingTest {
       throw e;
     }
     // mdb_txn_commit frees the handle whether or not it succeeds, so it is outside the try
-    assertThat(LIB.mdb_txn_commit(txn)).isEqualTo(MDB_SUCCESS);
-    LIB.mdb_dbi_close(env, b);
+    try {
+      assertThat(LIB.mdb_txn_commit(txn)).isEqualTo(MDB_SUCCESS);
+    } finally {
+      LIB.mdb_dbi_close(env, b);
+    }
   }
 
   @Test
