@@ -29,24 +29,52 @@ final class Segments {
   static final int STRUCT_FIELD_OFFSET_DATA = Long.BYTES;
   static final int STRUCT_FIELD_OFFSET_SIZE = 0;
 
+  private static final long MIN_SCRATCH = 64;
+
   private Segments() {}
 
   /**
-   * Points an {@code MDB_val} at a segment, copying a heap segment to native memory.
+   * Points an {@code MDB_val} at a native segment.
    *
-   * @return the native copy, which must stay reachable for the call, or null if none was needed
+   * @param segment the key or value, which must be native
+   * @param val the {@code MDB_val}
    */
-  static MemorySegment in(final MemorySegment segment, final MemorySegment val) {
-    if (segment.isNative()) {
-      val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, segment.byteSize());
-      val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, segment.address());
-      return null;
-    }
-    final MemorySegment copy = Arena.ofAuto().allocate(Math.max(1, segment.byteSize()));
-    MemorySegment.copy(segment, 0, copy, 0, segment.byteSize());
+  static void point(final MemorySegment segment, final MemorySegment val) {
     val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, segment.byteSize());
-    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, copy.address());
-    return copy;
+    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, segment.address());
+  }
+
+  /**
+   * Copies a segment into a scratch buffer and points an {@code MDB_val} at the copy.
+   *
+   * @param segment the key or value
+   * @param val the {@code MDB_val}
+   * @param scratch the buffer to copy into if large enough, or {@link MemorySegment#NULL}
+   * @return the scratch buffer, replaced by a larger one if needed
+   */
+  static MemorySegment copyIn(
+      final MemorySegment segment, final MemorySegment val, final MemorySegment scratch) {
+    final long size = segment.byteSize();
+    final MemorySegment target =
+        scratch.byteSize() >= size && scratch.byteSize() > 0
+            ? scratch
+            : Arena.ofAuto().allocate(Math.max(MIN_SCRATCH, size));
+    MemorySegment.copy(segment, 0, target, 0, size);
+    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, size);
+    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, target.address());
+    return target;
+  }
+
+  /**
+   * Whether a native segment starts inside a scratch buffer, as one an earlier call returned can.
+   *
+   * @param segment a native segment
+   * @param scratch the scratch buffer, or {@link MemorySegment#NULL}
+   * @return true if writing the scratch buffer would change the segment
+   */
+  static boolean startsIn(final MemorySegment segment, final MemorySegment scratch) {
+    final long offset = segment.address() - scratch.address();
+    return offset >= 0 && offset < scratch.byteSize();
   }
 
   static void reserve(final long size, final MemorySegment val) {

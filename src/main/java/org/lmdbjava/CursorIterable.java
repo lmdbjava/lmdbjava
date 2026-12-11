@@ -181,9 +181,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (SHOULD_CHECK) {
         cursor.checkUsable();
       }
-      final MemorySegment transientKey = Segments.in(key, ptrKey);
+      cursor.keyVal().keyIn(key);
       final boolean found = found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, SET_RANGE));
-      ReferenceUtil.reachabilityFence0(transientKey);
+      // The cursor holds the scratch buffer a heap key is copied into.
+      ReferenceUtil.reachabilityFence0(cursor);
       ReferenceUtil.reachabilityFence0(key);
       return found;
     }

@@ -31,12 +31,15 @@ final class KeyVal implements AutoCloseable {
   private static final int POOL_SIZE = 16;
   private static final ThreadLocal<ArrayDeque<KeyVal>> POOL = withInitial(ArrayDeque::new);
 
+  // Larger scratch buffers are freed when the transaction or cursor ends, not kept in the pool.
+  private static final long MAX_POOLED_SCRATCH = 64 * 1_024;
+
   private boolean closed;
-  private MemorySegment keyCopy;
+  private MemorySegment keyScratch = MemorySegment.NULL;
   private final MemorySegment ptrArray;
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
-  private MemorySegment valCopy;
+  private MemorySegment valScratch = MemorySegment.NULL;
 
   private KeyVal() {
     final Arena arena = Arena.ofAuto();
@@ -62,8 +65,12 @@ final class KeyVal implements AutoCloseable {
       return;
     }
     closed = true;
-    keyCopy = null;
-    valCopy = null;
+    if (keyScratch.byteSize() > MAX_POOLED_SCRATCH) {
+      keyScratch = MemorySegment.NULL;
+    }
+    if (valScratch.byteSize() > MAX_POOLED_SCRATCH) {
+      valScratch = MemorySegment.NULL;
+    }
     final ArrayDeque<KeyVal> pool = POOL.get();
     if (pool.size() < POOL_SIZE) {
       pool.offer(this);
@@ -81,9 +88,40 @@ final class KeyVal implements AutoCloseable {
     return Segments.out(ptrKey, scope);
   }
 
-  MemorySegment keyIn(final MemorySegment key) {
-    keyCopy = Segments.in(key, ptrKey);
-    return keyCopy;
+  /**
+   * Points the key {@code MDB_val} at a key, copying a heap key into this instance's scratch
+   * buffer. The caller keeps this instance reachable until LMDB has finished with the key.
+   *
+   * @param key the key
+   */
+  void keyIn(final MemorySegment key) {
+    // The field is written only for a heap key, so callers with native keys skip its GC barrier.
+    if (key.isNative()) {
+      Segments.point(key, ptrKey);
+    } else {
+      keyScratch = Segments.copyIn(key, ptrKey, keyScratch);
+    }
+  }
+
+  /**
+   * Points both {@code MDB_val}s, copying heap segments into this instance's scratch buffers. A
+   * segment an earlier call returned can lie in a scratch buffer, so a native argument there is
+   * copied aside before the other argument's copy overwrites it.
+   *
+   * @param key the key
+   * @param val the value
+   */
+  void in(final MemorySegment key, final MemorySegment val) {
+    if (!key.isNative() && val.isNative() && Segments.startsIn(val, keyScratch)) {
+      valScratch = Segments.copyIn(val, ptrVal, valScratch);
+      keyScratch = Segments.copyIn(key, ptrKey, keyScratch);
+    } else if (!val.isNative() && key.isNative() && Segments.startsIn(key, valScratch)) {
+      keyScratch = Segments.copyIn(key, ptrKey, keyScratch);
+      valScratch = Segments.copyIn(val, ptrVal, valScratch);
+    } else {
+      keyIn(key);
+      valIn(val);
+    }
   }
 
   MemorySegment pointerKey() {
@@ -98,8 +136,12 @@ final class KeyVal implements AutoCloseable {
     return Segments.out(ptrVal, scope);
   }
 
-  MemorySegment valIn(final MemorySegment val) {
-    return Segments.in(val, ptrVal);
+  private void valIn(final MemorySegment val) {
+    if (val.isNative()) {
+      Segments.point(val, ptrVal);
+    } else {
+      valScratch = Segments.copyIn(val, ptrVal, valScratch);
+    }
   }
 
   void valIn(final long size) {
@@ -107,16 +149,17 @@ final class KeyVal implements AutoCloseable {
   }
 
   /**
-   * Prepares the two {@code MDB_val}s for an {@code MDB_MULTIPLE} put: the first gives the data and
-   * the size of one element, the second the number of elements.
+   * Prepares the key and the two value {@code MDB_val}s for an {@code MDB_MULTIPLE} put: the first
+   * gives the data and the size of one element, the second the number of elements.
    *
+   * @param key the key (required)
    * @param val the elements, back to back (required)
    * @param elements number of elements
    * @return the pair of {@code MDB_val}s
    */
-  MemorySegment valInMulti(final MemorySegment val, final int elements) {
+  MemorySegment inMulti(final MemorySegment key, final MemorySegment val, final int elements) {
+    in(key, val);
     ptrArray.set(JAVA_LONG, MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE, elements);
-    valCopy = Segments.in(val, ptrVal);
     ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, val.byteSize() / elements);
     return ptrArray;
   }

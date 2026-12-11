@@ -169,19 +169,18 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(op);
       checkUsable();
     }
-    final MemorySegment transientKey = kv.keyIn(key);
-    final MemorySegment transientVal = kv.valIn(data);
+    kv.in(key, data);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
+    ReferenceUtil.reachabilityFence0(kv);
 
     if (rc == MDB_NOTFOUND) {
       return false;
     }
 
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
+    ReferenceUtil.reachabilityFence0(data);
     return true;
   }
 
@@ -198,16 +197,16 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(op);
       checkUsable();
     }
-    final MemorySegment transientKey = kv.keyIn(key);
+    kv.keyIn(key);
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
+    ReferenceUtil.reachabilityFence0(kv);
 
     if (rc == MDB_NOTFOUND) {
       return false;
     }
 
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(key);
     return true;
   }
@@ -313,9 +312,9 @@ public final class Cursor implements AutoCloseable {
       }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final MemorySegment transientKey = kv.keyIn(key);
-    final MemorySegment transientVal = kv.valIn(val);
+    kv.in(key, val);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, putFlagSet.getMask());
+    ReferenceUtil.reachabilityFence0(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -324,8 +323,6 @@ public final class Cursor implements AutoCloseable {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
@@ -401,13 +398,11 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final MemorySegment transientKey = txn.kv().keyIn(key);
-    final MemorySegment dataPtr = txn.kv().valInMulti(val, elements);
-    final int rc =
-        LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, putFlagSet.getMask());
+    final KeyVal txnKv = txn.kv();
+    final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
+    final int rc = LIB.mdb_cursor_put(ptrCursor, txnKv.pointerKey(), dataPtr, putFlagSet.getMask());
+    ReferenceUtil.reachabilityFence0(txnKv);
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(dataPtr);
     ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
   }
@@ -494,12 +489,13 @@ public final class Cursor implements AutoCloseable {
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final MemorySegment transientKey = kv.keyIn(key);
+    kv.keyIn(key);
     kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    checkRc(LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, flagsMask));
-    ReferenceUtil.reachabilityFence0(transientKey);
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, flagsMask);
+    ReferenceUtil.reachabilityFence0(kv);
+    checkRc(rc);
     ReferenceUtil.reachabilityFence0(key);
     return val();
   }

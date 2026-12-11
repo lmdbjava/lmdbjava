@@ -27,7 +27,11 @@ final class Key {
   private final MemorySegment ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
 
   void keyIn(final MemorySegment key) {
-    keyCopy = Segments.in(key, ptrKey);
+    if (key.isNative()) {
+      Segments.point(key, ptrKey);
+    } else {
+      keyCopy = Segments.copyIn(key, ptrKey, MemorySegment.NULL);
+    }
   }
 
   MemorySegment pointer() {

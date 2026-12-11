@@ -221,21 +221,20 @@ public final class Dbi {
       txn.checkWritesAllowed();
     }
 
-    final MemorySegment transientKey = txn.kv().keyIn(key);
-
+    final KeyVal kv = txn.kv();
     MemorySegment data = MemorySegment.NULL;
-    MemorySegment transientVal = null;
-    if (val != null) {
-      transientVal = txn.kv().valIn(val);
-      data = txn.kv().pointerVal();
+    if (val == null) {
+      kv.keyIn(key);
+    } else {
+      kv.in(key, val);
+      data = kv.pointerVal();
     }
-    final int rc = LIB.mdb_del(txn.pointer(), ptr, txn.kv().pointerKey(), data);
+    final int rc = LIB.mdb_del(txn.pointer(), ptr, kv.pointerKey(), data);
+    ReferenceUtil.reachabilityFence0(kv);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
@@ -295,14 +294,15 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final MemorySegment transientKey = txn.kv().keyIn(key);
-    final int rc = LIB.mdb_get(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal());
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    final int rc = LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal());
+    ReferenceUtil.reachabilityFence0(kv);
     if (rc == MDB_NOTFOUND) {
       return null;
     }
     checkRc(rc);
     final MemorySegment result = txn.val(); // marked as out in LMDB C docs
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(key);
     return result;
   }
@@ -616,11 +616,11 @@ public final class Dbi {
       }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    final MemorySegment transientKey = txn.kv().keyIn(key);
-    final MemorySegment transientVal = txn.kv().valIn(val);
+    final KeyVal kv = txn.kv();
+    kv.in(key, val);
     final int rc =
-        LIB.mdb_put(
-            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
+        LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
+    ReferenceUtil.reachabilityFence0(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
       } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -629,8 +629,6 @@ public final class Dbi {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(transientVal);
     ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
@@ -660,11 +658,13 @@ public final class Dbi {
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
-    final MemorySegment transientKey = txn.kv().keyIn(key);
-    txn.kv().valIn(size);
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    kv.valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
-    checkRc(LIB.mdb_put(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
-    ReferenceUtil.reachabilityFence0(transientKey);
+    final int rc = LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), flags);
+    ReferenceUtil.reachabilityFence0(kv);
+    checkRc(rc);
     ReferenceUtil.reachabilityFence0(key);
     return txn.val();
   }
