@@ -1,0 +1,112 @@
+/*
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lmdbjava;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
+
+import java.lang.foreign.MemorySegment;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Tests a segment returned by a transaction cannot be read once the transaction ends. */
+final class SegmentLifetimeTest {
+
+  private TempDir tempDir;
+  private Env env;
+  private Dbi db;
+
+  @BeforeEach
+  void before() {
+    tempDir = new TempDir();
+    env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
+    db = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+  }
+
+  @AfterEach
+  void after() {
+    env.close();
+    tempDir.cleanup();
+  }
+
+  @Test
+  void readableUntilClose() {
+    final MemorySegment val;
+    try (Txn txn = env.txnRead()) {
+      val = db.get(txn, bb(1));
+      assertThat(getInt(val)).isEqualTo(10);
+    }
+    assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void unreadableAfterCommit() {
+    final MemorySegment val;
+    try (Txn txn = env.txnWrite()) {
+      val = db.get(txn, bb(1));
+      txn.commit();
+    }
+    assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void unreadableAfterResetButRenewedTxnServesNewSegments() {
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment before = db.get(txn, bb(1));
+      txn.reset();
+      assertThatThrownBy(() -> getInt(before)).isInstanceOf(IllegalStateException.class);
+      txn.renew();
+      assertThat(getInt(db.get(txn, bb(1)))).isEqualTo(10);
+    }
+  }
+
+  @Test
+  void cursorKeyUnreadableAfterClose() {
+    final MemorySegment key;
+    try (Txn txn = env.txnRead();
+        Cursor c = db.openCursor(txn)) {
+      assertThat(c.first()).isTrue();
+      key = c.key();
+    }
+    assertThatThrownBy(() -> getInt(key)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void iteratorEntryUnreadableAfterClose() {
+    final MemorySegment key;
+    try (Txn txn = env.txnRead();
+        CursorIterable it = db.iterate(txn)) {
+      key = it.iterator().next().key();
+    }
+    assertThatThrownBy(() -> getInt(key)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void childSegmentUnreadableAfterParentCommits() {
+    final MemorySegment val;
+    try (Txn parent = env.txnWrite()) {
+      final Txn child = env.txn(parent);
+      val = db.get(child, bb(1));
+      parent.commit();
+    }
+    assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+  }
+}

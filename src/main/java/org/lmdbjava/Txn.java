@@ -25,6 +25,7 @@ import static org.lmdbjava.Txn.State.RELEASED;
 import static org.lmdbjava.Txn.State.RESET;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 
@@ -37,6 +38,8 @@ public final class Txn implements AutoCloseable {
   private final boolean readOnly;
   private final Env env;
   private Txn child;
+  // Closed when the transaction ends, so segments it returned can no longer be read.
+  private Arena scope;
   private State state;
   private TxnCounter.Stripe stripe;
 
@@ -78,6 +81,7 @@ public final class Txn implements AutoCloseable {
     if (parent != null) {
       parent.child = this;
     }
+    openScope();
 
     state = READY;
   }
@@ -178,7 +182,7 @@ public final class Txn implements AutoCloseable {
    * @return the key buffer (never null)
    */
   public MemorySegment key() {
-    return keyVal.key();
+    return keyVal.key(scope);
   }
 
   /**
@@ -198,6 +202,7 @@ public final class Txn implements AutoCloseable {
       throw new NotResetException();
     }
     checkRc(LIB.mdb_txn_renew(ptr));
+    openScope();
     state = READY;
   }
 
@@ -222,6 +227,7 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     state = RESET;
+    closeScope();
     LIB.mdb_txn_reset(ptr);
   }
 
@@ -234,7 +240,24 @@ public final class Txn implements AutoCloseable {
    * @return the value buffer (never null)
    */
   public MemorySegment val() {
-    return keyVal.val();
+    return keyVal.val(scope);
+  }
+
+  Arena scope() {
+    return scope;
+  }
+
+  private void openScope() {
+    if (SHOULD_CHECK) {
+      scope = Arena.ofShared();
+    }
+  }
+
+  private void closeScope() {
+    if (scope != null) {
+      scope.close();
+      scope = null;
+    }
   }
 
   void checkReadOnly() {
@@ -272,6 +295,7 @@ public final class Txn implements AutoCloseable {
 
   private void end() {
     state = DONE;
+    closeScope();
     final Txn open = child;
     if (open != null) {
       open.end();

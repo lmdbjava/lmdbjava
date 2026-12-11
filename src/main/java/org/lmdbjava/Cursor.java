@@ -217,7 +217,7 @@ public final class Cursor implements AutoCloseable {
    * @return the key that the cursor is located at.
    */
   public MemorySegment key() {
-    return kv.key();
+    return kv.key(txn.scope());
   }
 
   KeyVal keyVal() {
@@ -540,7 +540,7 @@ public final class Cursor implements AutoCloseable {
    * @return the value that the cursor is located at.
    */
   public MemorySegment val() {
-    return kv.val();
+    return kv.val(txn.scope());
   }
 
   private void checkNotClosed() {

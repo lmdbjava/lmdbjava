@@ -77,8 +77,8 @@ final class KeyVal implements AutoCloseable {
     ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
-  MemorySegment key() {
-    return Segments.out(ptrKey);
+  MemorySegment key(final Arena scope) {
+    return Segments.out(ptrKey, scope);
   }
 
   MemorySegment keyIn(final MemorySegment key) {
@@ -94,8 +94,8 @@ final class KeyVal implements AutoCloseable {
     return ptrVal;
   }
 
-  MemorySegment val() {
-    return Segments.out(ptrVal);
+  MemorySegment val(final Arena scope) {
+    return Segments.out(ptrVal, scope);
   }
 
   MemorySegment valIn(final MemorySegment val) {

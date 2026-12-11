@@ -58,6 +58,20 @@ final class Segments {
         .reinterpret(val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE));
   }
 
+  /**
+   * The segment an {@code MDB_val} points at, valid until the scope closes.
+   *
+   * @param val the {@code MDB_val}
+   * @param scope the owning transaction's arena, or null for an unchecked segment
+   * @return the segment
+   */
+  static MemorySegment out(final MemorySegment val, final Arena scope) {
+    final MemorySegment segment =
+        MemorySegment.ofAddress(val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA));
+    final long size = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
+    return scope == null ? segment.reinterpret(size) : segment.reinterpret(size, scope, null);
+  }
+
   static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {
     final long length = prefix.byteSize();
     return key.byteSize() >= length

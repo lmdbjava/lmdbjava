@@ -301,7 +301,7 @@ public final class Dbi {
       return null;
     }
     checkRc(rc);
-    final MemorySegment result = txn.kv().val(); // marked as out in LMDB C docs
+    final MemorySegment result = txn.val(); // marked as out in LMDB C docs
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(key);
     return result;
