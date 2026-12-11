@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -51,6 +51,9 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
    * @return An immutable {@link TxnFlagSet} containing txnFlags.
    */
   static TxnFlagSet of(final TxnFlags... txnFlags) {
+    if (txnFlags != null && txnFlags.length == 1 && txnFlags[0] != null) {
+      return txnFlags[0];
+    }
     return builder().setFlags(txnFlags).build();
   }
 

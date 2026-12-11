@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -51,6 +51,9 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
    * @return An immutable {@link PutFlagSet} containing putFlags.
    */
   static PutFlagSet of(final PutFlags... putFlags) {
+    if (putFlags != null && putFlags.length == 1 && putFlags[0] != null) {
+      return putFlags[0];
+    }
     return builder().setFlags(putFlags).build();
   }
 

@@ -241,7 +241,7 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       if (size == 0) {
         return emptySetSupplier.get();
       } else if (size == 1) {
-        return singletonSetConstructor.apply(enumSet.stream().findFirst().get());
+        return singletonSetConstructor.apply(enumSet.iterator().next());
       } else {
         return constructor.apply(enumSet);
       }
