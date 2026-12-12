@@ -31,6 +31,8 @@ final class KeyVal implements AutoCloseable {
   private static final int POOL_SIZE = 16;
   private static final ThreadLocal<ArrayDeque<KeyVal>> POOL = withInitial(ArrayDeque::new);
 
+  // Two cache lines, so LMDB's writes to one thread's MDB_val never share a line with another's.
+  private static final long BLOCK_BYTES = 128;
   // Larger scratch buffers are freed when the transaction or cursor ends, not kept in the pool.
   private static final long MAX_POOLED_SCRATCH = 64 * 1_024;
 
@@ -42,9 +44,9 @@ final class KeyVal implements AutoCloseable {
   private MemorySegment valScratch = MemorySegment.NULL;
 
   private KeyVal() {
-    final Arena arena = Arena.ofAuto();
-    ptrKey = arena.allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
-    ptrArray = arena.allocate(MDB_VAL_STRUCT_SIZE * 2, Long.BYTES);
+    final MemorySegment block = Arena.ofAuto().allocate(BLOCK_BYTES, BLOCK_BYTES);
+    ptrKey = block.asSlice(0, MDB_VAL_STRUCT_SIZE);
+    ptrArray = block.asSlice(MDB_VAL_STRUCT_SIZE, MDB_VAL_STRUCT_SIZE * 2);
     ptrVal = ptrArray.asSlice(0, MDB_VAL_STRUCT_SIZE);
     clearPointers();
   }
