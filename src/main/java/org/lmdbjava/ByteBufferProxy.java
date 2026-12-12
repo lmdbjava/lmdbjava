@@ -50,8 +50,9 @@ public final class ByteBufferProxy {
   /**
    * The fastest {@link ByteBuffer} proxy that is available on this platform. This will always be
    * the same instance as {@link #PROXY_SAFE} if the {@link UnsafeAccess#DISABLE_UNSAFE_PROP} has
-   * been set to <code>true</code> and/or {@link UnsafeAccess} is unavailable. Guaranteed to never
-   * be null.
+   * been set to <code>true</code>, {@link UnsafeAccess} is unavailable, or the JVM denies Unsafe
+   * memory access (for example <code>--sun-misc-unsafe-memory-access=deny</code> on Java 23 and
+   * later). Guaranteed to never be null.
    */
   public static final BufferProxy<ByteBuffer> PROXY_OPTIMAL;
 
@@ -70,7 +71,9 @@ public final class ByteBufferProxy {
   private static BufferProxy<ByteBuffer> getProxyOptimal() {
     try {
       return new UnsafeProxy();
-    } catch (final RuntimeException e) {
+    } catch (final RuntimeException | LinkageError e) {
+      // A failed static initialiser (Unsafe disabled, unavailable or denied) surfaces as an
+      // ExceptionInInitializerError, and as NoClassDefFoundError on any later attempt.
       return PROXY_SAFE;
     }
   }
