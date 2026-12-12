@@ -157,7 +157,34 @@ final class SegmentLifetimeTest {
       final MemorySegment val = dbi.get(txn, bb(1));
       assertThat(onAnotherThread(() -> assertThat(getInt(val)).isEqualTo(10))).isNull();
       assertThat(onAnotherThread(txn::close)).isNull();
+    }
+  }
+
+  @Test
+  void noTlsSegmentsEndWithTheMapNotTheTransaction() {
+    try (Env notls =
+        Env.create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .setEnvFlags(MDB_NOTLS)
+            .open(tempDir.createTempDir())) {
+      final Dbi dbi =
+          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      dbi.put(bb(1), bb(10));
+      final MemorySegment val;
+      try (Txn txn = notls.txnRead()) {
+        val = dbi.get(txn, bb(1));
+      }
+      // Shared by every NOTLS transaction, so still open, and still within the map
+      assertThat(getInt(val)).isEqualTo(10);
+      notls.setMapSize(2, ByteUnit.MEBIBYTES);
       assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+      final MemorySegment again;
+      try (Txn txn = notls.txnRead()) {
+        again = dbi.get(txn, bb(1));
+      }
+      notls.close();
+      assertThatThrownBy(() -> getInt(again)).isInstanceOf(IllegalStateException.class);
     }
   }
 

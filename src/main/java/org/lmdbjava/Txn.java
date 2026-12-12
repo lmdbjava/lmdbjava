@@ -265,9 +265,8 @@ public final class Txn implements AutoCloseable {
   private void openScope() {
     if (SHOULD_CHECK) {
       // Without MDB_NOTLS LMDB ties the transaction to its thread, so the segments are too. With
-      // it,
-      // closing a shared arena per transaction costs a handshake with every thread, so these share
-      // the environment's scope.
+      // it, closing a shared arena per transaction costs a handshake with every thread, so these
+      // share the environment's scope.
       ownsScope = !ENV_SCOPE_ALL && !env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS);
       scope = ownsScope ? Arena.ofConfined() : env.sharedScope();
     }
