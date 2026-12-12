@@ -385,7 +385,7 @@ public final class LibraryBindingTest {
       assertThat(LIB.mdb_cursor_count(cursor, count)).isEqualTo(MDB_SUCCESS);
       // size_t: 8 bytes on every platform LMDB is shipped for, Windows included
       assertWidth(count, 8);
-      assertThat(count.getLong(0)).isEqualTo(3);
+      assertThat(count.getAddress(0)).isEqualTo(3);
       LIB.mdb_cursor_close(cursor);
     } finally {
       LIB.mdb_txn_abort(txn);

@@ -265,7 +265,7 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
     final byte[] bytes = new byte[size];
     buffer.getBytes(buffer.readerIndex(), bytes);
     pointer.put(0, bytes, 0, size);
-    ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, size);
+    ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, size);
     ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, pointer.address());
     return pointer;
   }
