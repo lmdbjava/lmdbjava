@@ -69,9 +69,43 @@ jobs:
           name: surefire-test-log
           path: target/surefire-reports
 
+  lmdb-1-checks:
+    name: LMDB 1.x on ${{ matrix.os }}
+    needs: [build]
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        os: [ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
+        tests: ["-Dtest=VerifierTest -DverificationSeconds=10"]
+        include:
+          - os: ubuntu-latest
+            tests: ""
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java and Maven
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 25
+          cache: maven
+
+      - name: Test with LMDB 1.x
+        run: mvn -B test -Dlmdbjava-native.version=1.0.4-1 ${{ matrix.tests }}
+
+      - name: Upload Surefire reports on test failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-lmdb-1-${{ matrix.os }}
+          path: target/surefire-reports
+
   deploy:
     name: Deploy to Central Portal
-    needs: [build, compatibility-checks]
+    needs: [build, compatibility-checks, lmdb-1-checks]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 

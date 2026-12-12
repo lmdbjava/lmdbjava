@@ -380,6 +380,7 @@ final class CursorIterableLongRangeTest {
     // Fails, rather than skipping the tests above, if the bundled library stops being LMDB 0.9.x
     // and ending by address is quietly turned off
     assumeTrue(!TargetName.IS_EXTERNAL, "bundled native library");
+    assumeTrue(System.getProperty("lmdbjava-native.version") == null, "default native artifact");
     final Meta.Version v = Meta.version();
     assertThat(v.major == 0 && v.minor == 9).as("bundled LMDB %d.%d", v.major, v.minor).isTrue();
   }
