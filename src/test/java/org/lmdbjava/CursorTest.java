@@ -602,7 +602,8 @@ public final class CursorTest {
       txn.reset();
       txn.renew();
       assertThatThrownBy(c::next).isInstanceOf(RenewRequiredException.class);
-      assertThatThrownBy(c::key).isInstanceOf(RenewRequiredException.class);
+      assertThat(c.key().byteSize()).isZero();
+      assertThat(c.val().byteSize()).isZero();
       c.renew(txn);
       assertThat(c.last()).isTrue();
       assertThat(getInt(c.key())).isEqualTo(2);

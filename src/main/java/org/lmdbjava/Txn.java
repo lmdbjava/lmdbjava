@@ -47,8 +47,6 @@ public final class Txn implements AutoCloseable {
   private Txn child;
   // The open cursors of a read-only transaction, freed before it is.
   private Cursor cursors;
-  // Counts resets, so a cursor can tell it was not renewed after one.
-  private int resets;
   // Closed when the transaction ends, so segments it returned can no longer be read.
   private Arena scope;
   private State state;
@@ -226,8 +224,8 @@ public final class Txn implements AutoCloseable {
    * unrelated transaction.
    *
    * <p>A cursor opened in this transaction must be renewed with {@link Cursor#renew(Txn)} before
-   * any other use once the transaction is renewed. With checks on, using it first throws {@link
-   * Cursor.RenewRequiredException}.
+   * any other use once the transaction is renewed. Until then its key and value are empty, and with
+   * checks on, moving it throws {@link Cursor.RenewRequiredException}.
    *
    * @throws ResetException if this transaction has already been reset
    * @throws NotReadyException if this transaction has been committed, aborted or closed
@@ -243,7 +241,9 @@ public final class Txn implements AutoCloseable {
     checkReady();
     closeScope();
     state = RESET;
-    resets++;
+    for (Cursor cursor = cursors; cursor != null; cursor = cursor.nextInTxn) {
+      cursor.requireRenew();
+    }
     LIB.mdb_txn_reset(ptr);
   }
 
@@ -261,10 +261,6 @@ public final class Txn implements AutoCloseable {
 
   Arena scope() {
     return scope;
-  }
-
-  int resets() {
-    return resets;
   }
 
   void attach(final Cursor cursor) {

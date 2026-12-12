@@ -59,8 +59,8 @@ public final class Cursor implements AutoCloseable {
   Cursor nextInTxn;
   Cursor prevInTxn;
   private Txn txn;
-  // The transaction's reset count when this cursor was opened or renewed.
-  private int txnResets;
+  // Set when its transaction is reset, until the cursor is renewed.
+  private boolean renewRequired;
   private final Env env;
 
   Cursor(final MemorySegment ptr, final int dbi, final Txn txn, final Env env) {
@@ -69,7 +69,6 @@ public final class Cursor implements AutoCloseable {
     this.ptrCursor = ptr;
     this.dbi = dbi;
     this.txn = txn;
-    this.txnResets = txn.resets();
     this.kv = txn.newKeyVal();
     this.ptrKey = kv.pointerKey();
     this.ptrVal = kv.pointerVal();
@@ -225,9 +224,6 @@ public final class Cursor implements AutoCloseable {
    * @return the key that the cursor is located at.
    */
   public MemorySegment key() {
-    if (SHOULD_CHECK) {
-      checkRenewed();
-    }
     return Segments.out(ptrKey, txn.scope());
   }
 
@@ -408,7 +404,7 @@ public final class Cursor implements AutoCloseable {
     }
     newTxn.attach(this);
     this.txn = newTxn;
-    this.txnResets = newTxn.resets();
+    renewRequired = false;
   }
 
   /**
@@ -494,9 +490,6 @@ public final class Cursor implements AutoCloseable {
    * @return the value that the cursor is located at.
    */
   public MemorySegment val() {
-    if (SHOULD_CHECK) {
-      checkRenewed();
-    }
     return Segments.out(ptrVal, txn.scope());
   }
 
@@ -510,9 +503,15 @@ public final class Cursor implements AutoCloseable {
 
   // LMDB requires a cursor to be renewed after its transaction is reset, before any other use.
   private void checkRenewed() {
-    if (txnResets != txn.resets()) {
+    if (renewRequired) {
       throw new RenewRequiredException();
     }
+  }
+
+  /** Called as its transaction is reset: what the cursor last read is no longer readable. */
+  void requireRenew() {
+    renewRequired = true;
+    kv.clearPointers();
   }
 
   private void checkNotClosed() {

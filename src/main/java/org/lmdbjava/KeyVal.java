@@ -79,7 +79,7 @@ final class KeyVal implements AutoCloseable {
     }
   }
 
-  private void clearPointers() {
+  void clearPointers() {
     ptrKey.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, 0);
     ptrKey.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
     ptrVal.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, 0);
