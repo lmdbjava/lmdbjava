@@ -15,15 +15,410 @@
  */
 package org.lmdbjava2;
 
-/**
- * A cursor on an LMDB database.
- *
- * <p>Only the exceptions are defined so far: they keep the names, result codes and messages of the
- * <code>org.lmdbjava</code> class of the same name. The rest of the class follows.
- */
-public final class Cursor {
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.util.Objects.requireNonNull;
+import static org.lmdbjava2.Dbi.KeyExistsException.MDB_KEYEXIST;
+import static org.lmdbjava2.Dbi.KeyNotFoundException.MDB_NOTFOUND;
+import static org.lmdbjava2.Dbi.in;
+import static org.lmdbjava2.Env.SHOULD_CHECK;
+import static org.lmdbjava2.PutFlags.MDB_MULTIPLE;
+import static org.lmdbjava2.PutFlags.MDB_NODUPDATA;
+import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
+import static org.lmdbjava2.PutFlags.MDB_RESERVE;
+import static org.lmdbjava2.ResultCodeMapper.checkRc;
+import static org.lmdbjava2.SeekOp.MDB_FIRST;
+import static org.lmdbjava2.SeekOp.MDB_LAST;
+import static org.lmdbjava2.SeekOp.MDB_NEXT;
+import static org.lmdbjava2.SeekOp.MDB_PREV;
+import static org.lmdbjava2.internal.Library.MDB_VAL;
+import static org.lmdbjava2.internal.Library.MV_DATA;
+import static org.lmdbjava2.internal.Library.MV_SIZE;
 
-  private Cursor() {}
+import java.lang.foreign.MemorySegment;
+import java.lang.ref.Reference;
+import org.lmdbjava2.internal.Library;
+import org.lmdbjava2.internal.SlotPool;
+
+/**
+ * A cursor over a database, opened with {@link Dbi#openCursor(Txn)}.
+ *
+ * <p>A cursor borrows a block of native slots from its environment's pool while it is open, and
+ * gives it back in {@link #close()}. Always close a cursor. {@link #key()} and {@link #val()} are
+ * the cursor's current entry, in the memory map.
+ */
+public final class Cursor implements AutoCloseable {
+
+  private boolean closed;
+  private final SlotPool.Block block;
+  private final long ptrCursor;
+  private Txn txn;
+  private final Env env;
+
+  Cursor(final long ptr, final Txn txn, final Env env) {
+    requireNonNull(txn);
+    this.ptrCursor = ptr;
+    this.txn = txn;
+    this.env = env;
+    this.block = env.slots().take();
+  }
+
+  /**
+   * Closes this cursor and gives its slots back. A read-write transaction's cursor must be closed
+   * before the transaction ends. Closing it again does nothing.
+   */
+  @Override
+  public void close() {
+    if (closed) {
+      return;
+    }
+    // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
+    // safe after its transaction or environment has closed
+    if (SHOULD_CHECK && !txn.isReadOnly()) {
+      env.checkNotClosed();
+      txn.checkReady();
+    }
+    Library.mdb_cursor_close(ptrCursor);
+    closed = true;
+    env.slots().give(block);
+  }
+
+  /**
+   * Returns the number of values of the current key, in a <code>MDB_DUPSORT</code> database.
+   *
+   * @return the number of values
+   */
+  public long count() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+    }
+    checkRc(Library.mdb_cursor_count(ptrCursor, block.out));
+    return block.out.get(JAVA_LONG, 0);
+  }
+
+  /** Deletes the current entry. */
+  public void delete() {
+    delete(PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Deletes the current entry, or with <code>MDB_NODUPDATA</code> all values of the current key.
+   *
+   * @param flags flags, or null for none
+   */
+  public void delete(final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      txn.checkWritesAllowed();
+    }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    checkRc(Library.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
+  }
+
+  /**
+   * Moves to the first entry.
+   *
+   * @return false if the database is empty
+   */
+  public boolean first() {
+    return seek(MDB_FIRST);
+  }
+
+  /**
+   * Moves to a key and value, with an operation that takes both.
+   *
+   * @param key key
+   * @param data value
+   * @param op operation, such as <code>MDB_GET_BOTH</code>
+   * @return false if not found
+   */
+  public boolean get(final MemorySegment key, final MemorySegment data, final SeekOp op) {
+    if (SHOULD_CHECK) {
+      requireNonNull(key);
+      requireNonNull(op);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+    }
+    in(block.key, key);
+    in(block.val, data);
+    final int rc = cursorGet(op.getCode());
+    Reference.reachabilityFence(key);
+    Reference.reachabilityFence(data);
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+    checkRc(rc);
+    return true;
+  }
+
+  /**
+   * Moves to a key.
+   *
+   * @param key key
+   * @param op operation, such as <code>MDB_SET_KEY</code>
+   * @return false if not found
+   */
+  public boolean get(final MemorySegment key, final GetOp op) {
+    if (SHOULD_CHECK) {
+      requireNonNull(key);
+      requireNonNull(op);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+    }
+    in(block.key, key);
+    final int rc = cursorGet(op.getCode());
+    Reference.reachabilityFence(key);
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+    checkRc(rc);
+    return true;
+  }
+
+  // Critical: phase 2 has no callback comparators, so LMDB never calls back into Java here.
+  // Phase 3 must use the normal handle for a database with a callback comparator.
+  private int cursorGet(final int op) {
+    return Library.mdb_cursor_get_critical(ptrCursor, block.key, block.val, op);
+  }
+
+  /**
+   * Returns the current key.
+   *
+   * @return the key, in the memory map
+   */
+  public MemorySegment key() {
+    return Library.data(block.key);
+  }
+
+  /**
+   * Moves to the last entry.
+   *
+   * @return false if the database is empty
+   */
+  public boolean last() {
+    return seek(MDB_LAST);
+  }
+
+  /**
+   * Moves to the next entry.
+   *
+   * @return false at the end
+   */
+  public boolean next() {
+    return seek(MDB_NEXT);
+  }
+
+  /**
+   * Moves to the previous entry.
+   *
+   * @return false at the start
+   */
+  public boolean prev() {
+    return seek(MDB_PREV);
+  }
+
+  /**
+   * Stores a key and value, and moves to it.
+   *
+   * @param key key
+   * @param val value
+   * @return true if stored
+   */
+  public boolean put(final MemorySegment key, final MemorySegment val) {
+    return put(key, val, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Stores a key and value, and moves to it.
+   *
+   * <p>With <code>MDB_NOOVERWRITE</code>, if the key exists this returns false and {@link #val()}
+   * is its existing value. With <code>MDB_NODUPDATA</code>, if the pair exists this returns false.
+   *
+   * @param key key
+   * @param val value
+   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code> or <code>
+   *     MDB_RESERVE</code>
+   * @return true if stored
+   */
+  public boolean put(final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(key);
+      requireNonNull(val);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
+      }
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
+    }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    in(block.key, key);
+    in(block.val, val);
+    final int rc = Library.mdb_cursor_put(ptrCursor, block.key, block.val, putFlagSet.getMask());
+    Reference.reachabilityFence(key);
+    Reference.reachabilityFence(val);
+    if (rc == MDB_KEYEXIST) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
+        checkRc(rc);
+      }
+      return false;
+    }
+    checkRc(rc);
+    return true;
+  }
+
+  /**
+   * Stores several fixed-size values of a key at once, with no flags. As in <code>org.lmdbjava
+   * </code>, <code>MDB_MULTIPLE</code> is not added, so with checks enabled this throws: use {@link
+   * #putMultiple(MemorySegment, MemorySegment, int, PutFlagSet)}.
+   *
+   * @param key key
+   * @param val the values, end to end
+   * @param elements number of values in <code>val</code>
+   */
+  public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
+    putMultiple(key, val, elements, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Stores several fixed-size values of a key at once, in a <code>MDB_DUPFIXED</code> database.
+   *
+   * @param key key
+   * @param val the values, end to end
+   * @param elements number of values in <code>val</code>
+   * @param flags put flags, which must include <code>MDB_MULTIPLE</code>
+   */
+  public void putMultiple(
+      final MemorySegment key,
+      final MemorySegment val,
+      final int elements,
+      final PutFlagSet flags) {
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    if (SHOULD_CHECK) {
+      requireNonNull(key);
+      requireNonNull(val);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      txn.checkWritesAllowed();
+      if (!putFlagSet.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
+      }
+    }
+    in(block.key, key);
+    // The first MDB_val holds one element's size and the data; the second the element count
+    in(block.val, val);
+    block.val.set(JAVA_LONG, MV_SIZE, val.byteSize() / elements);
+    block.vals.set(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE, elements);
+    final int rc = Library.mdb_cursor_put(ptrCursor, block.key, block.vals, putFlagSet.getMask());
+    Reference.reachabilityFence(key);
+    Reference.reachabilityFence(val);
+    checkRc(rc);
+  }
+
+  /**
+   * Moves this read-only cursor to another read-only transaction.
+   *
+   * @param newTxn the transaction
+   */
+  public void renew(final Txn newTxn) {
+    if (SHOULD_CHECK) {
+      requireNonNull(newTxn);
+      env.checkNotClosed();
+      checkNotClosed();
+      this.txn.checkReadOnly();
+      newTxn.checkReadOnly();
+      newTxn.checkReady();
+      newTxn.checkEnv(env);
+    }
+    checkRc(Library.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
+    this.txn = newTxn;
+  }
+
+  /**
+   * Reserves space for a value, to be written before the transaction's next write.
+   *
+   * @param key key
+   * @param size bytes to reserve
+   * @return the reserved space, in the memory map
+   */
+  public MemorySegment reserve(final MemorySegment key, final int size) {
+    return reserve(key, size, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Reserves space for a value, to be written before the transaction's next write.
+   *
+   * @param key key
+   * @param size bytes to reserve
+   * @param flags put flags, or null for none; <code>MDB_RESERVE</code> is added
+   * @return the reserved space, in the memory map
+   */
+  public MemorySegment reserve(final MemorySegment key, final int size, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(key);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      txn.checkWritesAllowed();
+    }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    in(block.key, key);
+    block.val.set(JAVA_LONG, MV_SIZE, size);
+    block.val.set(JAVA_LONG, MV_DATA, 0L);
+    final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
+    checkRc(Library.mdb_cursor_put(ptrCursor, block.key, block.val, flagsMask));
+    Reference.reachabilityFence(key);
+    return val();
+  }
+
+  /**
+   * Moves the cursor.
+   *
+   * @param op operation; not <code>MDB_GET_BOTH</code> or <code>MDB_GET_BOTH_RANGE</code>
+   * @return false if there is no entry there
+   */
+  public boolean seek(final SeekOp op) {
+    if (SHOULD_CHECK) {
+      requireNonNull(op);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
+        throw new IllegalArgumentException(op + " requires a key and value");
+      }
+    }
+    final int rc = cursorGet(op.getCode());
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+    checkRc(rc);
+    return true;
+  }
+
+  /**
+   * Returns the current value.
+   *
+   * @return the value, in the memory map
+   */
+  public MemorySegment val() {
+    return Library.data(block.val);
+  }
+
+  private void checkNotClosed() {
+    if (closed) {
+      throw new ClosedException();
+    }
+  }
 
   /** Cursor has already been closed. */
   public static final class ClosedException extends LmdbException {

@@ -15,15 +15,252 @@
  */
 package org.lmdbjava2;
 
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static org.lmdbjava2.Env.SHOULD_CHECK;
+import static org.lmdbjava2.ResultCodeMapper.checkRc;
+import static org.lmdbjava2.Txn.State.DONE;
+import static org.lmdbjava2.Txn.State.READY;
+import static org.lmdbjava2.Txn.State.RELEASED;
+import static org.lmdbjava2.Txn.State.RESET;
+import static org.lmdbjava2.TxnFlags.MDB_RDONLY_TXN;
+
+import java.lang.foreign.MemorySegment;
+import java.util.Objects;
+import org.lmdbjava2.internal.Library;
+import org.lmdbjava2.internal.SlotPool;
+
 /**
  * An LMDB transaction.
  *
- * <p>Only the exceptions are defined so far: they keep the names, result codes and messages of the
- * <code>org.lmdbjava</code> class of the same name. The rest of the class follows.
+ * <p>A transaction borrows a block of native slots from its environment's pool while it is open,
+ * and gives it back in {@link #close()}. Always close a transaction, as with try-with-resources.
  */
-public final class Txn {
+public final class Txn implements AutoCloseable {
 
-  private Txn() {}
+  private final SlotPool.Block block;
+  private final Txn parent;
+  private final long ptr;
+  private final boolean readOnly;
+  private final Env env;
+  private Txn child;
+  private State state;
+  private TxnCounter.Stripe stripe;
+
+  Txn(final Env env, final Txn parent, final TxnFlagSet flags) {
+    if (SHOULD_CHECK) {
+      Objects.requireNonNull(flags);
+    }
+    this.readOnly = flags.isSet(MDB_RDONLY_TXN);
+    if (env.isReadOnly() && !this.readOnly) {
+      throw new EnvIsReadOnly();
+    }
+    this.env = env;
+    this.parent = parent;
+    if (parent != null) {
+      parent.checkReady();
+      if (parent.env != env || parent.isReadOnly() != this.readOnly) {
+        throw new IncompatibleParent();
+      }
+    }
+    if (SHOULD_CHECK) {
+      stripe = env.txnCounter().acquire();
+    }
+    this.block = env.slots().take();
+    final long txnParentPtr = parent == null ? 0L : parent.ptr;
+    try {
+      checkRc(Library.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), block.out));
+    } catch (final RuntimeException e) {
+      env.slots().give(block);
+      release();
+      throw e;
+    }
+    ptr = block.out.get(JAVA_LONG, 0);
+    if (parent != null) {
+      parent.child = this;
+    }
+    state = READY;
+  }
+
+  /** Aborts this transaction, discarding its writes. */
+  public void abort() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+    }
+    checkReady();
+    end();
+    Library.mdb_txn_abort(ptr);
+    release();
+  }
+
+  /**
+   * Closes this transaction, aborting it if it is still ready or reset, and gives its slots back.
+   * Closing it again does nothing.
+   */
+  @Override
+  public void close() {
+    if (state == RELEASED) {
+      return;
+    }
+    if (SHOULD_CHECK && state != DONE) {
+      env.checkNotClosed();
+    }
+    if (state == READY || state == RESET) {
+      end();
+      Library.mdb_txn_abort(ptr);
+    }
+    state = RELEASED;
+    env.slots().give(block);
+    release();
+  }
+
+  /** Commits this transaction. */
+  public void commit() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+    }
+    checkReady();
+    end();
+    try {
+      checkRc(Library.mdb_txn_commit(ptr));
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * Returns this transaction's id.
+   *
+   * @return the id
+   */
+  public long getId() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+      checkReady();
+    }
+    return Library.mdb_txn_id(ptr);
+  }
+
+  /**
+   * Returns the parent transaction.
+   *
+   * @return the parent, or null for none
+   */
+  public Txn getParent() {
+    return parent;
+  }
+
+  /**
+   * Returns whether this is a read-only transaction.
+   *
+   * @return true if read-only
+   */
+  public boolean isReadOnly() {
+    return readOnly;
+  }
+
+  /**
+   * Returns the key slot's current value, as last written by a call through this transaction.
+   *
+   * @return a segment over the key, valid as values returned by this transaction are
+   */
+  public MemorySegment key() {
+    return Library.data(block.key);
+  }
+
+  /** Renews a reset read-only transaction. */
+  public void renew() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+    }
+    if (state != RESET) {
+      throw new NotResetException();
+    }
+    checkRc(Library.mdb_txn_renew(ptr));
+    state = READY;
+  }
+
+  /** Resets a read-only transaction, releasing its snapshot until {@link #renew()}. */
+  public void reset() {
+    if (SHOULD_CHECK) {
+      env.checkNotClosed();
+    }
+    checkReadOnly();
+    if (state == RESET) {
+      throw new ResetException();
+    }
+    checkReady();
+    state = RESET;
+    Library.mdb_txn_reset(ptr);
+  }
+
+  /**
+   * Returns the value slot's current value, such as the existing value after a put with <code>
+   * MDB_NOOVERWRITE</code> found the key, or the space a reserve made.
+   *
+   * @return a segment over the value, valid as values returned by this transaction are
+   */
+  public MemorySegment val() {
+    return Library.data(block.val);
+  }
+
+  void checkReadOnly() {
+    if (!readOnly) {
+      throw new ReadOnlyRequiredException();
+    }
+  }
+
+  void checkReady() {
+    if (state != READY) {
+      throw new NotReadyException();
+    }
+  }
+
+  void checkEnv(final Env expected) {
+    if (env != expected) {
+      throw new IllegalArgumentException("Transaction belongs to another Env");
+    }
+  }
+
+  void checkWritesAllowed() {
+    if (readOnly) {
+      throw new ReadWriteRequiredException();
+    }
+  }
+
+  State getState() {
+    return state;
+  }
+
+  SlotPool.Block block() {
+    return block;
+  }
+
+  Env env() {
+    return env;
+  }
+
+  private void end() {
+    state = DONE;
+    final Txn open = child;
+    if (open != null) {
+      open.end();
+      open.release();
+    }
+    if (parent != null && parent.child == this) {
+      parent.child = null;
+    }
+  }
+
+  long pointer() {
+    return ptr;
+  }
+
+  private void release() {
+    if (stripe != null) {
+      TxnCounter.release(stripe);
+      stripe = null;
+    }
+  }
 
   /** Transaction must abort, has a child, or is invalid. */
   public static final class BadException extends LmdbNativeException {
@@ -133,5 +370,13 @@ public final class Txn {
     TxFullException() {
       super(MDB_TXN_FULL, "Transaction has too many dirty pages");
     }
+  }
+
+  /** Transaction states. */
+  enum State {
+    READY,
+    DONE,
+    RESET,
+    RELEASED
   }
 }
