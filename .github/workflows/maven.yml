@@ -75,6 +75,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
         tests: ["-Dtest=VerifierTest -DverificationSeconds=10"]
@@ -94,6 +95,7 @@ jobs:
           cache: maven
 
       - name: Test with LMDB 1.x
+        shell: bash
         run: mvn -B test -Dlmdbjava-native.version=1.0.4-1 ${{ matrix.tests }}
 
       - name: Upload Surefire reports on test failure
