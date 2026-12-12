@@ -100,6 +100,9 @@ public final class Env implements AutoCloseable {
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
+  // Scope shared by transactions that do not own one, replaced on remapping and closed with this
+  // environment, so their segments never outlive the memory map they point into.
+  private volatile Arena sharedScope = SHOULD_CHECK ? Arena.ofShared() : null;
   private final Map<Integer, MemorySegment> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
@@ -174,9 +177,14 @@ public final class Env implements AutoCloseable {
     }
     if (SHOULD_CHECK) {
       txnCounter.close();
+      sharedScope.close();
     }
     closed = true;
     LIB.mdb_env_close(ptr);
+  }
+
+  Arena sharedScope() {
+    return sharedScope;
   }
 
   /**
@@ -294,7 +302,17 @@ public final class Env implements AutoCloseable {
     if (mapSize < 0) {
       throw new IllegalArgumentException("Negative value; overflow?");
     }
-    checkRc(LIB.mdb_env_set_mapsize(ptr, mapSize));
+    final Arena old = sharedScope;
+    if (old != null) {
+      old.close();
+    }
+    try {
+      checkRc(LIB.mdb_env_set_mapsize(ptr, mapSize));
+    } finally {
+      if (old != null) {
+        sharedScope = Arena.ofShared();
+      }
+    }
   }
 
   /**

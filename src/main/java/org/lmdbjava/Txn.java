@@ -258,16 +258,26 @@ public final class Txn implements AutoCloseable {
     return keyVal.reserved(scope);
   }
 
+  private static final boolean ENV_SCOPE_ALL = Boolean.getBoolean("lmdbjava.trial.envscope.all");
+
+  private boolean ownsScope;
+
   private void openScope() {
     if (SHOULD_CHECK) {
-      // Without MDB_NOTLS LMDB ties the transaction to its thread, so the segments are too.
-      scope = env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS) ? Arena.ofShared() : Arena.ofConfined();
+      // Without MDB_NOTLS LMDB ties the transaction to its thread, so the segments are too. With
+      // it,
+      // closing a shared arena per transaction costs a handshake with every thread, so these share
+      // the environment's scope.
+      ownsScope = !ENV_SCOPE_ALL && !env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS);
+      scope = ownsScope ? Arena.ofConfined() : env.sharedScope();
     }
   }
 
   private void closeScope() {
     if (scope != null) {
-      scope.close();
+      if (ownsScope) {
+        scope.close();
+      }
       scope = null;
     }
   }
