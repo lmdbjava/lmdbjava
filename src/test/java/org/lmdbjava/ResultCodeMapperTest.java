@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static java.lang.Integer.MAX_VALUE;
@@ -21,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.lmdbjava.Cursor.FullException.MDB_CURSOR_FULL;
+import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
@@ -118,6 +118,16 @@ public final class ResultCodeMapperTest {
   @Test
   void checkErrUnknownResultCode() {
     assertThatThrownBy(() -> checkRc(MAX_VALUE)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void checkErrUnmappedLmdbResultCode() {
+    final int dbisBusy = -30_773;
+    assertThatThrownBy(() -> checkRc(dbisBusy))
+        .isExactlyInstanceOf(LmdbNativeException.class)
+        .hasMessageContaining(LIB.mdb_strerror(dbisBusy))
+        .extracting(ex -> ((LmdbNativeException) ex).getResultCode())
+        .isEqualTo(dbisBusy);
   }
 
   @Test

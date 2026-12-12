@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static jnr.constants.ConstantSet.getConstantSet;
+import static org.lmdbjava.Library.LIB;
 
 import jnr.constants.Constant;
 import jnr.constants.ConstantSet;
@@ -98,6 +99,10 @@ final class ResultCodeMapper {
 
     final Constant constant = CONSTANTS.getConstant(rc);
     if (constant == null) {
+      // LMDB's own codes are negative, and later LMDB releases add codes not mapped above
+      if (rc < 0) {
+        throw new LmdbNativeException(rc, LIB.mdb_strerror(rc));
+      }
       throw new IllegalArgumentException("Unknown result code " + rc);
     }
     final String msg = constant.name() + " " + constant.toString();
