@@ -27,14 +27,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import jnr.ffi.Memory;
 import jnr.ffi.Pointer;
 import jnr.ffi.Struct;
 import jnr.ffi.annotations.Delegate;
+import jnr.ffi.annotations.IgnoreError;
 import jnr.ffi.annotations.In;
 import jnr.ffi.annotations.Out;
-import jnr.ffi.byref.IntByReference;
-import jnr.ffi.byref.NativeLongByReference;
-import jnr.ffi.byref.PointerByReference;
+import jnr.ffi.types.intptr_t;
+import jnr.ffi.types.mode_t;
 import jnr.ffi.types.size_t;
 
 /**
@@ -60,6 +61,15 @@ final class Library {
   static final Lmdb LIB;
   static final jnr.ffi.Runtime RUNTIME;
 
+  /**
+   * <code>mdb_txn_commit2</code> flag: keep the transaction handle if the commit fails, so it must
+   * then be freed with <code>mdb_txn_abort</code> (<code>MDB_TXN_KEEP</code>, LMDB 0.9.38).
+   */
+  static final int MDB_TXN_KEEP = 0x40;
+
+  /** Bytes in an out slot: enough for any value LMDB writes through an out parameter. */
+  static final int OUT_SLOT_SIZE = 8;
+
   static {
     final String libToLoad;
 
@@ -74,6 +84,16 @@ final class Library {
   }
 
   private Library() {}
+
+  /**
+   * Returns a new out slot for a binding's <code>@Out Pointer</code> parameter. It is Java heap
+   * memory that jnr-ffi copies back after the call, as the <code>ByReference</code> types did.
+   *
+   * @return an out slot of {@link #OUT_SLOT_SIZE} bytes
+   */
+  static Pointer outSlot() {
+    return Memory.allocate(RUNTIME, OUT_SLOT_SIZE);
+  }
 
   static String extract(final String name) {
     final String suffix = name.substring(name.lastIndexOf('.'));
@@ -148,100 +168,244 @@ final class Library {
     }
   }
 
-  /** Custom comparator callback used by <code>mdb_set_compare</code>. */
+  /**
+   * Comparator callback for <code>mdb_set_compare</code> and <code>mdb_set_dupsort</code>, matching
+   * <code>MDB_cmp_func</code>.
+   */
   public interface ComparatorCallback {
 
     @Delegate
     int compare(@In Pointer keyA, @In Pointer keyB);
   }
 
-  /** JNR API for MDB-defined C functions. Not for external use. */
+  /** Message callback for <code>mdb_reader_list</code>, matching <code>MDB_msg_func</code>. */
+  public interface MsgCallback {
+
+    @Delegate
+    int message(@In Pointer msg, @intptr_t long ctx);
+  }
+
+  /**
+   * Assertion callback for <code>mdb_env_set_assert</code>, matching <code>MDB_assert_func</code>.
+   */
+  public interface AssertCallback {
+
+    @Delegate
+    void assertion(@intptr_t long env, @In Pointer msg);
+  }
+
+  /** Relocation callback for <code>mdb_set_relfunc</code>, matching <code>MDB_rel_func</code>. */
+  public interface RelCallback {
+
+    @Delegate
+    void relocate(
+        Pointer item, @intptr_t long oldptr, @intptr_t long newptr, @intptr_t long relctx);
+  }
+
+  /**
+   * JNR API for every function in <code>lmdb.h</code> (LMDB 0.9.38). Not for external use.
+   *
+   * <p>Each C type has one Java form:
+   *
+   * <ul>
+   *   <li><code>MDB_env *</code>, <code>MDB_txn *</code>, <code>MDB_cursor *</code> and <code>
+   *       void *
+   *       </code> context values are opaque, so they are <code>@intptr_t long</code>.
+   *   <li><code>MDB_dbi</code>, <code>unsigned int</code> and <code>MDB_cursor_op</code> are <code>
+   *       int</code>; <code>size_t</code> is <code>@size_t long</code>.
+   *   <li>Out parameters (<code>T **</code> and <code>T *</code>) are <code>@Out Pointer</code>
+   *       slots supplied by the caller, at least 8 bytes long. The caller reads the C width from
+   *       the slot.
+   *   <li><code>MDB_val *</code> arguments are <code>Pointer</code>s marked <code>@In</code>,
+   *       <code>
+   *       @Out</code> or neither, following the <code>[in]</code>, <code>[out]</code> and <code>
+   *       [in,out]</code> tags in <code>lmdb.h</code>.
+   *   <li><code>mdb_filehandle_t</code> is an <code>int</code> on POSIX and a <code>HANDLE</code>
+   *       on Windows. It is <code>@intptr_t long</code>, which holds a <code>HANDLE</code> and
+   *       which the 64-bit calling conventions accept where C takes an <code>int</code>.
+   *   <li>No LMDB function reports through errno, so every method is <code>@IgnoreError</code>.
+   * </ul>
+   *
+   * <p>LMDB keeps the callbacks passed to {@code mdb_set_compare}, {@code mdb_set_dupsort}, {@code
+   * mdb_set_relfunc} and {@code mdb_env_set_assert} after the call returns. The caller must keep
+   * each callback object strongly reachable until the database or environment is closed, as {@link
+   * Env} does for comparators: once jnr-ffi's closure is collected, LMDB would call freed code.
+   */
   public interface Lmdb {
 
-    void mdb_cursor_close(@In Pointer cursor);
+    @IgnoreError
+    int mdb_cmp(@intptr_t long txn, int dbi, @In Pointer a, @In Pointer b);
 
-    int mdb_cursor_count(@In Pointer cursor, NativeLongByReference countp);
+    @IgnoreError
+    void mdb_cursor_close(@intptr_t long cursor);
 
-    int mdb_cursor_del(@In Pointer cursor, int flags);
+    @IgnoreError
+    int mdb_cursor_count(@intptr_t long cursor, @Out Pointer countSlot);
 
-    int mdb_cursor_get(@In Pointer cursor, Pointer k, @Out Pointer v, int cursorOp);
+    @IgnoreError
+    int mdb_cursor_dbi(@intptr_t long cursor);
 
-    int mdb_cursor_open(@In Pointer txn, @In Pointer dbi, PointerByReference cursorPtr);
+    @IgnoreError
+    int mdb_cursor_del(@intptr_t long cursor, int flags);
 
-    int mdb_cursor_put(@In Pointer cursor, @In Pointer key, @In Pointer data, int flags);
+    @IgnoreError
+    int mdb_cursor_get(@intptr_t long cursor, Pointer key, Pointer data, int op);
 
-    int mdb_cursor_renew(@In Pointer txn, @In Pointer cursor);
+    @IgnoreError
+    int mdb_cursor_open(@intptr_t long txn, int dbi, @Out Pointer cursorSlot);
 
-    void mdb_dbi_close(@In Pointer env, @In Pointer dbi);
+    @IgnoreError
+    int mdb_cursor_put(@intptr_t long cursor, @In Pointer key, Pointer data, int flags);
 
-    int mdb_dbi_flags(@In Pointer txn, @In Pointer dbi, @Out IntByReference flags);
+    @IgnoreError
+    int mdb_cursor_renew(@intptr_t long txn, @intptr_t long cursor);
 
-    int mdb_dbi_open(@In Pointer txn, @In byte[] name, int flags, @In Pointer dbiPtr);
+    @IgnoreError
+    @intptr_t
+    long mdb_cursor_txn(@intptr_t long cursor);
 
-    int mdb_del(@In Pointer txn, @In Pointer dbi, @In Pointer key, @In Pointer data);
+    @IgnoreError
+    void mdb_dbi_close(@intptr_t long env, int dbi);
 
-    int mdb_drop(@In Pointer txn, @In Pointer dbi, int del);
+    @IgnoreError
+    int mdb_dbi_flags(@intptr_t long txn, int dbi, @Out Pointer flagsSlot);
 
-    void mdb_env_close(@In Pointer env);
+    @IgnoreError
+    int mdb_dbi_open(@intptr_t long txn, @In byte[] name, int flags, @Out Pointer dbiSlot);
 
-    int mdb_env_copy2(@In Pointer env, @In String path, int flags);
+    @IgnoreError
+    int mdb_dcmp(@intptr_t long txn, int dbi, @In Pointer a, @In Pointer b);
 
-    int mdb_env_create(PointerByReference envPtr);
+    @IgnoreError
+    int mdb_del(@intptr_t long txn, int dbi, @In Pointer key, @In Pointer data);
 
-    int mdb_env_get_fd(@In Pointer env, @In Pointer fd);
+    @IgnoreError
+    int mdb_drop(@intptr_t long txn, int dbi, int del);
 
-    int mdb_env_get_flags(@In Pointer env, int flags);
+    @IgnoreError
+    void mdb_env_close(@intptr_t long env);
 
-    int mdb_env_get_maxkeysize(@In Pointer env);
+    @IgnoreError
+    int mdb_env_copy(@intptr_t long env, @In String path);
 
-    int mdb_env_get_maxreaders(@In Pointer env, int readers);
+    @IgnoreError
+    int mdb_env_copy2(@intptr_t long env, @In String path, int flags);
 
-    int mdb_env_get_path(@In Pointer env, String path);
+    @IgnoreError
+    int mdb_env_copyfd(@intptr_t long env, @intptr_t long fd);
 
-    int mdb_env_info(@In Pointer env, @Out MDB_envinfo info);
+    @IgnoreError
+    int mdb_env_copyfd2(@intptr_t long env, @intptr_t long fd, int flags);
 
-    int mdb_env_open(@In Pointer env, @In String path, int flags, int mode);
+    @IgnoreError
+    int mdb_env_create(@Out Pointer envSlot);
 
-    int mdb_env_set_flags(@In Pointer env, int flags, int onoff);
+    @IgnoreError
+    int mdb_env_get_fd(@intptr_t long env, @Out Pointer fdSlot);
 
-    int mdb_env_set_mapsize(@In Pointer env, @size_t long size);
+    @IgnoreError
+    int mdb_env_get_flags(@intptr_t long env, @Out Pointer flagsSlot);
 
-    int mdb_env_set_maxdbs(@In Pointer env, int dbs);
+    @IgnoreError
+    int mdb_env_get_maxkeysize(@intptr_t long env);
 
-    int mdb_env_set_maxreaders(@In Pointer env, int readers);
+    @IgnoreError
+    int mdb_env_get_maxreaders(@intptr_t long env, @Out Pointer readersSlot);
 
-    int mdb_env_stat(@In Pointer env, @Out MDB_stat stat);
+    @IgnoreError
+    int mdb_env_get_path(@intptr_t long env, @Out Pointer pathSlot);
 
-    int mdb_env_sync(@In Pointer env, int f);
+    @IgnoreError
+    @intptr_t
+    long mdb_env_get_userctx(@intptr_t long env);
 
-    int mdb_get(@In Pointer txn, @In Pointer dbi, @In Pointer key, @Out Pointer data);
+    @IgnoreError
+    int mdb_env_info(@intptr_t long env, @Out MDB_envinfo info);
 
-    int mdb_put(@In Pointer txn, @In Pointer dbi, @In Pointer key, @In Pointer data, int flags);
+    @IgnoreError
+    int mdb_env_open(@intptr_t long env, @In String path, int flags, @mode_t int mode);
 
-    int mdb_reader_check(@In Pointer env, @Out IntByReference dead);
+    @IgnoreError
+    int mdb_env_set_assert(@intptr_t long env, AssertCallback func);
 
-    int mdb_set_compare(@In Pointer txn, @In Pointer dbi, ComparatorCallback cb);
+    @IgnoreError
+    int mdb_env_set_flags(@intptr_t long env, int flags, int onoff);
 
-    int mdb_stat(@In Pointer txn, @In Pointer dbi, @Out MDB_stat stat);
+    @IgnoreError
+    int mdb_env_set_mapsize(@intptr_t long env, @size_t long size);
 
-    String mdb_strerror(int rc);
+    @IgnoreError
+    int mdb_env_set_maxdbs(@intptr_t long env, int dbs);
 
-    void mdb_txn_abort(@In Pointer txn);
+    @IgnoreError
+    int mdb_env_set_maxreaders(@intptr_t long env, int readers);
 
-    int mdb_txn_begin(@In Pointer env, @In Pointer parentTx, int flags, Pointer txPtr);
+    @IgnoreError
+    int mdb_env_set_userctx(@intptr_t long env, @intptr_t long ctx);
 
-    int mdb_txn_commit(@In Pointer txn);
+    @IgnoreError
+    int mdb_env_stat(@intptr_t long env, @Out MDB_stat stat);
 
-    Pointer mdb_txn_env(@In Pointer txn);
+    @IgnoreError
+    int mdb_env_sync(@intptr_t long env, int force);
 
-    long mdb_txn_id(@In Pointer txn);
+    @IgnoreError
+    int mdb_get(@intptr_t long txn, int dbi, @In Pointer key, @Out Pointer data);
 
-    int mdb_txn_renew(@In Pointer txn);
+    @IgnoreError
+    int mdb_put(@intptr_t long txn, int dbi, @In Pointer key, Pointer data, int flags);
 
-    void mdb_txn_reset(@In Pointer txn);
+    @IgnoreError
+    int mdb_reader_check(@intptr_t long env, @Out Pointer deadSlot);
 
-    int mdb_cmp(@In Pointer txn, @In Pointer dbi, @In Pointer key1, @In Pointer key2);
+    @IgnoreError
+    int mdb_reader_list(@intptr_t long env, MsgCallback func, @intptr_t long ctx);
 
-    Pointer mdb_version(IntByReference major, IntByReference minor, IntByReference patch);
+    @IgnoreError
+    int mdb_set_compare(@intptr_t long txn, int dbi, ComparatorCallback cmp);
+
+    @IgnoreError
+    int mdb_set_dupsort(@intptr_t long txn, int dbi, ComparatorCallback cmp);
+
+    @IgnoreError
+    int mdb_set_relctx(@intptr_t long txn, int dbi, @intptr_t long ctx);
+
+    @IgnoreError
+    int mdb_set_relfunc(@intptr_t long txn, int dbi, RelCallback rel);
+
+    @IgnoreError
+    int mdb_stat(@intptr_t long txn, int dbi, @Out MDB_stat stat);
+
+    @IgnoreError
+    String mdb_strerror(int err);
+
+    @IgnoreError
+    void mdb_txn_abort(@intptr_t long txn);
+
+    @IgnoreError
+    int mdb_txn_begin(@intptr_t long env, @intptr_t long parent, int flags, @Out Pointer txnSlot);
+
+    @IgnoreError
+    int mdb_txn_commit(@intptr_t long txn);
+
+    @IgnoreError
+    int mdb_txn_commit2(@intptr_t long txn, int flags);
+
+    @IgnoreError
+    @intptr_t
+    long mdb_txn_env(@intptr_t long txn);
+
+    @IgnoreError
+    @size_t
+    long mdb_txn_id(@intptr_t long txn);
+
+    @IgnoreError
+    int mdb_txn_renew(@intptr_t long txn);
+
+    @IgnoreError
+    void mdb_txn_reset(@intptr_t long txn);
+
+    @IgnoreError
+    String mdb_version(@Out Pointer majorSlot, @Out Pointer minorSlot, @Out Pointer patchSlot);
   }
 }

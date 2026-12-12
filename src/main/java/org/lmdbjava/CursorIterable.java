@@ -472,8 +472,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    */
   private static class LmdbRangeComparator<T> implements RangeComparator {
 
-    private final Pointer txnPointer;
-    private final Pointer dbiPointer;
+    private final long txnPointer;
+    private final int dbiPointer;
     private final Pointer cursorKeyPointer;
     private final Key<T> startKey;
     private final Key<T> stopKey;

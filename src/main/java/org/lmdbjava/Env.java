@@ -22,6 +22,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
 import java.io.File;
@@ -43,8 +44,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import jnr.ffi.Pointer;
-import jnr.ffi.byref.IntByReference;
-import jnr.ffi.byref.PointerByReference;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
 import org.lmdbjava.Library.ComparatorCallback;
 import org.lmdbjava.Library.MDB_envinfo;
@@ -102,22 +101,22 @@ public final class Env<T> implements AutoCloseable {
    */
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
-  private static final Pointer MAIN_DBI = Pointer.wrap(RUNTIME, 1);
+  private static final int MAIN_DBI = 1;
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
-  private final Map<Long, ComparatorCallback> comparators = new ConcurrentHashMap<>();
+  private final Map<Integer, ComparatorCallback> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final BufferProxy<T> proxy;
-  private final Pointer ptr;
+  private final long ptr;
   private final boolean readOnly;
   private final Path path;
   private final EnvFlagSet envFlagSet;
 
   private Env(
       final BufferProxy<T> proxy,
-      final Pointer ptr,
+      final long ptr,
       final boolean readOnly,
       final boolean noSubDir,
       final Path path,
@@ -170,12 +169,12 @@ public final class Env<T> implements AutoCloseable {
     return comparator == null ? null : flags -> comparator;
   }
 
-  void keepComparator(final Pointer dbi, final ComparatorCallback comparator) {
-    comparators.put(dbi.address(), comparator);
+  void keepComparator(final int dbi, final ComparatorCallback comparator) {
+    comparators.put(dbi, comparator);
   }
 
-  void releaseComparator(final Pointer dbi) {
-    comparators.remove(dbi.address());
+  void releaseComparator(final int dbi) {
+    comparators.remove(dbi);
   }
 
   /**
@@ -305,9 +304,9 @@ public final class Env<T> implements AutoCloseable {
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
     try (final Txn<T> readTxn = txnRead()) {
-      final PointerByReference cursorPtr = new PointerByReference();
-      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
-      try (final Cursor<T> cursor = new Cursor<>(cursorPtr.getValue(), readTxn, this)) {
+      final Pointer cursorSlot = outSlot();
+      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorSlot));
+      try (final Cursor<T> cursor = new Cursor<>(cursorSlot.getAddress(0), readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
@@ -777,7 +776,7 @@ public final class Env<T> implements AutoCloseable {
     return txnCounter;
   }
 
-  Pointer pointer() {
+  long pointer() {
     return ptr;
   }
 
@@ -817,9 +816,9 @@ public final class Env<T> implements AutoCloseable {
    */
   public int readerCheck() {
     checkNotClosed();
-    final IntByReference resultPtr = new IntByReference();
-    checkRc(LIB.mdb_reader_check(ptr, resultPtr));
-    return resultPtr.intValue();
+    final Pointer deadSlot = outSlot();
+    checkRc(LIB.mdb_reader_check(ptr, deadSlot));
+    return deadSlot.getInt(0);
   }
 
   /** For testing use. */
@@ -974,9 +973,9 @@ public final class Env<T> implements AutoCloseable {
         throw new AlreadyOpenException();
       }
       opened = true;
-      final PointerByReference envPtr = new PointerByReference();
-      checkRc(LIB.mdb_env_create(envPtr));
-      final Pointer ptr = envPtr.getValue();
+      final Pointer envSlot = outSlot();
+      checkRc(LIB.mdb_env_create(envSlot));
+      final long ptr = envSlot.getAddress(0);
       try {
         checkRc(LIB.mdb_env_set_mapsize(ptr, mapSize));
         checkRc(LIB.mdb_env_set_maxdbs(ptr, maxDbs));

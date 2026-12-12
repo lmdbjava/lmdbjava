@@ -24,6 +24,7 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.MaskedFlag.isSet;
 import static org.lmdbjava.MaskedFlag.mask;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
@@ -39,8 +40,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import jnr.ffi.Pointer;
-import jnr.ffi.byref.IntByReference;
-import jnr.ffi.byref.PointerByReference;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
 import org.lmdbjava.Library.ComparatorCallback;
 import org.lmdbjava.Library.MDB_stat;
@@ -59,7 +58,7 @@ public final class Dbi<T> {
   private final boolean defaultKeyOrder;
   private final Env<T> env;
   private final byte[] name;
-  private final Pointer ptr;
+  private final int ptr;
   private final BufferProxy<T> proxy;
   private final DbiFlagSet dbiFlagSet;
 
@@ -99,7 +98,7 @@ public final class Dbi<T> {
     this.dbiFlagSet = dbiFlagSet;
     final Pointer dbiPtr = allocateDirect(RUNTIME, ADDRESS);
     checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiPtr));
-    ptr = dbiPtr.getPointer(0);
+    ptr = dbiPtr.getInt(0);
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
@@ -144,7 +143,7 @@ public final class Dbi<T> {
     };
   }
 
-  Pointer pointer() {
+  int pointer() {
     return ptr;
   }
 
@@ -489,10 +488,10 @@ public final class Dbi<T> {
   }
 
   private List<DbiFlags> storedFlags(final Txn<T> txn) {
-    final IntByReference resultPtr = new IntByReference();
-    checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, resultPtr));
+    final Pointer flagsSlot = outSlot();
+    checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, flagsSlot));
 
-    final int flags = resultPtr.intValue();
+    final int flags = flagsSlot.getInt(0);
 
     final List<DbiFlags> result = new ArrayList<>();
 
@@ -525,9 +524,9 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final PointerByReference cursorPtr = new PointerByReference();
-    checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr));
-    return new Cursor<>(cursorPtr.getValue(), txn, env);
+    final Pointer cursorSlot = outSlot();
+    checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorSlot));
+    return new Cursor<>(cursorSlot.getAddress(0), txn, env);
   }
 
   /**
