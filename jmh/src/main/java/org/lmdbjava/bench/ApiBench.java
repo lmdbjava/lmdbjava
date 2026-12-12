@@ -37,6 +37,7 @@ import org.lmdbjava.GetOp;
 import org.lmdbjava.Dbi;
 import org.lmdbjava.Env;
 import org.lmdbjava.KeyRange;
+import org.lmdbjava.Meta;
 import org.lmdbjava.Txn;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -79,6 +80,8 @@ public class ApiBench {
     @Setup(Level.Trial)
     public void setup() throws IOException {
       dir = Files.createTempDirectory("apibench");
+      final Meta.Version v = Meta.version();
+      System.out.println("LMDB-VERSION " + v.major + "." + v.minor + "." + v.patch);
       env =
           Env.create()
               .setMapSize(256, ByteUnit.MEBIBYTES)
