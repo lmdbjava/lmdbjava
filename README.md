@@ -44,10 +44,10 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 
 ### Documentation
 
-* [Wiki](https://github.com/lmdbjava/lmdbjava/wiki/)
+* [Documentation](docs/README.md)
 * [Tutorial](https://github.com/lmdbjava/lmdbjava/tree/master/src/test/java/org/lmdbjava/TutorialTest.java)
 * [JavaDocs](http://www.javadoc.io/doc/org.lmdbjava/lmdbjava)
-* [Change Log](https://github.com/lmdbjava/lmdbjava/wiki/Change-Log)
+* [Change Log](docs/changelog.md)
 
 ### Versions
 

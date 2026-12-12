@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -48,8 +48,8 @@ public enum DbiFlags implements MaskedFlag, DbiFlagSet {
    * any keys retrieved from LMDB (via cursor or get method) also using native order.
    *
    * <p>For more information, see <a
-   * href="https://github.com/lmdbjava/lmdbjava/wiki/Keys#numeric-keys">Numeric Keys</a> in the
-   * LmdbJava wiki.
+   * href="https://github.com/lmdbjava/lmdbjava/blob/master/docs/keys.md#numeric-keys">Numeric
+   * Keys</a> in the LmdbJava documentation.
    */
   MDB_INTEGERKEY(0x08),
   /**

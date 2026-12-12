@@ -1,0 +1,153 @@
+Most code written for 0.9 compiles and runs unchanged on 0.10.0. Several methods are deprecated in favour of new builders and flag sets. The deprecated methods still work, but they will be removed in a future release, so we recommend migrating when convenient.
+
+## Opening an `Env`
+
+The static `Env.open(File, int, EnvFlags...)` method and the `File` based `Env.Builder.open(...)` methods are deprecated. Create an `Env` with `Env.create()` or `Env.create(BufferProxy)`, configure the builder, then call `open(Path)`.
+
+Before:
+
+```java
+final Env<ByteBuffer> env = Env.create()
+    .setMapSize(10_485_760)
+    .setMaxDbs(1)
+    .open(new File("/tmp/my.db"), MDB_NOSUBDIR);
+```
+
+After:
+
+```java
+final Env<ByteBuffer> env = Env.create()
+    .setMapSize(10, ByteUnit.MEBIBYTES)
+    .setMaxDbs(1)
+    .setEnvFlags(MDB_NOSUBDIR)
+    .open(Paths.get("/tmp/my.db"));
+```
+
+The builder provides `setFilePermissions(int)`, which replaces the `mode` argument of the deprecated `open` method. It accepts environment flags with `setEnvFlags`, which replaces any flags already set, or `addEnvFlag` and `addEnvFlags`, which add to them. More information about flags is in the [Flags](#flags) section below.
+
+LMDB has always required every transaction to be closed before its environment. This release detects and enforces more of that requirement, and `Env.close()` now throws `Env.EnvInUseException` if transactions are still open. Using try-with-resources for each `Txn` is the simplest way to close them in time. The check is skipped when the `lmdbjava.disable.checks` system property is set to `true`.
+
+## Opening a `Dbi`
+
+All `Env.openDbi(...)` methods are deprecated. Open a `Dbi` with the builder returned by `Env.createDbi()`.
+
+Before:
+
+```java
+final Dbi<ByteBuffer> db = env.openDbi("db1", MDB_CREATE);
+```
+
+After:
+
+```java
+final Dbi<ByteBuffer> db = env.createDbi()
+    .setDbName("db1")
+    .withDefaultComparator()
+    .setDbiFlags(MDB_CREATE)
+    .open();
+```
+
+Use `withoutDbName()` instead of `setDbName` for the unnamed database. To open a `Dbi` within an existing transaction, call `setTxn(txn)` before `open()`, then commit that transaction as before.
+
+The builder requires a choice of comparator. Use `withDefaultComparator()` unless you previously supplied your own comparator, in which case see [Comparators](#comparators) below.
+
+## Flags
+
+Methods taking flags as varargs, such as `Dbi.put(Txn, T, T, PutFlags...)`, are deprecated in favour of overloads taking a flag set (`EnvFlagSet`, `DbiFlagSet`, `TxnFlagSet`, `PutFlagSet` or `CopyFlagSet`). A flag set computes the mask LMDB needs once, rather than on every call.
+
+Each flag enum is itself a flag set, so code passing no flags or a single flag needs no change. For several flags, create a flag set and ideally hold it in a `static final` field for reuse. Each flag set type also has a builder.
+
+```java
+private static final PutFlagSet APPEND_NEW_DUP = PutFlagSet.of(MDB_APPENDDUP, MDB_NODUPDATA);
+
+db.put(txn, key, val, MDB_NOOVERWRITE);  // a single flag, unchanged
+db.put(txn, key, val, APPEND_NEW_DUP);   // several flags
+```
+
+## Comparators
+
+LmdbJava now compares keys unsigned by default, consistent with LMDB's own ordering, and `DbiFlags.MDB_UNSIGNEDKEY` has been removed. Simply remove that flag from your code. If you relied on `KeyRange` scans comparing keys signed, which was the default without `MDB_UNSIGNEDKEY`, ranges whose keys contain bytes of `0x80` or above will now return different entries.
+
+The `Dbi` builder offers four comparator choices.
+
+* `withDefaultComparator()` compares range keys with LmdbJava's Java comparators, which match LMDB's order. This is the fastest choice.
+* `withNativeComparator()` compares range keys by calling LMDB's own `mdb_cmp`, at a small cost.
+* `withCallbackComparator(ComparatorFactory)` makes LMDB call your comparator for all comparisons, so it controls the order keys are stored in. It is slower, as LMDB calls back to Java.
+* `withIteratorComparator(ComparatorFactory)` uses your comparator for range keys only. It must order keys exactly as LMDB does, or range iteration will return the wrong entries, so avoid it unless you understand the risks.
+
+A `ComparatorFactory` receives the `Dbi`'s flags once, when the `Dbi` is opened, and returns the `Comparator` to use. An existing comparator can simply be wrapped in a lambda.
+
+Before:
+
+```java
+final Dbi<ByteBuffer> db = env.openDbi("db2", myComparator, true, MDB_CREATE);
+```
+
+After:
+
+```java
+final Dbi<ByteBuffer> db = env.createDbi()
+    .setDbName("db2")
+    .withCallbackComparator(flags -> myComparator)
+    .setDbiFlags(MDB_CREATE)
+    .open();
+```
+
+The deprecated methods map to the builder as follows.
+
+| Deprecated | Builder |
+|---|---|
+| `openDbi(name, flags)` | `withDefaultComparator()` |
+| `openDbi(name, comparator, flags)` | `withIteratorComparator(flags -> comparator)` |
+| `openDbi(name, comparator, true, flags)` | `withCallbackComparator(flags -> comparator)` |
+| `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `setTxn(txn)` |
+
+If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB stored that database in signed key order. That call is now rejected and LmdbJava no longer provides signed comparators, so supply your own signed comparator with `withCallbackComparator` to keep reading the database in the order it was written.
+
+### Comparator helpers and custom `BufferProxy` implementations
+
+The public static comparison helpers have been renamed. `ByteArrayProxy.compareArrays`, `ByteBufferProxy.AbstractByteBufferProxy.compareBuff` and `DirectBufferProxy.compareBuff` are now `compareLexicographically`, and each proxy also has a `compareAsIntegerKeys` for `MDB_INTEGERKEY` databases. `ByteArrayProxy.compareArraysSigned` has been removed.
+
+Custom `BufferProxy` implementations must implement `getComparator(DbiFlagSet)`, which replaces `getSignedComparator()` and `getUnsignedComparator()`. They must also implement `containsPrefix` and `prefixSuccessor`, which support the new prefix key ranges. `MaskedFlag.isPropagatedToLmdb()` has also been removed.
+
+## New capabilities
+
+0.10.0 also adds the following. They are optional, and existing code needs no changes to keep working.
+
+### Transaction helpers
+
+`Env` can now open and close a transaction for you. `read` and `readValue` run in a read-only transaction. `write` and `writeValue` run in a read-write transaction, committing it on return or aborting it if the code throws.
+
+```java
+env.write(txn -> db.put(txn, key, val));
+long count = env.readValue(txn -> db.stat(txn).entries);
+```
+
+Buffers obtained in the transaction are valid only until it closes, so copy any data needed afterwards.
+
+### Iterating without a cursor
+
+`Dbi.forEach` visits every entry, or those in a `KeyRange`, and manages the cursor itself. `Dbi.stream` returns a `Stream` of the same entries, which must be closed.
+
+```java
+db.forEach(txn, (k, v) -> process(k, v));
+
+try (Stream<CursorIterable.KeyVal<ByteBuffer>> entries = db.stream(txn, range)) {
+  entries.forEach(kv -> process(kv.key(), kv.val()));
+}
+```
+
+Each entry's key and value are reused as iteration advances, so copy any that are needed later. Do not make the stream parallel.
+
+### Building key ranges
+
+`KeyRange.builder()` builds a range from start and stop keys, each inclusive or exclusive, as an alternative to choosing a `KeyRange` factory method:
+
+```java
+KeyRange<ByteBuffer> range =
+    KeyRange.builder().startInclusive(from).stopExclusive(to).build();
+```
+
+### Prefix ranges
+
+`KeyRange.prefix` and `KeyRange.prefixBackward` visit every key beginning with a prefix. They rely on LMDB's default key order, so they are rejected for databases using `MDB_REVERSEKEY`, `MDB_INTEGERKEY` or a callback comparator.
