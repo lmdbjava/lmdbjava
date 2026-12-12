@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests ranges long enough for {@link CursorIterable} to stop comparing keys with the stop key, in
@@ -371,6 +372,42 @@ final class CursorIterableLongRangeTest {
           }
           assertThat(keys).as("threshold %d", threshold).hasSize(MAX_KEY / 2).endsWith(MAX_KEY);
         }
+      }
+    }
+  }
+
+  @ParameterizedTest(name = "dupsort={0}")
+  @ValueSource(booleans = {false, true})
+  void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
+    // Compares only the high byte, so keys 2 to 254 all compare equal to a start key of 2
+    final Comparator<byte[]> highByte = (a, b) -> Integer.compare(a[0] & 0xFF, b[0] & 0xFF);
+    try (Env<byte[]> env = env()) {
+      final DbiBuilder.Stage3<byte[]> compared =
+          env.createDbi().setDbName("db").withIteratorComparator(flags -> highByte);
+      final Dbi<byte[]> dbi =
+          (dupsort
+                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+                  : compared.setDbiFlags(MDB_CREATE))
+              .open();
+      try (Txn<byte[]> txn = env.txnWrite()) {
+        for (int k = 2; k <= MAX_KEY; k += 2) {
+          for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+            dbi.put(txn, key(k), new byte[] {(byte) d});
+          }
+        }
+        txn.commit();
+      }
+      final List<String> low = new ArrayList<>();
+      final List<String> high = new ArrayList<>();
+      for (int k = 2; k <= MAX_KEY; k += 2) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          (k < 256 ? low : high).add(k + ":" + d);
+        }
+      }
+      Collections.reverse(low);
+      try (Txn<byte[]> txn = env.txnRead()) {
+        assertThat(actual(dbi, txn, KeyRange.greaterThan(key(2)))).isEqualTo(high);
+        assertThat(actual(dbi, txn, KeyRange.atLeastBackward(key(2)))).isEqualTo(low);
       }
     }
   }

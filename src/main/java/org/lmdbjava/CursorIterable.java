@@ -297,8 +297,10 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private boolean positionForward() {
       boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
       if (!type.isStartKeyInclusive()) {
+        // A Java comparator may treat several LMDB keys as equal to the start key, so skip
+        // whole keys until one compares after it
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+          found = cursor.seek(MDB_NEXT_NODUP);
         }
       }
       return found;
@@ -309,15 +311,17 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       if (!found) {
         found = cursor.last();
       } else if (type.isStartKeyInclusive()) {
-        // Move to the last duplicate of the start key, see issue 267
-        while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+        // Move to the last duplicate of the last key equal to the start key, see issue 267
+        if (rangeComparator.compareToStartKey() == 0) {
+          while (found && rangeComparator.compareToStartKey() == 0) {
+            found = cursor.seek(MDB_NEXT_NODUP);
+          }
+          found = found ? cursor.prev() : cursor.last();
         }
-        found = found ? cursor.prev() : cursor.last();
       }
       final int excluded = type.isStartKeyInclusive() ? 1 : 0;
       while (found && rangeComparator.compareToStartKey() >= excluded) {
-        found = cursor.prev();
+        found = cursor.seek(MDB_PREV_NODUP);
       }
       return found;
     }
