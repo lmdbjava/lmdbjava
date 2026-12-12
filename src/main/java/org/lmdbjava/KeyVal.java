@@ -59,8 +59,8 @@ final class KeyVal<T> implements AutoCloseable {
       return;
     }
     closed = true;
-    keyCopy = null;
-    valCopy = null;
+    keyCopy = proxy.retainOnClose(keyCopy);
+    valCopy = proxy.retainOnClose(valCopy);
     proxy.deallocate(k);
     proxy.deallocate(v);
     proxy.release(this);
@@ -85,7 +85,7 @@ final class KeyVal<T> implements AutoCloseable {
   }
 
   Pointer keyIn(final T key) {
-    keyCopy = proxy.in(key, ptrKey);
+    keyCopy = proxy.in(key, ptrKey, keyCopy);
     return keyCopy;
   }
 
@@ -112,7 +112,8 @@ final class KeyVal<T> implements AutoCloseable {
   }
 
   Pointer valIn(final T val) {
-    return proxy.in(val, ptrVal);
+    valCopy = proxy.in(val, ptrVal, valCopy);
+    return valCopy;
   }
 
   Pointer valIn(final int size) {
@@ -139,7 +140,7 @@ final class KeyVal<T> implements AutoCloseable {
   Pointer valInMulti(final T val, final int elements) {
     final long ptrVal2SizeOff = MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE;
     ptrArray.putLong(ptrVal2SizeOff, elements); // ptrVal2.size
-    valCopy = proxy.in(val, ptrVal); // ptrVal1.data
+    valCopy = proxy.in(val, ptrVal, valCopy); // ptrVal1.data
     final long totalBufferSize = ptrVal.getLong(STRUCT_FIELD_OFFSET_SIZE);
     final long elemSize = totalBufferSize / elements;
     ptrVal.putLong(STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size

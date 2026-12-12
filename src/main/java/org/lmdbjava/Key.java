@@ -54,7 +54,7 @@ final class Key<T> implements AutoCloseable {
   }
 
   void keyIn(final T key) {
-    keyCopy = proxy.in(key, ptrKey);
+    keyCopy = proxy.in(key, ptrKey, keyCopy);
   }
 
   Pointer pointer() {

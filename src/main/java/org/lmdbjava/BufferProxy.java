@@ -124,6 +124,32 @@ public abstract class BufferProxy<T> {
   protected abstract Pointer in(T buffer, Pointer ptr);
 
   /**
+   * As {@link #in(Object, Pointer)}, but may reuse {@code previous}, the transient pointer that the
+   * last call for the same <code>MDB_val</code> returned, instead of allocating native memory. The
+   * caller must hold the returned pointer until LMDB has finished with it, and must only pass a
+   * previous pointer whose memory LMDB no longer uses. This default ignores {@code previous}.
+   *
+   * @param buffer the buffer to write to <code>MDB_val</code>
+   * @param ptr the pointer to the <code>MDB_val</code>
+   * @param previous the pointer the last call for this <code>MDB_val</code> returned, or null
+   * @return a transient pointer that must be kept alive, or null if none
+   */
+  Pointer in(final T buffer, final Pointer ptr, final Pointer previous) {
+    return in(buffer, ptr);
+  }
+
+  /**
+   * Which transient pointer from {@link #in(Object, Pointer, Pointer)} a pooled {@link KeyVal}
+   * keeps for its next owner when closed. LMDB no longer uses it then. This default keeps none.
+   *
+   * @param copy a transient pointer, or null
+   * @return the pointer to keep, or null
+   */
+  Pointer retainOnClose(final Pointer copy) {
+    return null;
+  }
+
+  /**
    * Called when the <code>MDB_val</code> should be set to reflect the passed buffer.
    *
    * @param buffer the buffer to write to <code>MDB_val</code>

@@ -19,6 +19,7 @@ import static java.lang.Math.min;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.UnsafeAccess.UNSAFE;
 
 import java.nio.ByteOrder;
 import java.util.Arrays;
@@ -30,6 +31,18 @@ import jnr.ffi.provider.MemoryManager;
  * Byte array proxy.
  *
  * <p>{@link Env#create(org.lmdbjava.BufferProxy)}.
+ *
+ * <p>Keys and values are copied to native memory for LMDB, and results are copied into new arrays.
+ * Each key and value slot of a transaction or cursor reuses its native copy, growing it as needed,
+ * so a copy is only valid until the next key or value is passed through the same slot. Copies use
+ * {@link UnsafeAccess} when available, and jnr-ffi otherwise. On Java 24 and later the JVM prints a
+ * one-time warning to standard error when this proxy is first used, as {@code sun.misc.Unsafe}
+ * memory access is deprecated there; set the system property {@code lmdbjava.disable.unsafe=true}
+ * to copy with jnr-ffi instead.
+ *
+ * <p>An open transaction or cursor keeps the native copy of the largest key or value passed through
+ * each slot until it closes, so a very large value stays allocated for that long. When a pooled
+ * transaction or cursor closes, copies up to 8 KiB are kept for reuse, at most 256 KiB per thread.
  */
 public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
@@ -38,7 +51,24 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   private static final MemoryManager MEM_MGR = RUNTIME.getMemoryManager();
 
+  /** Smallest native copy, so small keys and values share one size and empty ones get memory. */
+  private static final int MIN_COPY_CAPACITY = 64;
+
+  /** Largest native copy a pooled {@link KeyVal} keeps when closed, to bound pooled memory. */
+  private static final int MAX_RETAINED_COPY_SIZE = 8 * 1024;
+
+  /** Whether {@link UnsafeCopy} works here. Decided once, as Unsafe may be disabled or denied. */
+  private static final boolean UNSAFE_COPY = unsafeCopyAvailable();
+
   private ByteArrayProxy() {}
+
+  private static boolean unsafeCopyAvailable() {
+    try {
+      return UnsafeCopy.BYTE_ARRAY_BASE_OFFSET >= 0;
+    } catch (final LinkageError | RuntimeException e) {
+      return false;
+    }
+  }
 
   /**
    * Lexicographically compare two byte arrays.
@@ -132,11 +162,43 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
 
   @Override
   protected Pointer in(final byte[] buffer, final Pointer ptr) {
-    final Pointer pointer = MEM_MGR.allocateDirect(buffer.length);
-    pointer.put(0, buffer, 0, buffer.length);
-    ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, buffer.length);
-    ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, pointer.address());
-    return pointer;
+    return in(buffer, ptr, null);
+  }
+
+  @Override
+  Pointer in(final byte[] buffer, final Pointer ptr, final Pointer previous) {
+    final int length = buffer.length;
+    final Pointer copy =
+        previous != null && previous.size() >= length ? previous : allocateCopy(length);
+    final long addr = copy.address();
+    if (UNSAFE_COPY) {
+      UnsafeCopy.in(buffer, addr, ptr.address());
+    } else {
+      copy.put(0, buffer, 0, length);
+      ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, length);
+      ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, addr);
+    }
+    return copy;
+  }
+
+  /**
+   * Allocate native memory for a copy of {@code length} bytes. Sizes up to {@link
+   * #MAX_RETAINED_COPY_SIZE} round up to a power of two, so a reused copy grows rarely. The memory
+   * is freed when the returned pointer is garbage collected. It is sliced to the capacity so that
+   * {@link Pointer#size()} is the capacity, which {@link #in(byte[], Pointer, Pointer)} checks,
+   * whatever size the memory manager reports for its own allocation.
+   */
+  private static Pointer allocateCopy(final int length) {
+    final int capacity;
+    if (length <= MIN_COPY_CAPACITY) {
+      capacity = MIN_COPY_CAPACITY;
+    } else if (length > MAX_RETAINED_COPY_SIZE) {
+      capacity = length;
+    } else {
+      capacity = Integer.highestOneBit(length - 1) << 1;
+    }
+    // Not zeroed: every byte up to the length is overwritten before LMDB reads it
+    return MEM_MGR.allocateDirect(capacity, false).slice(0, capacity);
   }
 
   @Override
@@ -146,7 +208,15 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
   }
 
   @Override
+  Pointer retainOnClose(final Pointer copy) {
+    return copy != null && copy.size() <= MAX_RETAINED_COPY_SIZE ? copy : null;
+  }
+
+  @Override
   protected byte[] out(final byte[] buffer, final Pointer ptr) {
+    if (UNSAFE_COPY) {
+      return UnsafeCopy.out(ptr.address());
+    }
     final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
     final int size = bufferSize(ptr.getLong(STRUCT_FIELD_OFFSET_SIZE));
     final Pointer pointer = MEM_MGR.newPointer(addr, size);
@@ -196,5 +266,37 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
     }
     // Empty, or every byte is 0xFF: no successor exists.
     return null;
+  }
+
+  /**
+   * Copies with Unsafe. A separate class so that {@link ByteArrayProxy} still loads, and falls back
+   * to jnr-ffi, when Unsafe is disabled, unavailable or denied.
+   */
+  private static final class UnsafeCopy {
+
+    static final long BYTE_ARRAY_BASE_OFFSET = UNSAFE.arrayBaseOffset(byte[].class);
+
+    static {
+      // Fail now, not on first use, if Unsafe memory access is denied (Java 23+)
+      UNSAFE.copyMemory(
+          new byte[1], BYTE_ARRAY_BASE_OFFSET, new byte[1], BYTE_ARRAY_BASE_OFFSET, 1);
+    }
+
+    private UnsafeCopy() {}
+
+    static void in(final byte[] buffer, final long addr, final long ptrAddr) {
+      UNSAFE.copyMemory(buffer, BYTE_ARRAY_BASE_OFFSET, null, addr, buffer.length);
+      // MDB_val's size_t and pointer fields are 8 bytes: lmdbjava ships 64-bit natives only
+      UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE, buffer.length);
+      UNSAFE.putLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA, addr);
+    }
+
+    static byte[] out(final long ptrAddr) {
+      final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
+      final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
+      final byte[] bytes = new byte[size];
+      UNSAFE.copyMemory(null, addr, bytes, BYTE_ARRAY_BASE_OFFSET, size);
+      return bytes;
+    }
   }
 }
