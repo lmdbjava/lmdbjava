@@ -15,9 +15,11 @@
  */
 package org.lmdbjava;
 
+import static java.lang.System.getProperty;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static jnr.ffi.Memory.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.MDB_TXN_KEEP;
@@ -952,6 +954,13 @@ public final class LibraryBindingTest {
   void errorStrings() {
     assertThat(LIB.mdb_strerror(MDB_NOTFOUND)).contains("MDB_NOTFOUND");
     assertThat(LIB.mdb_strerror(MDB_MAP_FULL)).contains("MDB_MAP_FULL");
+  }
+
+  @Test
+  void systemErrorStrings() {
+    // On Windows LMDB formats system messages into its own stack frame, which is gone once the
+    // call returns, so only its own codes can be read through a foreign call
+    assumeFalse(getProperty("os.name").startsWith("Windows"), "not Windows");
     assertThat(LIB.mdb_strerror(2)).isNotEmpty();
   }
 

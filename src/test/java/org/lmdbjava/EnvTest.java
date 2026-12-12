@@ -397,8 +397,8 @@ public final class EnvTest {
             () -> {
               final Path file = tempDir.createTempFile();
               try (Env<ByteBuffer> env =
-                  Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
-                env.txnRead();
+                      Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+                  Txn<ByteBuffer> first = env.txnRead()) {
                 env.txnRead();
               }
             })
