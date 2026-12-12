@@ -182,9 +182,9 @@ final class CursorIterableLongRangeTest {
   }
 
   /**
-   * Ranges over entries spread across hundreds of pages and several levels of the tree, so ending
-   * by address must recognise the stop entry on whichever page it lies, while the iterator's cursor
-   * moves between pages.
+   * Ranges over entries spread across dozens of pages, even with 16 KiB pages, so ending by address
+   * must recognise the stop entry on whichever page it lies, while the iterator's cursor moves
+   * between pages.
    */
   @ParameterizedTest(name = "dupsort={0}")
   @CsvSource({"false", "true"})
@@ -216,7 +216,7 @@ final class CursorIterableLongRangeTest {
         txn.commit();
       }
       try (Txn<byte[]> txn = env.txnRead()) {
-        assertThat(dbi.stat(txn).leafPages).as("leaf pages").isGreaterThan(100);
+        assertThat(dbi.stat(txn).leafPages).as("leaf pages").isGreaterThan(40);
         final int[] bounds = {0, 1, 99, 1_000, 1_999, 2_000, 3_998, 3_999};
         for (final KeyRangeType type : KeyRangeType.values()) {
           if (!type.isStopKeyRequired()) {
