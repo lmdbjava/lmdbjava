@@ -95,12 +95,12 @@ final Dbi<ByteBuffer> db = env.createDbi()
 
 The deprecated methods map to the builder as follows.
 
-| Deprecated | Builder |
-|---|---|
-| `openDbi(name, flags)` | `withDefaultComparator()` |
-| `openDbi(name, comparator, flags)` | `withIteratorComparator(flags -> comparator)` |
-| `openDbi(name, comparator, true, flags)` | `withCallbackComparator(flags -> comparator)` |
-| `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `setTxn(txn)` |
+| Deprecated                                        | Builder                                       |
+|---------------------------------------------------|-----------------------------------------------|
+| `openDbi(name, flags)`                            | `withDefaultComparator()`                     |
+| `openDbi(name, comparator, flags)`                | `withIteratorComparator(flags -> comparator)` |
+| `openDbi(name, comparator, true, flags)`          | `withCallbackComparator(flags -> comparator)` |
+| `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `setTxn(txn)`                  |
 
 If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB stored that database in signed key order. That call is now rejected and LmdbJava no longer provides signed comparators, so supply your own signed comparator with `withCallbackComparator` to keep reading the database in the order it was written.
 
