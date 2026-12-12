@@ -255,7 +255,7 @@ public final class Env implements AutoCloseable {
     try (final Txn readTxn = txnRead()) {
       final MemorySegment cursorPtr = Arena.ofAuto().allocate(ADDRESS);
       checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
-      try (final Cursor cursor = new Cursor(cursorPtr.get(ADDRESS, 0), readTxn, this)) {
+      try (final Cursor cursor = new Cursor(cursorPtr.get(ADDRESS, 0), MAIN_DBI, readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }

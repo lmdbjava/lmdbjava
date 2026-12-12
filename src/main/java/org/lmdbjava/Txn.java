@@ -45,6 +45,8 @@ public final class Txn implements AutoCloseable {
   private final boolean readOnly;
   private final Env env;
   private Txn child;
+  // The open cursors of a read-only transaction, freed before it is.
+  private Cursor cursors;
   // Counts resets, so a cursor can tell it was not renewed after one.
   private int resets;
   // Closed when the transaction ends, so segments it returned can no longer be read.
@@ -265,6 +267,44 @@ public final class Txn implements AutoCloseable {
     return resets;
   }
 
+  void attach(final Cursor cursor) {
+    cursor.prevInTxn = null;
+    cursor.nextInTxn = cursors;
+    if (cursors != null) {
+      cursors.prevInTxn = cursor;
+    }
+    cursors = cursor;
+  }
+
+  void detach(final Cursor cursor) {
+    final Cursor prev = cursor.prevInTxn;
+    final Cursor next = cursor.nextInTxn;
+    if (prev == null) {
+      cursors = next;
+    } else {
+      prev.nextInTxn = next;
+    }
+    if (next != null) {
+      next.prevInTxn = prev;
+    }
+    cursor.prevInTxn = null;
+    cursor.nextInTxn = null;
+  }
+
+  // LMDB 1.x reads a cursor's transaction when freeing it, so read-only cursors still open are
+  // freed now, and renewing one later opens a new native cursor.
+  private void freeCursors() {
+    Cursor cursor = cursors;
+    while (cursor != null) {
+      final Cursor next = cursor.nextInTxn;
+      cursor.freeWithTxn();
+      cursor.prevInTxn = null;
+      cursor.nextInTxn = null;
+      cursor = next;
+    }
+    cursors = null;
+  }
+
   MemorySegment reserved() {
     return keyVal.reserved(scope);
   }
@@ -327,6 +367,7 @@ public final class Txn implements AutoCloseable {
   private void end() {
     // First, so a confined scope closed on the wrong thread throws before anything changes.
     closeScope();
+    freeCursors();
     state = DONE;
     final Txn open = child;
     if (open != null) {

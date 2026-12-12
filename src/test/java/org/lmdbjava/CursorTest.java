@@ -82,29 +82,36 @@ public final class CursorTest {
   }
 
   @Test
-  void cursorRejectsCloseAfterEnvClosed() {
-    final Cursor cursor = positionedReadOnlyCursor();
-    env.close();
-    assertThatThrownBy(cursor::close).isInstanceOf(AlreadyClosedException.class);
-  }
-
-  @Test
-  void readOnlyCursorClosedAfterItsTxn() {
-    final Cursor cursor = positionedReadOnlyCursor();
-    assertThatThrownBy(cursor::close)
-        .isExactlyInstanceOf(LmdbException.class)
-        .hasMessageContaining("before its Txn commits or aborts");
-  }
-
-  private Cursor positionedReadOnlyCursor() {
+  void readOnlyCursorClosesAfterEnvClosed() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     db.put(bb(1), bb(10));
     final Txn txn = env.txnRead();
     final Cursor cursor = db.openCursor(txn);
+    // Positioned, as LMDB 1.x then reads the freed transaction if the cursor is freed after it
     assertThat(cursor.first()).isTrue();
     txn.close();
-    return cursor;
+    env.close();
+    cursor.close();
+  }
+
+  @Test
+  void readOnlyCursorRenewedAfterItsTxnClosed() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+    final Cursor cursor;
+    try (Txn txn = env.txnRead()) {
+      cursor = db.openCursor(txn);
+      assertThat(cursor.first()).isTrue();
+    }
+    db.put(bb(2), bb(20));
+    try (Txn txn = env.txnRead()) {
+      cursor.renew(txn);
+      assertThat(cursor.last()).isTrue();
+      assertThat(getInt(cursor.val())).isEqualTo(20);
+    }
+    cursor.close();
   }
 
   @Test
@@ -556,9 +563,10 @@ public final class CursorTest {
 
     try (Txn txn = env.txnRead()) {
       c.renew(txn);
-      c.close();
       txn.commit();
     }
+
+    c.close();
   }
 
   @Test
