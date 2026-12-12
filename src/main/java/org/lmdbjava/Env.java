@@ -83,8 +83,8 @@ public final class Env<T> implements AutoCloseable {
    *
    * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
    * IllegalArgumentException} that names this property, whatever the native library version. Ending
-   * by address is used only with LMDB 0.9.x, whose read-only transactions keep keys at fixed
-   * addresses, so it is off with any other native library version.
+   * by address is used only with LMDB 0.9.x and 1.x, whose read-only transactions keep keys at
+   * fixed addresses, so it is off with any other native library version.
    */
   public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
 

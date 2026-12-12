@@ -115,15 +115,15 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   }
 
   /**
-   * Reads {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}. Ending a range by key address relies on LMDB
-   * 0.9.x keeping a read-only transaction's keys at fixed addresses, so it is off with any other
-   * native library version until that has been verified.
+   * Reads {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}. Ending a range by key address relies on a
+   * read-only transaction keeping its keys at fixed addresses, which LMDB 0.9.x and 1.x do, so it
+   * is off with any other native library version until that has been verified.
    */
   private static int addressThreshold() {
     final int threshold =
         parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
     final Meta.Version v = Meta.version();
-    return v.major == 0 && v.minor == 9 ? threshold : 0;
+    return v.major == 0 && v.minor == 9 || v.major == 1 ? threshold : 0;
   }
 
   static int parseAddressThreshold(final String value) {
