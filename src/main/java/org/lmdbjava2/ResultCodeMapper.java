@@ -15,8 +15,7 @@
  */
 package org.lmdbjava2;
 
-import static org.lmdbjava2.internal.Library.mdb_strerror;
-import static org.lmdbjava2.internal.Library.string;
+import static org.lmdbjava2.internal.Library.strerror;
 
 import org.lmdbjava2.Txn.BadException;
 import org.lmdbjava2.Txn.BadReaderLockException;
@@ -100,7 +99,7 @@ final class ResultCodeMapper {
       default:
         break;
     }
-    final String msg = string(mdb_strerror(rc));
+    final String msg = strerror(rc);
     if (rc > 0) {
       return new LmdbNativeException.ConstantDerivedException(rc, msg);
     }

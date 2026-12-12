@@ -20,6 +20,7 @@ import static java.lang.System.getProperty;
 import static java.lang.Thread.currentThread;
 import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.foreign.ValueLayout.JAVA_SHORT;
@@ -29,8 +30,8 @@ import static java.lang.invoke.MethodHandles.foldArguments;
 import static java.lang.invoke.MethodHandles.insertArguments;
 import static java.lang.invoke.MethodHandles.throwException;
 import static java.lang.invoke.MethodType.methodType;
+import static java.nio.charset.StandardCharsets.UTF_16LE;
 import static java.util.Locale.ENGLISH;
-import static java.util.Objects.requireNonNull;
 
 import java.io.File;
 import java.io.IOException;
@@ -76,7 +77,9 @@ import org.lmdbjava2.TargetName;
  *
  * <p>No binding saves <code>errno</code>: LMDB reports every error through its result code.
  *
- * <p>The <code>_critical</code> bindings are for short calls that cannot block. They must not be
+ * <p>The <code>_critical</code> bindings are for short calls. During one the thread cannot reach a
+ * safepoint, so a read that page-faults on a cold part of the memory map delays every garbage
+ * collection until the disk returns: they suit maps that are mostly in memory. They must not be
  * used on a database that has a comparator set through {@link #mdb_set_compare} or {@link
  * #mdb_set_dupsort}, because a critical call must not call back into Java.
  *
@@ -1286,6 +1289,106 @@ public final class Library {
   }
 
   /**
+   * Returns LMDB's message for a result code, as <code>mdb_strerror</code> does.
+   *
+   * <p>On Windows, <code>mdb_strerror</code> formats a system error into a buffer on its own stack,
+   * which is gone by the time Java reads it, and in the ANSI code page. There, a code that is not
+   * in LMDB's own message table, nor one of the C runtime codes LMDB passes to <code>strerror
+   * </code>, is formatted here instead, with <code>FormatMessageW</code> into memory that stays
+   * valid.
+   *
+   * @param err result code
+   * @return the message
+   */
+  public static String strerror(final int err) {
+    if (!WINDOWS || err == 0 || isCrtCode(err)) {
+      return string(mdb_strerror(err));
+    }
+    final MemorySegment msg = mdb_strerror(err);
+    // LMDB's own messages are constants in its image; anything else is the dead stack buffer
+    return Windows.inModule(msg) ? string(msg) : Windows.formatMessage(err);
+  }
+
+  /** The C runtime codes that Windows <code>mdb_strerror</code> passes to <code>strerror</code>. */
+  static boolean isCrtCode(final int err) {
+    switch (err) {
+      case 2: // ENOENT
+      case 5: // EIO
+      case 12: // ENOMEM
+      case 13: // EACCES
+      case 16: // EBUSY
+      case 22: // EINVAL
+      case 28: // ENOSPC
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Win32 calls for {@link #strerror(int)}, bound only when first used on Windows. */
+  static final class Windows {
+
+    private static final int FORMAT_MESSAGE_IGNORE_INSERTS = 0x200;
+    private static final int FORMAT_MESSAGE_FROM_SYSTEM = 0x1000;
+    private static final int GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT = 0x2;
+    private static final int GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS = 0x4;
+    private static final int MESSAGE_CHARS = 1_024;
+
+    private static final SymbolLookup KERNEL32 =
+        SymbolLookup.libraryLookup("kernel32", Arena.global());
+
+    /**
+     * <code>DWORD FormatMessageW(DWORD, LPCVOID, DWORD, DWORD, LPWSTR, DWORD, va_list *)</code>.
+     */
+    private static final MethodHandle FORMAT_MESSAGE_W =
+        LINKER.downcallHandle(
+            KERNEL32.find("FormatMessageW").orElseThrow(),
+            FunctionDescriptor.of(
+                JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
+
+    /** <code>BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE *)</code>. */
+    private static final MethodHandle GET_MODULE_HANDLE_EX_W =
+        LINKER.downcallHandle(
+            KERNEL32.find("GetModuleHandleExW").orElseThrow(),
+            FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS));
+
+    private Windows() {}
+
+    /** True if the address is inside a loaded module's image, rather than on a stack. */
+    static boolean inModule(final MemorySegment address) {
+      try (Arena arena = Arena.ofConfined()) {
+        final MemorySegment module = arena.allocate(ADDRESS);
+        final int flags =
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        return (int) GET_MODULE_HANDLE_EX_W.invokeExact(flags, address, module) != 0;
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
+
+    /** The system's message for a Win32 error code, without its trailing line break. */
+    static String formatMessage(final int err) {
+      try (Arena arena = Arena.ofConfined()) {
+        final MemorySegment buffer = arena.allocate(MESSAGE_CHARS * 2L);
+        final int chars =
+            (int)
+                FORMAT_MESSAGE_W.invokeExact(
+                    FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                    MemorySegment.NULL,
+                    err,
+                    0,
+                    buffer,
+                    MESSAGE_CHARS,
+                    MemorySegment.NULL);
+        final byte[] bytes = buffer.asSlice(0, chars * 2L).toArray(JAVA_BYTE);
+        return new String(bytes, UTF_16LE).stripTrailing();
+      } catch (final Throwable t) {
+        throw rethrow(t);
+      }
+    }
+  }
+
+  /**
    * Makes a C function pointer that calls <code>target</code>, valid until <code>arena</code>
    * closes.
    *
@@ -1382,26 +1485,47 @@ public final class Library {
     if (!TargetName.IS_EXTERNAL) {
       return SymbolLookup.libraryLookup(Path.of(extract(name)), Arena.global());
     }
-    // A bare name such as "lmdb" is looked up on the system library path, as jnr-ffi does
-    if (name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('.') < 0) {
-      return SymbolLookup.libraryLookup(System.mapLibraryName(name), Arena.global());
+    return lookup(name);
+  }
+
+  /**
+   * Finds an external library: a path, or a name looked up on the system library path as jnr-ffi
+   * does.
+   *
+   * @param name path such as <code>/usr/lib/liblmdb.so</code>, file name such as <code>
+   *     liblmdb.so.0</code>, or library name such as <code>lmdb</code>
+   * @return the library's symbols
+   */
+  static SymbolLookup lookup(final String name) {
+    if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+      return SymbolLookup.libraryLookup(Path.of(name), Arena.global());
     }
-    return SymbolLookup.libraryLookup(Path.of(name), Arena.global());
+    return SymbolLookup.libraryLookup(systemName(name), Arena.global());
+  }
+
+  /**
+   * The file name to search for on the system library path: a name with no dot is a library name,
+   * so <code>lmdb</code> becomes <code>liblmdb.so</code>, <code>liblmdb.dylib</code> or <code>
+   * lmdb.dll</code>.
+   */
+  static String systemName(final String name) {
+    return name.indexOf('.') < 0 ? System.mapLibraryName(name) : name;
   }
 
   static String extract(final String name) {
-    final String suffix = name.substring(name.lastIndexOf('.'));
-    final File file;
-    try {
-      final File dir = new File(EXTRACT_DIR);
-      if (!dir.exists() || !dir.isDirectory()) {
-        throw new IllegalStateException("Invalid extraction directory " + dir);
+    final int dot = name.lastIndexOf('.');
+    final String suffix = dot > name.lastIndexOf('/') ? name.substring(dot) : "";
+    final File dir = new File(EXTRACT_DIR);
+    if (!dir.exists() || !dir.isDirectory()) {
+      throw new IllegalStateException("Invalid extraction directory " + dir);
+    }
+    try (InputStream in = resource(name)) {
+      if (in == null) {
+        throw new LmdbException("Classpath resource not found: " + name);
       }
-      file = createTempFile("lmdbjava2-native-library-", suffix, dir);
+      final File file = createTempFile("lmdbjava2-native-library-", suffix, dir);
       file.deleteOnExit();
-      try (InputStream in = resource(name);
-          OutputStream out = Files.newOutputStream(file.toPath())) {
-        requireNonNull(in, "Classpath resource not found");
+      try (OutputStream out = Files.newOutputStream(file.toPath())) {
         in.transferTo(out);
       }
       return file.getAbsolutePath();

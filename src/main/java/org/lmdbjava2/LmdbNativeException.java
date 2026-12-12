@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 package org.lmdbjava2;
-
-import static java.lang.String.format;
 
 /** Superclass for all exceptions that originate from a native C call. */
 public class LmdbNativeException extends LmdbException {
@@ -32,7 +30,8 @@ public class LmdbNativeException extends LmdbException {
    * @param rc the result code.
    */
   LmdbNativeException(final int rc, final String msg) {
-    super(format(msg + " (%d)", rc));
+    // Not String.format: LMDB and system messages may contain a %
+    super(msg + " (" + rc + ")");
     this.rc = rc;
   }
 

@@ -138,6 +138,15 @@ public final class ResultCodeMapperTest {
   }
 
   @Test
+  void messagesMayContainAPercentSign() {
+    // Windows formats some system messages with an unexpanded %1
+    final LmdbNativeException e = new LmdbNativeException(193, "%1 is not valid");
+    assertThat(e.getMessage()).isEqualTo("%1 is not valid (193)");
+    assertThat(new LmdbNativeException.ConstantDerivedException(5, "100% busy").getMessage())
+        .isEqualTo("Platform constant error code: 100% busy (5)");
+  }
+
+  @Test
   void checkSuccessDoesNotThrow() {
     checkRc(ResultCodeMapper.MDB_SUCCESS);
   }

@@ -16,9 +16,8 @@
 package org.lmdbjava2;
 
 import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static org.lmdbjava2.internal.Library.mdb_strerror;
 import static org.lmdbjava2.internal.Library.mdb_version;
-import static org.lmdbjava2.internal.Library.string;
+import static org.lmdbjava2.internal.Library.strerror;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -40,7 +39,7 @@ public final class Meta {
    * @return the description
    */
   public static String error(final int err) {
-    return string(mdb_strerror(err));
+    return strerror(err);
   }
 
   /**
