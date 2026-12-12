@@ -51,21 +51,23 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 
 ### Versions
 
-Each LmdbJava release embeds the LMDB version shown below, and LmdbJava 0.x will
-continue to use LMDB 0.9. LMDB 1.x uses a
-[new file format](http://www.lmdb.tech/doc/upgrading.html), so moving to a future
-LmdbJava release based on it will be a deliberate step. Existing databases can then
-be migrated with LMDB's own
+Each LmdbJava release embeds the LMDB version shown below. Where the table shows LMDB
+1.x support, select it with a 1.x release of
+[`org.lmdbjava:native`](https://central.sonatype.com/artifact/org.lmdbjava/native/versions)
+or by setting the `lmdbjava.native.lib` system property to an LMDB 1.x library. LMDB 1.x
+uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and cannot open LMDB
+0.9 databases, so migrate them first with LMDB's own
 [command line tools](https://github.com/lmdbjava/native#command-line-tools).
 
-| LmdbJava | Embedded LMDB | Minimum Java |
-|----------|---------------|--------------|
-| 0.9.4    | 0.9.38        | 8            |
-| 0.9.3    | 0.9.33        | 8            |
-| 0.9.2    | 0.9.33        | 8            |
-| 0.9.1    | 0.9.31        | 8            |
-| 0.9.0    | 0.9.29        | 8            |
-| 0.8.3    | 0.9.29        | 8            |
+| LmdbJava | Embedded LMDB | Runs on LMDB 0.9 | Runs on LMDB 1.x | Minimum Java |
+|----------|---------------|------------------|------------------|--------------|
+| 0.10.0   | 0.9.38        | Yes              | Yes              | 8            |
+| 0.9.4    | 0.9.38        | Yes              | No               | 8            |
+| 0.9.3    | 0.9.33        | Yes              | No               | 8            |
+| 0.9.2    | 0.9.33        | Yes              | No               | 8            |
+| 0.9.1    | 0.9.31        | Yes              | No               | 8            |
+| 0.9.0    | 0.9.29        | Yes              | No               | 8            |
+| 0.8.3    | 0.9.29        | Yes              | No               | 8            |
 
 ### Support
 

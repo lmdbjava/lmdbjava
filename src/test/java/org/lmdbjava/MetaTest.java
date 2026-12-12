@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +40,7 @@ public final class MetaTest {
   void version() {
     final Version v = Meta.version();
     assertThat(v).isNotNull();
-    assertThat(v.major).isEqualTo(0);
-    assertThat(v.minor).isEqualTo(9);
+    assertThat(v.major).isBetween(0, 1);
+    assertThat(v.minor).isEqualTo(v.major == 0 ? 9 : 0);
   }
 }

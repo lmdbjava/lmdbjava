@@ -151,3 +151,41 @@ KeyRange<ByteBuffer> range =
 ### Prefix ranges
 
 `KeyRange.prefix` and `KeyRange.prefixBackward` visit every key beginning with a prefix. They rely on LMDB's default key order, so they are rejected for databases using `MDB_REVERSEKEY`, `MDB_INTEGERKEY` or a callback comparator.
+
+### Running on LMDB 1.x
+
+0.10.0 still embeds LMDB 0.9, but it also runs on LMDB 1.x. To use LMDB 1.x, depend on a 1.x release of `org.lmdbjava:native`, which replaces the embedded library:
+
+```xml
+<dependency>
+  <groupId>org.lmdbjava</groupId>
+  <artifactId>native</artifactId>
+  <version>1.0.4-1</version>
+</dependency>
+```
+
+Or set the `lmdbjava.native.lib` system property to the path of an LMDB 1.x library, such as one installed by your operating system.
+
+0.10.0 only offers the functions LMDB 0.9 provides. The new LMDB 1.x functions, such as encryption, checksums and two-phase commit, will be added in a later release.
+
+LMDB 1.x behaves differently in two ways that can affect existing code:
+
+* It cannot drop the unnamed database while a named database is open, and `Dbi.drop()` then throws an `LmdbNativeException`
+* It reports a larger maximum key size, which depends on the page size
+
+#### Migrating data
+
+LMDB 1.x uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and cannot open LMDB 0.9 databases: opening one throws `Env.FileInvalidException`. Export each environment with the LMDB 0.9 `mdb_dump` and import it with the LMDB 1.x `mdb_load`. Both are published in the `tools` archive of each [native release](https://github.com/lmdbjava/native#command-line-tools):
+
+```bash
+OLD=0.9.38-2
+NEW=1.0.4-1
+for v in $OLD $NEW; do
+  curl -fLO https://repo1.maven.org/maven2/org/lmdbjava/native/$v/native-$v-tools.tar.gz
+  tar xzf native-$v-tools.tar.gz
+done
+lmdbjava-native-$OLD-tools/x86_64-linux-gnu/mdb_dump -a -f env.dump /path/to/old-env
+lmdbjava-native-$NEW-tools/x86_64-linux-gnu/mdb_load -f env.dump /path/to/new-env
+```
+
+Choose the directory for your platform, and add `-n` to both commands if the environment was opened with `MDB_NOSUBDIR`. Keep the old environment until the new one has been checked.

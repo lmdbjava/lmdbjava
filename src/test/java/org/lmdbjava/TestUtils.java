@@ -44,7 +44,21 @@ final class TestUtils {
   public static final String DB_3 = "test-db-3";
   public static final String DB_4 = "test-db-2";
 
+  static final boolean LMDB_1 = Meta.version().major >= 1;
+
   private TestUtils() {}
+
+  /** The key LMDB stores a database name under in the unnamed database. */
+  static ByteBuffer nameKey(final String name) {
+    final byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
+    final ByteBuffer key = allocateDirect(bytes.length + (LMDB_1 ? 1 : 0));
+    key.put(bytes);
+    if (LMDB_1) {
+      key.put((byte) 0);
+    }
+    key.flip();
+    return key;
+  }
 
   static byte[] ba(final int value) {
     byte[] bytes = new byte[4];

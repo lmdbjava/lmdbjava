@@ -41,6 +41,7 @@ import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.ba;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.fromBa;
+import static org.lmdbjava.TestUtils.nameKey;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -413,9 +414,7 @@ public final class DbiTest {
             .withDefaultComparator()
             .setDbiFlags(DbiFlagSet.EMPTY)
             .open();
-    final byte[] dbNameBytes = DB_1.getBytes(UTF_8);
-    final ByteBuffer dbNameBuffer = allocateDirect(dbNameBytes.length);
-    dbNameBuffer.put(dbNameBytes).flip();
+    final ByteBuffer dbNameBuffer = nameKey(DB_1);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();
@@ -427,11 +426,10 @@ public final class DbiTest {
 
   @Test
   void dropAndDeleteAnonymousDb() {
-    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    // LMDB 1.x refuses to drop the unnamed database while a named database is open
+    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open().close();
     final Dbi<ByteBuffer> nameDb = env.createDbi().withoutDbName().withDefaultComparator().open();
-    final byte[] dbNameBytes = DB_1.getBytes(UTF_8);
-    final ByteBuffer dbNameBuffer = allocateDirect(dbNameBytes.length);
-    dbNameBuffer.put(dbNameBytes).flip();
+    final ByteBuffer dbNameBuffer = nameKey(DB_1);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();

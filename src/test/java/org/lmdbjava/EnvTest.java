@@ -26,6 +26,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOSYNC;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.TestUtils.DB_1;
+import static org.lmdbjava.TestUtils.LMDB_1;
 import static org.lmdbjava.TestUtils.bb;
 
 import java.io.IOException;
@@ -418,12 +419,20 @@ public final class EnvTest {
       assertThat(info).isNotNull();
       assertThat(info.lastPageNumber).isEqualTo(1L);
       assertThat(info.lastTransactionId).isEqualTo(0L);
-      assertThat(info.mapAddress).isEqualTo(0L);
+      if (LMDB_1) {
+        assertThat(info.mapAddress).isNotZero();
+      } else {
+        assertThat(info.mapAddress).isZero();
+      }
       assertThat(info.mapSize).isEqualTo(123_456L);
       assertThat(info.maxReaders).isEqualTo(4);
       assertThat(info.numReaders).isEqualTo(0);
       assertThat(info.toString()).contains("maxReaders=");
-      assertThat(env.getMaxKeySize()).isEqualTo(511);
+      if (LMDB_1) {
+        assertThat(env.getMaxKeySize()).isGreaterThan(511);
+      } else {
+        assertThat(env.getMaxKeySize()).isEqualTo(511);
+      }
     }
   }
 

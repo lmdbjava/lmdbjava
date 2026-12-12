@@ -407,7 +407,11 @@ public final class LibraryBindingTest {
     final Pointer readers = outSlot();
     assertThat(LIB.mdb_env_get_maxreaders(env, readers)).isEqualTo(MDB_SUCCESS);
     assertThat(readers.getInt(0)).isEqualTo(MAX_READERS);
-    assertThat(LIB.mdb_env_get_maxkeysize(env)).isEqualTo(511);
+    if (TestUtils.LMDB_1) {
+      assertThat(LIB.mdb_env_get_maxkeysize(env)).isGreaterThan(511);
+    } else {
+      assertThat(LIB.mdb_env_get_maxkeysize(env)).isEqualTo(511);
+    }
 
     final MDB_envinfo info = new MDB_envinfo(RUNTIME);
     assertThat(LIB.mdb_env_info(env, info)).isEqualTo(MDB_SUCCESS);

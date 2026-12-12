@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.Long.BYTES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.lmdbjava.Library.RUNTIME;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
@@ -35,6 +36,7 @@ public final class LibraryTest {
 
   @Test
   void extractWithoutContextClassLoader() {
+    assumeFalse(TargetName.IS_EXTERNAL);
     final Thread thread = Thread.currentThread();
     final ClassLoader context = thread.getContextClassLoader();
     thread.setContextClassLoader(null);

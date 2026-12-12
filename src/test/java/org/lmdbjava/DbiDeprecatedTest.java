@@ -256,9 +256,7 @@ public class DbiDeprecatedTest {
   void dropAndDelete() {
     final Dbi<ByteBuffer> db = env.openDbi(DB_1, MDB_CREATE);
     final Dbi<ByteBuffer> nameDb = env.openDbi((byte[]) null);
-    final byte[] dbNameBytes = DB_1.getBytes(UTF_8);
-    final ByteBuffer dbNameBuffer = allocateDirect(dbNameBytes.length);
-    dbNameBuffer.put(dbNameBytes).flip();
+    final ByteBuffer dbNameBuffer = nameKey(DB_1);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();
@@ -270,11 +268,10 @@ public class DbiDeprecatedTest {
 
   @Test
   void dropAndDeleteAnonymousDb() {
-    env.openDbi(DB_1, MDB_CREATE);
+    // LMDB 1.x refuses to drop the unnamed database while a named database is open
+    env.openDbi(DB_1, MDB_CREATE).close();
     final Dbi<ByteBuffer> nameDb = env.openDbi((byte[]) null);
-    final byte[] dbNameBytes = DB_1.getBytes(UTF_8);
-    final ByteBuffer dbNameBuffer = allocateDirect(dbNameBytes.length);
-    dbNameBuffer.put(dbNameBytes).flip();
+    final ByteBuffer dbNameBuffer = nameKey(DB_1);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();

@@ -3,6 +3,7 @@ This is the log of changes made in each release of LMDBJava.
 ### 0.10.0 (Currently unreleased)
 * Read the [Release Notes 0.10.0](release-notes-0.10.0.md) before upgrading
 * Compare keys unsigned by default and remove `DbiFlags.MDB_UNSIGNEDKEY` ([#249](https://github.com/lmdbjava/lmdbjava/issues/249))
+* Add support for running on LMDB 1.x, selected as shown in the [README](../README.md#versions) ([#295](https://github.com/lmdbjava/lmdbjava/issues/295))
 * Add a `Dbi` builder (`Env.createDbi()`) and deprecate `Env.openDbi()` ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
 * Add `Env.Builder` flags, permissions and map size, deprecating `File` `open()` ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
 * Add flag sets such as `PutFlagSet`, and deprecate flag varargs ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
