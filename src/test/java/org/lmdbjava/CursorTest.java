@@ -43,6 +43,7 @@ import static org.lmdbjava.TestUtils.getLong;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
+import java.util.Iterator;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava.Cursor.ClosedException;
+import org.lmdbjava.Cursor.RenewRequiredException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Txn.NotReadyException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
@@ -578,6 +580,41 @@ public final class CursorTest {
               }
             })
         .isInstanceOf(ReadOnlyRequiredException.class);
+  }
+
+  @Test
+  void cursorMustBeRenewedAfterItsTxnIsReset() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+    db.put(bb(2), bb(20));
+    try (Txn txn = env.txnRead();
+        Cursor c = db.openCursor(txn)) {
+      assertThat(c.first()).isTrue();
+      txn.reset();
+      txn.renew();
+      assertThatThrownBy(c::next).isInstanceOf(RenewRequiredException.class);
+      assertThatThrownBy(c::key).isInstanceOf(RenewRequiredException.class);
+      c.renew(txn);
+      assertThat(c.last()).isTrue();
+      assertThat(getInt(c.key())).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void iteratorThrowsAfterItsTxnIsReset() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+    db.put(bb(2), bb(20));
+    try (Txn txn = env.txnRead();
+        CursorIterable it = db.iterate(txn)) {
+      final Iterator<CursorIterable.KeyVal> i = it.iterator();
+      assertThat(getInt(i.next().key())).isEqualTo(1);
+      txn.reset();
+      txn.renew();
+      assertThatThrownBy(i::hasNext).isInstanceOf(RenewRequiredException.class);
+    }
   }
 
   @Test

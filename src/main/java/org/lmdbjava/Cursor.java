@@ -56,6 +56,8 @@ public final class Cursor implements AutoCloseable {
   private final MemorySegment ptrVal;
   private final MemorySegment ptrCursor;
   private Txn txn;
+  // The transaction's reset count when this cursor was opened or renewed.
+  private int txnResets;
   private final Env env;
 
   Cursor(final MemorySegment ptr, final Txn txn, final Env env) {
@@ -63,6 +65,7 @@ public final class Cursor implements AutoCloseable {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
+    this.txnResets = txn.resets();
     this.kv = txn.newKeyVal();
     this.ptrKey = kv.pointerKey();
     this.ptrVal = kv.pointerVal();
@@ -108,9 +111,7 @@ public final class Cursor implements AutoCloseable {
    */
   public long count() {
     if (SHOULD_CHECK) {
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
     }
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment count = arena.allocate(JAVA_LONG);
@@ -137,9 +138,7 @@ public final class Cursor implements AutoCloseable {
    */
   public void delete(final PutFlagSet flags) {
     if (SHOULD_CHECK) {
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
@@ -217,6 +216,9 @@ public final class Cursor implements AutoCloseable {
    * @return the key that the cursor is located at.
    */
   public MemorySegment key() {
+    if (SHOULD_CHECK) {
+      checkRenewed();
+    }
     return Segments.out(ptrKey, txn.scope());
   }
 
@@ -285,9 +287,7 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(val);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
       txn.checkWritesAllowed();
       if (flags != null && flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
@@ -353,9 +353,7 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(txn);
       requireNonNull(key);
       requireNonNull(val);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
       txn.checkWritesAllowed();
       if (!putFlagSet.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
@@ -393,6 +391,7 @@ public final class Cursor implements AutoCloseable {
     }
     checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
     this.txn = newTxn;
+    this.txnResets = newTxn.resets();
   }
 
   /**
@@ -429,9 +428,7 @@ public final class Cursor implements AutoCloseable {
   public MemorySegment reserve(final MemorySegment key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
-      env.checkNotClosed();
-      checkNotClosed();
-      txn.checkReady();
+      checkUsable();
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
@@ -480,19 +477,41 @@ public final class Cursor implements AutoCloseable {
    * @return the value that the cursor is located at.
    */
   public MemorySegment val() {
+    if (SHOULD_CHECK) {
+      checkRenewed();
+    }
     return Segments.out(ptrVal, txn.scope());
   }
 
-  /** Checks the Env, this cursor and its transaction are all usable for a read. */
+  /** Checks the Env, this cursor and its transaction are all usable, and the cursor is current. */
   void checkUsable() {
     env.checkNotClosed();
     checkNotClosed();
     txn.checkReady();
+    checkRenewed();
+  }
+
+  // LMDB requires a cursor to be renewed after its transaction is reset, before any other use.
+  private void checkRenewed() {
+    if (txnResets != txn.resets()) {
+      throw new RenewRequiredException();
+    }
   }
 
   private void checkNotClosed() {
     if (closed) {
       throw new ClosedException();
+    }
+  }
+
+  /** Cursor was not renewed after its transaction was reset. */
+  public static final class RenewRequiredException extends LmdbException {
+
+    private static final long serialVersionUID = 1L;
+
+    /** Creates a new instance. */
+    public RenewRequiredException() {
+      super("Cursor must be renewed after its transaction is reset");
     }
   }
 
