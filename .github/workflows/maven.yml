@@ -77,10 +77,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
+        os: [ubuntu-26.04-arm, macos-latest]
         tests: ["-Dtest=VerifierTest,CursorIterableLongRangeTest -DverificationSeconds=10"]
         include:
           - os: ubuntu-latest
+            tests: ""
+          - os: windows-latest
+            tests: ""
+          - os: windows-11-arm
             tests: ""
 
     steps:
