@@ -473,7 +473,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   private static class LmdbRangeComparator<T> implements RangeComparator {
 
     private final long txnPointer;
-    private final int dbiPointer;
+    private final int dbiHandle;
     private final Pointer cursorKeyPointer;
     private final Key<T> startKey;
     private final Key<T> stopKey;
@@ -487,7 +487,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         final KeyRange<T> range,
         final BufferProxy<T> proxy) {
       txnPointer = Objects.requireNonNull(txn).pointer();
-      dbiPointer = Objects.requireNonNull(dbi).pointer();
+      dbiHandle = Objects.requireNonNull(dbi).handle();
       cursorKeyPointer = Objects.requireNonNull(cursor).keyVal().pointerKey();
       // Allocate buffers for use with the start/stop keys if required.
       // Saves us copying bytes on each comparison
@@ -501,12 +501,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     @Override
     public int compareToStartKey() {
-      return LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyPointer, startKeyPointer);
+      return LIB.mdb_cmp(txnPointer, dbiHandle, cursorKeyPointer, startKeyPointer);
     }
 
     @Override
     public int compareToStopKey() {
-      return LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyPointer, stopKeyPointer);
+      return LIB.mdb_cmp(txnPointer, dbiHandle, cursorKeyPointer, stopKeyPointer);
     }
 
     @Override

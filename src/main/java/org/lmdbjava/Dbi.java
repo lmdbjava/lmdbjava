@@ -58,7 +58,7 @@ public final class Dbi<T> {
   private final boolean defaultKeyOrder;
   private final Env<T> env;
   private final byte[] name;
-  private final int ptr;
+  private final int handle;
   private final BufferProxy<T> proxy;
   private final DbiFlagSet dbiFlagSet;
 
@@ -96,9 +96,9 @@ public final class Dbi<T> {
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
     this.proxy = proxy;
     this.dbiFlagSet = dbiFlagSet;
-    final Pointer dbiPtr = allocateDirect(RUNTIME, ADDRESS);
-    checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiPtr));
-    ptr = dbiPtr.getInt(0);
+    final Pointer dbiSlot = allocateDirect(RUNTIME, ADDRESS);
+    checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiSlot));
+    handle = dbiSlot.getInt(0);
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
@@ -111,8 +111,8 @@ public final class Dbi<T> {
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final ComparatorCallback callback = createCallbackComparator(proxy);
-      LIB.mdb_set_compare(txn.pointer(), ptr, callback);
-      env.keepComparator(ptr, callback);
+      LIB.mdb_set_compare(txn.pointer(), handle, callback);
+      env.keepComparator(handle, callback);
     }
   }
 
@@ -143,8 +143,8 @@ public final class Dbi<T> {
     };
   }
 
-  int pointer() {
-    return ptr;
+  int handle() {
+    return handle;
   }
 
   /**
@@ -161,10 +161,10 @@ public final class Dbi<T> {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
-    LIB.mdb_dbi_close(env.pointer(), ptr);
+    LIB.mdb_dbi_close(env.pointer(), handle);
     // LMDB never closes the unnamed DB, so it keeps calling its comparator
     if (name != null) {
-      env.releaseComparator(ptr);
+      env.releaseComparator(handle);
     }
   }
 
@@ -224,7 +224,7 @@ public final class Dbi<T> {
       transientVal = txn.kv().valIn(val);
       data = txn.kv().pointerVal();
     }
-    final int rc = LIB.mdb_del(txn.pointer(), ptr, txn.kv().pointerKey(), data);
+    final int rc = LIB.mdb_del(txn.pointer(), handle, txn.kv().pointerKey(), data);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
@@ -267,7 +267,7 @@ public final class Dbi<T> {
       clean();
     }
     final int del = delete ? 1 : 0;
-    checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
+    checkRc(LIB.mdb_drop(txn.pointer(), handle, del));
   }
 
   /**
@@ -291,7 +291,7 @@ public final class Dbi<T> {
       checkTxn(txn);
     }
     final Pointer transientKey = txn.kv().keyIn(key);
-    final int rc = LIB.mdb_get(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal());
+    final int rc = LIB.mdb_get(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal());
     if (rc == MDB_NOTFOUND) {
       return null;
     }
@@ -489,7 +489,7 @@ public final class Dbi<T> {
 
   private List<DbiFlags> storedFlags(final Txn<T> txn) {
     final Pointer flagsSlot = outSlot();
-    checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, flagsSlot));
+    checkRc(LIB.mdb_dbi_flags(txn.pointer(), handle, flagsSlot));
 
     final int flags = flagsSlot.getInt(0);
 
@@ -525,7 +525,7 @@ public final class Dbi<T> {
       checkTxn(txn);
     }
     final Pointer cursorSlot = outSlot();
-    checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorSlot));
+    checkRc(LIB.mdb_cursor_open(txn.pointer(), handle, cursorSlot));
     return new Cursor<>(cursorSlot.getAddress(0), txn, env);
   }
 
@@ -612,7 +612,11 @@ public final class Dbi<T> {
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
-            txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.getMask());
+            txn.pointer(),
+            handle,
+            txn.kv().pointerKey(),
+            txn.kv().pointerVal(),
+            putFlagSet.getMask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         txn.kv().valOut(); // marked as in,out in LMDB C docs
@@ -655,7 +659,8 @@ public final class Dbi<T> {
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer transientVal = txn.kv().valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
-    checkRc(LIB.mdb_put(txn.pointer(), ptr, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
+    checkRc(
+        LIB.mdb_put(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
     txn.kv().valOut(); // marked as in,out in LMDB C docs
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
@@ -676,7 +681,7 @@ public final class Dbi<T> {
       checkTxn(txn);
     }
     final MDB_stat stat = new MDB_stat(RUNTIME);
-    checkRc(LIB.mdb_stat(txn.pointer(), ptr, stat));
+    checkRc(LIB.mdb_stat(txn.pointer(), handle, stat));
     return new Stat(
         stat.f0_ms_psize.intValue(),
         stat.f1_ms_depth.intValue(),
