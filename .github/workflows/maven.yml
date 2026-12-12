@@ -78,7 +78,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
-        tests: ["-Dtest=VerifierTest -DverificationSeconds=10"]
+        tests: ["-Dtest=VerifierTest,CursorIterableLongRangeTest -DverificationSeconds=10"]
         include:
           - os: ubuntu-latest
             tests: ""
