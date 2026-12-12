@@ -40,6 +40,7 @@ import static org.lmdbjava.TestUtils.ba;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
 import static org.lmdbjava.TestUtils.getLong;
+import static org.lmdbjava.TestUtils.nameKey;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -352,7 +353,7 @@ public final class DbiTest {
             .withDefaultComparator()
             .setDbiFlags(DbiFlagSet.EMPTY)
             .open();
-    final MemorySegment dbNameBuffer = bb(DB_1);
+    final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();
@@ -364,9 +365,10 @@ public final class DbiTest {
 
   @Test
   void dropAndDeleteAnonymousDb() {
-    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    // LMDB 1.x refuses to drop the unnamed database while a named database is open
+    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open().close();
     final Dbi nameDb = env.createDbi().withoutDbName().withDefaultComparator().open();
-    final MemorySegment dbNameBuffer = bb(DB_1);
+    final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
       assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();

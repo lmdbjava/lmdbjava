@@ -47,14 +47,10 @@ final class TestUtils {
   private TestUtils() {}
 
   /** The key LMDB stores a database name under in the unnamed database. */
-  static ByteBuffer nameKey(final String name) {
-    final byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
-    final ByteBuffer key = allocateDirect(bytes.length + (LMDB_1 ? 1 : 0));
-    key.put(bytes);
-    if (LMDB_1) {
-      key.put((byte) 0);
-    }
-    key.flip();
+  static MemorySegment nameKey(final String name) {
+    final byte[] bytes = name.getBytes(UTF_8);
+    final MemorySegment key = Arena.ofAuto().allocate(bytes.length + (LMDB_1 ? 1 : 0));
+    MemorySegment.copy(bytes, 0, key, JAVA_BYTE, 0, bytes.length);
     return key;
   }
 

@@ -95,6 +95,8 @@ public final class Env implements AutoCloseable {
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
   private static final int MAIN_DBI = 1;
+  // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
+  private static final boolean NAMES_END_WITH_NUL = Meta.version().major >= 1;
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
@@ -251,11 +253,16 @@ public final class Env implements AutoCloseable {
         }
         do {
           final byte[] name = cursor.key().toArray(JAVA_BYTE);
-          result.add(name);
+          result.add(withoutNul(name));
         } while (cursor.next());
       }
     }
     return Collections.unmodifiableList(result);
+  }
+
+  private static byte[] withoutNul(final byte[] name) {
+    final int last = name.length - 1;
+    return NAMES_END_WITH_NUL && last >= 0 && name[last] == 0 ? Arrays.copyOf(name, last) : name;
   }
 
   /**
