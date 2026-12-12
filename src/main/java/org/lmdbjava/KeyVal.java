@@ -141,6 +141,10 @@ final class KeyVal implements AutoCloseable {
     return Segments.out(ptrVal, scope);
   }
 
+  MemorySegment reserved(final Arena scope) {
+    return Segments.writable(ptrVal, scope);
+  }
+
   private void valIn(final MemorySegment val) {
     if (val.isNative()) {
       Segments.point(val, ptrVal);

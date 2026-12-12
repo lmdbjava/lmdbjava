@@ -254,6 +254,10 @@ public final class Txn implements AutoCloseable {
     return scope;
   }
 
+  MemorySegment reserved() {
+    return keyVal.reserved(scope);
+  }
+
   private void openScope() {
     if (SHOULD_CHECK) {
       // Without MDB_NOTLS LMDB ties the transaction to its thread, so the segments are too.

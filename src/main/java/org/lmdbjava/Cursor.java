@@ -443,7 +443,7 @@ public final class Cursor implements AutoCloseable {
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
-    return val();
+    return Segments.writable(ptrVal, txn.scope());
   }
 
   /**

@@ -651,7 +651,7 @@ public final class Dbi {
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
-    return txn.val();
+    return txn.reserved();
   }
 
   /**

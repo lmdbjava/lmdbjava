@@ -95,6 +95,12 @@ final class Segments {
    * @return the segment
    */
   static MemorySegment out(final MemorySegment val, final Arena scope) {
+    // LMDB maps the file read-only unless MDB_WRITEMAP is set, so a write would crash the JVM
+    return writable(val, scope).asReadOnly();
+  }
+
+  /** As {@link #out(MemorySegment, Arena)}, but writable, for space LMDB has reserved. */
+  static MemorySegment writable(final MemorySegment val, final Arena scope) {
     final long address = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
     final MemorySegment segment = MemorySegment.ofAddress(address);
