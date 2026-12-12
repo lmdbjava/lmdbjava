@@ -92,6 +92,22 @@ final class SegmentLifetimeTest {
   }
 
   @Test
+  void cursorKeyAskedForAfterCloseIsUnreadable() {
+    try (Cursor c = openCursorAndCloseTxn()) {
+      assertThatThrownBy(() -> getInt(c.key())).isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
+  void txnValAskedForAfterResetIsUnreadable() {
+    try (Txn txn = env.txnRead()) {
+      db.get(txn, bb(1));
+      txn.reset();
+      assertThatThrownBy(() -> getInt(txn.val())).isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
   void iteratorEntryUnreadableAfterClose() {
     final MemorySegment key;
     try (Txn txn = env.txnRead();
@@ -185,6 +201,14 @@ final class SegmentLifetimeTest {
       }
       notls.close();
       assertThatThrownBy(() -> getInt(again)).isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  private Cursor openCursorAndCloseTxn() {
+    try (Txn txn = env.txnRead()) {
+      final Cursor c = db.openCursor(txn);
+      assertThat(c.first()).isTrue();
+      return c;
     }
   }
 

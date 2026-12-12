@@ -273,11 +273,10 @@ public final class Txn implements AutoCloseable {
   }
 
   private void closeScope() {
-    if (scope != null) {
-      if (ownsScope) {
-        scope.close();
-      }
-      scope = null;
+    // The closed scope is kept, so a segment asked for after the transaction ends throws too.
+    if (ownsScope) {
+      scope.close();
+      ownsScope = false;
     }
   }
 
