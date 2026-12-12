@@ -261,10 +261,11 @@ public final class Dbi {
     if (name == null) {
       return "";
     }
+    requireNonNull(charset);
     try {
-      return new String(name, requireNonNull(charset));
-    } catch (Exception e) {
-      throw new RuntimeException("Unable to decode database name using charset " + charset);
+      return new String(name, charset);
+    } catch (final RuntimeException e) {
+      throw new RuntimeException("Unable to decode database name using charset " + charset, e);
     }
   }
 
@@ -304,9 +305,7 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final MemorySegment cursorSlot = txn.block().out;
-    checkRc(Library.mdb_cursor_open(txn.pointer(), handle, cursorSlot));
-    return new Cursor(cursorSlot.get(JAVA_LONG, 0), txn, env);
+    return Cursor.open(txn, handle, env);
   }
 
   /**
@@ -398,6 +397,9 @@ public final class Dbi {
     }
     final SlotPool.Block block = txn.block();
     in(block.key, key);
+    if (SHOULD_CHECK && size < 0) {
+      throw new IllegalArgumentException("Negative size " + size);
+    }
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int flags = mask(op) | MDB_RESERVE.getMask();

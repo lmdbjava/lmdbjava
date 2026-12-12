@@ -91,7 +91,7 @@ public final class Env implements AutoCloseable {
   private final SlotPool slots;
 
   private Env(
-      final Arena arena,
+      final SlotPool slots,
       final long ptr,
       final boolean readOnly,
       final boolean noSubDir,
@@ -103,7 +103,7 @@ public final class Env implements AutoCloseable {
     this.maxKeySize = Library.mdb_env_get_maxkeysize(ptr);
     this.path = path;
     this.envFlagSet = envFlagSet;
-    this.slots = new SlotPool(arena);
+    this.slots = slots;
   }
 
   /**
@@ -169,9 +169,7 @@ public final class Env implements AutoCloseable {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it
     try (Txn readTxn = txnRead()) {
-      final MemorySegment cursorSlot = readTxn.block().out;
-      checkRc(Library.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorSlot));
-      try (Cursor cursor = new Cursor(cursorSlot.get(JAVA_LONG, 0), readTxn, this)) {
+      try (Cursor cursor = Cursor.open(readTxn, MAIN_DBI, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
@@ -532,8 +530,12 @@ public final class Env implements AutoCloseable {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      // Checked once here: an environment's transactions may run on any thread
-      if (!arena.allocate(1).isAccessibleBy(new Thread(() -> {}))) {
+      // Checked once here, on the pool's first block, which transactions reuse: an environment's
+      // transactions may run on any thread
+      final SlotPool slots = new SlotPool(arena);
+      final SlotPool.Block probe = slots.take();
+      slots.give(probe);
+      if (!probe.out.isAccessibleBy(new Thread(() -> {}))) {
         throw new IllegalArgumentException(
             "The arena must be shared: Arena.ofShared(), Arena.global() or Arena.ofAuto()");
       }
@@ -552,7 +554,7 @@ public final class Env implements AutoCloseable {
           final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
           final MemorySegment cpath = temp.allocateFrom(path.toAbsolutePath().toString());
           checkRc(Library.mdb_env_open(ptr, cpath, flags.getMask(), mode));
-          return new Env(arena, ptr, readOnly, noSubDir, path, flags);
+          return new Env(slots, ptr, readOnly, noSubDir, path, flags);
         } catch (final RuntimeException | Error e) {
           Library.mdb_env_close(ptr);
           throw e;
@@ -641,6 +643,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder setEnvFlags(final Collection<EnvFlags> envFlags) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       flagSetBuilder.clear();
       if (envFlags != null) {
         envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
@@ -655,6 +660,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder setEnvFlags(final EnvFlags... envFlags) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       flagSetBuilder.clear();
       if (envFlags != null) {
         Arrays.stream(envFlags).filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
@@ -669,6 +677,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder setEnvFlags(final EnvFlagSet envFlagSet) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       flagSetBuilder.clear();
       if (envFlagSet != null) {
         flagSetBuilder.setFlags(envFlagSet.getFlags());
@@ -683,6 +694,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder addEnvFlag(final EnvFlags envFlag) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       flagSetBuilder.addFlag(envFlag);
       return this;
     }
@@ -694,6 +708,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder addEnvFlags(final EnvFlagSet envFlagSet) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       if (envFlagSet != null) {
         flagSetBuilder.addFlags(envFlagSet.getFlags());
       }
@@ -707,6 +724,9 @@ public final class Env implements AutoCloseable {
      * @return this builder
      */
     public Builder addEnvFlags(final Collection<EnvFlags> envFlags) {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
       if (envFlags != null) {
         flagSetBuilder.addFlags(envFlags);
       }

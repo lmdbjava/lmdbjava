@@ -65,15 +65,19 @@ public final class Txn implements AutoCloseable {
     if (SHOULD_CHECK) {
       stripe = env.txnCounter().acquire();
     }
-    this.block = env.slots().take();
     final long txnParentPtr = parent == null ? 0L : parent.ptr;
+    SlotPool.Block taken = null;
     try {
-      checkRc(Library.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), block.out));
-    } catch (final RuntimeException e) {
-      env.slots().give(block);
+      taken = env.slots().take();
+      checkRc(Library.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), taken.out));
+    } catch (final RuntimeException | Error e) {
+      if (taken != null) {
+        env.slots().give(taken);
+      }
       release();
       throw e;
     }
+    this.block = taken;
     ptr = block.out.get(JAVA_LONG, 0);
     if (parent != null) {
       parent.child = this;

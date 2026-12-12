@@ -54,12 +54,30 @@ public final class Cursor implements AutoCloseable {
   private Txn txn;
   private final Env env;
 
-  Cursor(final long ptr, final Txn txn, final Env env) {
-    requireNonNull(txn);
+  private Cursor(final long ptr, final Txn txn, final Env env, final SlotPool.Block block) {
     this.ptrCursor = ptr;
     this.txn = txn;
     this.env = env;
-    this.block = env.slots().take();
+    this.block = block;
+  }
+
+  /**
+   * Opens a cursor on a database. The block is taken first, so a failure leaves nothing open.
+   *
+   * @param txn transaction
+   * @param dbi database handle
+   * @param env environment
+   * @return the cursor
+   */
+  static Cursor open(final Txn txn, final int dbi, final Env env) {
+    requireNonNull(txn);
+    final SlotPool.Block block = env.slots().take();
+    final int rc = Library.mdb_cursor_open(txn.pointer(), dbi, block.out);
+    if (rc != 0) {
+      env.slots().give(block);
+      checkRc(rc);
+    }
+    return new Cursor(block.out.get(JAVA_LONG, 0), txn, env, block);
   }
 
   /**
@@ -74,8 +92,15 @@ public final class Cursor implements AutoCloseable {
     // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
     // safe after its transaction or environment has closed
     if (SHOULD_CHECK && !txn.isReadOnly()) {
-      env.checkNotClosed();
-      txn.checkReady();
+      try {
+        env.checkNotClosed();
+        txn.checkReady();
+      } catch (final RuntimeException e) {
+        // LMDB freed the cursor with its transaction: keep the old exception, not the block
+        closed = true;
+        env.slots().give(block);
+        throw e;
+      }
     }
     Library.mdb_cursor_close(ptrCursor);
     closed = true;
@@ -313,6 +338,10 @@ public final class Cursor implements AutoCloseable {
       if (!putFlagSet.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
       }
+      if (elements <= 0 || val.byteSize() % elements != 0) {
+        throw new IllegalArgumentException(
+            "The values' " + val.byteSize() + " bytes do not split into " + elements);
+      }
     }
     in(block.key, key);
     // The first MDB_val holds one element's size and the data; the second the element count
@@ -373,6 +402,9 @@ public final class Cursor implements AutoCloseable {
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
+    if (SHOULD_CHECK && size < 0) {
+      throw new IllegalArgumentException("Negative size " + size);
+    }
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
