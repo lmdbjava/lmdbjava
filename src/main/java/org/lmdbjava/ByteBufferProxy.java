@@ -253,6 +253,12 @@ public final class ByteBufferProxy {
     }
 
     @Override
+    final void reuse(final ByteBuffer buff) {
+      // out() does not reset the byte order, which a caller may have changed
+      buff.order(BIG_ENDIAN);
+    }
+
+    @Override
     protected byte[] getBytes(final ByteBuffer buffer) {
       final byte[] dest = new byte[buffer.limit()];
       buffer.get(dest, 0, buffer.limit());

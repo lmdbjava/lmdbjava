@@ -141,6 +141,50 @@ public final class ByteBufferProxyTest {
   }
 
   @Test
+  void byteOrderResetsForTheNextTransactionAndCursor() {
+    byteOrderResetsForTheNextTransactionAndCursor(PROXY_OPTIMAL);
+    byteOrderResetsForTheNextTransactionAndCursor(PROXY_SAFE);
+  }
+
+  private static void byteOrderResetsForTheNextTransactionAndCursor(
+      final BufferProxy<ByteBuffer> proxy) {
+    try (TempDir tempDir = new TempDir();
+        Env<ByteBuffer> env =
+            create(proxy)
+                .setMaxReaders(1)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final Dbi<ByteBuffer> db =
+          env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final ByteBuffer key = allocateDirect(BYTES);
+      key.putInt(0, 1);
+      final ByteBuffer val = allocateDirect(BYTES);
+      val.putInt(0, 0x01020304);
+      db.put(key, val);
+
+      // A pooled transaction or cursor keeps its buffers, so a byte order set on one must not
+      // reach the next user of the same buffers on this thread
+      for (int i = 0; i < 2; i++) {
+        try (Txn<ByteBuffer> txn = env.txnRead()) {
+          final ByteBuffer found = db.get(txn, key);
+          assertThat(found.order()).isEqualTo(BIG_ENDIAN);
+          assertThat(found.getInt(0)).isEqualTo(0x01020304);
+          found.order(LITTLE_ENDIAN);
+          txn.key().order(LITTLE_ENDIAN);
+          try (Cursor<ByteBuffer> cursor = db.openCursor(txn)) {
+            assertThat(cursor.first()).isTrue();
+            assertThat(cursor.key().order()).isEqualTo(BIG_ENDIAN);
+            assertThat(cursor.val().order()).isEqualTo(BIG_ENDIAN);
+            assertThat(cursor.val().getInt(0)).isEqualTo(0x01020304);
+            cursor.key().order(LITTLE_ENDIAN);
+            cursor.val().order(LITTLE_ENDIAN);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   void coverPrivateConstructor() {
     invokePrivateConstructor(ByteBufferProxy.class);
   }

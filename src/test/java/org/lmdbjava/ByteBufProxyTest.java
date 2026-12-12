@@ -15,6 +15,7 @@
  */
 package org.lmdbjava;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
@@ -46,6 +47,42 @@ class ByteBufProxyTest {
         assertThatThrownBy(() -> val.writeLong(3)).isInstanceOf(IndexOutOfBoundsException.class);
       } finally {
         key.release();
+      }
+    } finally {
+      tempDir.cleanup();
+    }
+  }
+
+  @Test
+  void keptBuffersAreEmptyForTheNextTransaction() {
+    final TempDir tempDir = new TempDir();
+    // A proxy of its own, so this thread's pool is empty whatever earlier tests left in
+    // PROXY_NETTY's, and the second transaction reuses the first one's KeyVal
+    final BufferProxy<ByteBuf> proxy = new ByteBufProxy(PooledByteBufAllocator.DEFAULT);
+    try (Env<ByteBuf> env =
+        Env.create(proxy).setMapSize(1_048_576).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi<ByteBuf> db =
+          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+      final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(8).writeLong(1);
+      final ByteBuf val = PooledByteBufAllocator.DEFAULT.directBuffer(8).writeLong(2);
+      try {
+        db.put(key, val);
+        final ByteBuf held;
+        try (Txn<ByteBuf> txn = env.txnRead()) {
+          held = db.get(txn, key);
+          assertThat(held.readableBytes()).isEqualTo(Long.BYTES);
+        }
+        // A closed transaction's buffers are kept for the next one on this thread, pointing at
+        // no memory, so neither a late read nor the next transaction sees the old data
+        try (Txn<ByteBuf> txn = env.txnRead()) {
+          assertThat(txn.val().readableBytes()).isZero();
+          assertThat(held.capacity()).isZero();
+          assertThatThrownBy(() -> held.getLong(0)).isInstanceOf(IndexOutOfBoundsException.class);
+          assertThat(db.get(txn, key).getLong(0)).isEqualTo(2);
+        }
+      } finally {
+        key.release();
+        val.release();
       }
     } finally {
       tempDir.cleanup();

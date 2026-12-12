@@ -107,8 +107,9 @@ public final class Txn<T> implements AutoCloseable {
    * Closes this transaction by aborting if not already committed. As with {@link #abort()}, any
    * open child transaction is then done.
    *
-   * <p>Closing the transaction will invoke {@link BufferProxy#deallocate(java.lang.Object)} for
-   * each read-only buffer (ie the key and value).
+   * <p>Closing the transaction ends the use of its key and value buffers: they may be given to a
+   * later transaction or cursor on this thread, so they must not be used after the transaction
+   * closes (see {@link BufferProxy#deallocate(java.lang.Object)}).
    */
   @Override
   public void close() {

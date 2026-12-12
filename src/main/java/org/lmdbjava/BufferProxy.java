@@ -46,10 +46,12 @@ public abstract class BufferProxy<T> {
   /** Explicitly-defined default constructor to avoid warnings. */
   private static final int KEY_VAL_POOL_SIZE = 16;
 
-  /** Each pooled {@link KeyVal} frees a key and a value buffer when closed. */
+  /**
+   * How many buffers a proxy that pools its own buffers keeps per thread: two per {@link KeyVal}.
+   */
   static final int BUFFER_POOL_SIZE = 2 * KEY_VAL_POOL_SIZE;
 
-  private final ThreadLocal<ArrayDeque<KeyVal<T>>> keyVals = withInitial(ArrayDeque::new);
+  private final ThreadLocal<KeyValPool<T>> keyVals = withInitial(this::newKeyValPool);
 
   protected BufferProxy() {}
 
@@ -70,9 +72,25 @@ public abstract class BufferProxy<T> {
   /**
    * Deallocate a buffer that was previously provided by {@link #allocate()}.
    *
+   * <p>Allocation is not paired with each transaction or cursor. Each thread keeps the buffers of
+   * up to 16 closed transactions and cursors, and gives them to the next ones it opens without
+   * deallocating them; {@link #out} is then called on a buffer again with no {@link #allocate()} or
+   * {@code deallocate} between. A thread's kept buffers are deallocated once the thread has ended,
+   * on whichever thread next starts using a proxy, so this method may be called on a thread other
+   * than the one that allocated the buffer, and after the environment has closed.
+   *
    * @param buff the buffer to deallocate (required)
    */
   protected abstract void deallocate(T buff);
+
+  /**
+   * Prepare a buffer that a pooled {@link KeyVal} kept for its next use, without deallocating it.
+   * The proxies in this package whose {@link #deallocate} resets state a caller may have changed,
+   * and that {@link #out} does not reset, override this to reset it.
+   *
+   * @param buff a buffer from {@link #allocate()} that a closed {@link KeyVal} kept
+   */
+  void reuse(final T buff) {}
 
   /**
    * Obtain a copy of the bytes contained within the passed buffer.
@@ -149,7 +167,7 @@ public abstract class BufferProxy<T> {
    * @return a non-null key value holder
    */
   final KeyVal<T> keyVal() {
-    final KeyVal<T> pooled = keyVals.get().poll();
+    final KeyVal<T> pooled = keyVals.get().keyVals.poll();
     if (pooled == null) {
       return new KeyVal<>(this);
     }
@@ -157,10 +175,43 @@ public abstract class BufferProxy<T> {
     return pooled;
   }
 
-  final void release(final KeyVal<T> keyVal) {
-    final ArrayDeque<KeyVal<T>> pool = keyVals.get();
+  final boolean release(final KeyVal<T> keyVal) {
+    final ArrayDeque<KeyVal<T>> pool = keyVals.get().keyVals;
     if (pool.size() < KEY_VAL_POOL_SIZE) {
       pool.offer(keyVal);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Create this thread's {@link KeyVal} pool. The pooled {@link KeyVal}s keep their buffers, so
+   * they are freed once the thread has ended, as a proxy's buffers may need an explicit release.
+   */
+  private KeyValPool<T> newKeyValPool() {
+    final ArrayDeque<KeyVal<T>> pooled = new ArrayDeque<>(KEY_VAL_POOL_SIZE);
+    final KeyValPool<T> pool = new KeyValPool<>(pooled);
+    ThreadCleanup.register(
+        pool,
+        () -> {
+          KeyVal<T> keyVal;
+          while ((keyVal = pooled.poll()) != null) {
+            keyVal.freeBuffers();
+          }
+        });
+    return pool;
+  }
+
+  /**
+   * One thread's pooled {@link KeyVal}s. Only the thread's own map refers to it, so it becomes
+   * unreachable when the thread ends, while the release action holds the queue itself.
+   */
+  private static final class KeyValPool<T> {
+
+    final ArrayDeque<KeyVal<T>> keyVals;
+
+    KeyValPool(final ArrayDeque<KeyVal<T>> keyVals) {
+      this.keyVals = keyVals;
     }
   }
 

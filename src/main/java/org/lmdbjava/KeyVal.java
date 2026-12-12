@@ -61,14 +61,20 @@ final class KeyVal<T> implements AutoCloseable {
     closed = true;
     keyCopy = null;
     valCopy = null;
+    if (!proxy.release(this)) {
+      freeBuffers();
+    }
+  }
+
+  /** Give the key and value buffers back to the proxy, for a closed {@link KeyVal} not reused. */
+  void freeBuffers() {
     proxy.deallocate(k);
     proxy.deallocate(v);
-    proxy.release(this);
   }
 
   void reopen() {
-    k = proxy.allocate();
-    v = proxy.allocate();
+    proxy.reuse(k);
+    proxy.reuse(v);
     clearPointers();
     closed = false;
   }

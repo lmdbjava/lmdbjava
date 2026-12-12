@@ -87,6 +87,11 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   /**
    * Constructs a buffer proxy for use with Netty.
    *
+   * <p>Create one proxy per allocator and share it between environments. Each thread that uses a
+   * proxy keeps a few of its buffers for reuse until the thread ends, even once the proxy is no
+   * longer used, so a proxy created and discarded repeatedly on long-lived threads holds more
+   * buffers each time.
+   *
    * @param allocator the Netty allocator to obtain the {@link ByteBuf} from
    */
   public ByteBufProxy(final PooledByteBufAllocator allocator) {
@@ -280,6 +285,22 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
     UNSAFE.putInt(buffer, maxCapacityOffset, size);
     buffer.clear().writerIndex(size);
     return buffer;
+  }
+
+  @Override
+  void reuse(final ByteBuf buffer) {
+    // Point a kept buffer at no memory, so a caller reading it after its transaction or cursor
+    // closed gets an IndexOutOfBoundsException rather than memory LMDB may have freed or unmapped.
+    // That relies on Netty's bounds checks; with io.netty.buffer.checkBounds=false such a read
+    // dereferences address 0 and crashes the JVM, as reading unmapped LMDB memory could.
+    // The fields belong to PooledUnsafeDirectByteBuf, so write those of a wrapped buffer if
+    // wrapped.
+    final ByteBuf unwrapped = buffer.unwrap();
+    final ByteBuf real = unwrapped == null ? buffer : unwrapped;
+    UNSAFE.putLong(real, addressOffset, 0L);
+    UNSAFE.putInt(real, lengthOffset, 0);
+    UNSAFE.putInt(real, maxCapacityOffset, 0);
+    buffer.clear();
   }
 
   @Override
