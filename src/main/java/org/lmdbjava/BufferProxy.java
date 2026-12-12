@@ -51,6 +51,10 @@ public abstract class BufferProxy<T> {
 
   private final ThreadLocal<ArrayDeque<KeyVal<T>>> keyVals = withInitial(ArrayDeque::new);
 
+  // Each thread's two buffers for the keys LMDB passes to a callback comparator: one pair per
+  // thread per proxy, not per comparison or per Dbi, deallocated once the thread has ended
+  private final ThreadLocal<CallbackKeys<T>> callbackKeys = withInitial(this::newCallbackKeys);
+
   protected BufferProxy() {}
 
   static int bufferSize(final long size) {
@@ -69,6 +73,12 @@ public abstract class BufferProxy<T> {
 
   /**
    * Deallocate a buffer that was previously provided by {@link #allocate()}.
+   *
+   * <p>For a Java comparator that LMDB calls back to, each thread keeps two buffers per proxy and
+   * calls {@link #out} on them for every comparison, with no {@link #allocate()} or {@code
+   * deallocate} between. They are deallocated once the thread has ended, on whichever thread next
+   * starts using a proxy, so this method may be called on a thread other than the one that
+   * allocated the buffer, and after the environment has closed.
    *
    * @param buff the buffer to deallocate (required)
    */
@@ -161,6 +171,94 @@ public abstract class BufferProxy<T> {
     final ArrayDeque<KeyVal<T>> pool = keyVals.get();
     if (pool.size() < KEY_VAL_POOL_SIZE) {
       pool.offer(keyVal);
+    }
+  }
+
+  /**
+   * Compares two <code>MDB_val</code> keys for a comparator that LMDB calls back to, pointing this
+   * thread's two reused buffers at the keys rather than allocating buffers for each comparison.
+   *
+   * <p>LMDB calls the comparator synchronously on the thread performing the operation, so a pair of
+   * buffers per thread is never shared. A comparator that performs LMDB operations may cause a
+   * comparison nested in its own on the same thread, which uses newly allocated buffers so that the
+   * outer comparison's buffers keep pointing at its keys. The comparator must not retain or release
+   * the buffers (see {@link DbiBuilder.Stage2#withCallbackComparator}).
+   *
+   * @param comparator the Java comparator (not null)
+   * @param keyA pointer to the first <code>MDB_val</code>
+   * @param keyB pointer to the second <code>MDB_val</code>
+   * @return as specified by {@link Comparator#compare(Object, Object)}
+   */
+  final int compareCallback(
+      final Comparator<T> comparator, final Pointer keyA, final Pointer keyB) {
+    final CallbackKeys<T> keys = callbackKeys.get();
+    if (keys.inUse) {
+      return compareWithNewBuffers(comparator, keyA, keyB);
+    }
+    keys.inUse = true;
+    try {
+      return comparator.compare(callbackOut(keys.a, keyA), callbackOut(keys.b, keyB));
+    } finally {
+      keys.inUse = false;
+    }
+  }
+
+  private int compareWithNewBuffers(
+      final Comparator<T> comparator, final Pointer keyA, final Pointer keyB) {
+    final T a = allocate();
+    try {
+      final T b = allocate();
+      try {
+        return comparator.compare(out(a, keyA), out(b, keyB));
+      } finally {
+        deallocate(b);
+      }
+    } finally {
+      deallocate(a);
+    }
+  }
+
+  /**
+   * Points a reused callback comparator buffer at a key. Proxies whose {@link #out} leaves state
+   * that {@link #deallocate} would reset override this to reset it.
+   *
+   * @param buffer a buffer from {@link #allocate()} that was passed to a callback comparator before
+   * @param ptr the pointer to the <code>MDB_val</code>
+   * @return the buffer for <code>MDB_val</code>
+   */
+  T callbackOut(final T buffer, final Pointer ptr) {
+    return out(buffer, ptr);
+  }
+
+  private CallbackKeys<T> newCallbackKeys() {
+    final T a = allocate();
+    final T b = allocate();
+    final CallbackKeys<T> keys = new CallbackKeys<>(a, b);
+    // A proxy's buffers may need an explicit release, so free them once the thread has ended
+    ThreadCleanup.register(
+        keys,
+        () -> {
+          deallocate(a);
+          deallocate(b);
+        });
+    return keys;
+  }
+
+  /**
+   * The buffers a thread passes to callback comparators. Only the thread's own map refers to it, so
+   * it becomes unreachable when the thread ends, while the release action holds the buffers.
+   */
+  private static final class CallbackKeys<T> {
+
+    final T a;
+    final T b;
+
+    /** Whether a comparison on this thread is using the buffers. */
+    boolean inUse;
+
+    CallbackKeys(final T a, final T b) {
+      this.a = a;
+      this.b = b;
     }
   }
 

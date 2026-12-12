@@ -133,14 +133,8 @@ public final class Dbi<T> {
   }
 
   private ComparatorCallback createCallbackComparator(final BufferProxy<T> proxy) {
-    return (keyA, keyB) -> {
-      final T compKeyA = proxy.out(proxy.allocate(), keyA);
-      final T compKeyB = proxy.out(proxy.allocate(), keyB);
-      final int result = this.comparator.compare(compKeyA, compKeyB);
-      proxy.deallocate(compKeyA);
-      proxy.deallocate(compKeyB);
-      return result;
-    };
+    final Comparator<T> cmp = this.comparator;
+    return (keyA, keyB) -> proxy.compareCallback(cmp, keyA, keyB);
   }
 
   int handle() {

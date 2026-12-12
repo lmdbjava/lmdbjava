@@ -244,6 +244,13 @@ public final class ByteBufferProxy {
     }
 
     @Override
+    final ByteBuffer callbackOut(final ByteBuffer buffer, final Pointer ptr) {
+      // out() does not reset the byte order, which a comparator may have changed
+      buffer.order(BIG_ENDIAN);
+      return out(buffer, ptr);
+    }
+
+    @Override
     protected final void deallocate(final ByteBuffer buff) {
       buff.order(BIG_ENDIAN);
       final ArrayDeque<ByteBuffer> queue = BUFFERS.get();

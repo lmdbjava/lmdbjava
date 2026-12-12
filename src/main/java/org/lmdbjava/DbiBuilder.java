@@ -169,6 +169,10 @@ public final class DbiBuilder<T> {
      * default comparators, but allows for total control over the order in which entries are stored
      * in the database.
      *
+     * <p>When LMDB calls back, the comparator is passed buffers that point at LMDB-owned memory and
+     * that are reused by later comparisons on the same thread. The comparator must not retain or
+     * release them, or use them after it returns.
+     *
      * @param comparatorFactory A factory to create a comparator. {@link
      *     ComparatorFactory#create(DbiFlagSet)} will be called once during the initialisation of
      *     the {@link Dbi}. It must not return null.

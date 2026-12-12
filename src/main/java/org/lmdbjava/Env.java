@@ -486,7 +486,9 @@ public final class Env<T> implements AutoCloseable {
    *     {@link Comparator}. The comparator will be used by {@link CursorIterable} when comparing
    *     start/stop keys as a minimum. If nativeCb is {@code true}, this comparator will also be
    *     called by LMDB to determine insertion/iteration order. Calling back to a java comparator
-   *     may significantly impact performance.
+   *     may significantly impact performance. The buffers LMDB passes to it are reused, so it must
+   *     not retain or release them, as described in {@link
+   *     DbiBuilder.Stage2#withCallbackComparator(ComparatorFactory)}.
    */
   @Deprecated()
   public Dbi<T> openDbi(
