@@ -18,6 +18,7 @@ package org.lmdbjava;
 import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.abort;
 import static org.lmdbjava.CopyFlags.MDB_CP_COMPACT;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.Builder.MAX_READERS_DEFAULT;
@@ -33,6 +34,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
@@ -283,6 +285,28 @@ public final class EnvTest {
     try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
       env.copy(dest);
       assertThat(FileUtil.count(dest)).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void opensAndCopiesNonAsciiPaths() {
+    final Path src = nonAsciiDir("src");
+    final Path dest = nonAsciiDir("dest");
+    try (Env<ByteBuffer> env = Env.create().setMaxReaders(1).open(src)) {
+      env.copy(dest);
+    }
+    assertThat(src.resolve("data.mdb")).exists();
+    assertThat(dest.resolve("data.mdb")).exists();
+  }
+
+  private Path nonAsciiDir(final String prefix) {
+    final Path parent = tempDir.createTempDir();
+    try {
+      return Files.createDirectory(parent.resolve(prefix + "-\u00fc"));
+    } catch (final InvalidPathException e) {
+      return abort("The platform encoding cannot name a non-ASCII file");
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
     }
   }
 
