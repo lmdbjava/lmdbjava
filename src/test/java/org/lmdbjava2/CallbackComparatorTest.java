@@ -58,7 +58,7 @@ public final class CallbackComparatorTest {
 
       final Dbi again = env.createDbi().setDbName("reversed").withDefaultComparator().open();
       for (int i = 0; i < 200; i++) {
-        again.put(bb(i), bb(i));
+        TestUtils.put(again, bb(i), bb(i));
       }
       try (Txn txn = env.txnRead();
           Cursor cursor = again.openCursor(txn)) {

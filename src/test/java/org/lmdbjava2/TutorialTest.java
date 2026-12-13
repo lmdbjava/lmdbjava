@@ -108,7 +108,7 @@ public final class TutorialTest {
       assertThat(key.byteSize()).isLessThanOrEqualTo(env.getMaxKeySize());
 
       // Now store it. Dbi.put() internally begins and commits a transaction (Txn).
-      db.put(key, val);
+      TestUtils.put(db, key, val);
 
       // To fetch any data from LMDB we need a Txn. A Txn is very important in
       // lmdbjava2 because it offers ACID characteristics. Values read through it are
@@ -128,7 +128,7 @@ public final class TutorialTest {
       }
 
       // We can also delete. The simplest way is to let Dbi allocate a new Txn...
-      db.delete(key);
+      TestUtils.delete(db, key);
 
       // Now if we try to fetch the deleted row, it won't be present
       try (Txn txn = env.txnRead()) {

@@ -124,9 +124,9 @@ public final class DbiTest {
                       .withDefaultComparator()
                       .addDbiFlag(MDB_CREATE)
                       .open();
-              db.put(bb(1), bb(42));
+              TestUtils.put(db, bb(1), bb(42));
               db.close();
-              db.put(bb(2), bb(42)); // error
+              TestUtils.put(db, bb(2), bb(42)); // error
             })
         .isInstanceOf(ConstantDerivedException.class);
   }
@@ -417,14 +417,14 @@ public final class DbiTest {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    db.put(bb(5), bb(5));
+    TestUtils.put(db, bb(5), bb(5));
     try (Txn txn = env.txnRead()) {
       final MemorySegment found = TestUtils.get(db, txn, bb(5));
       assertThat(found).isNotNull();
       assertThat(getInt(found)).isEqualTo(5);
     }
-    assertThat(db.delete(bb(5))).isTrue();
-    assertThat(db.delete(bb(5))).isFalse();
+    assertThat(TestUtils.delete(db, bb(5))).isTrue();
+    assertThat(TestUtils.delete(db, bb(5))).isFalse();
 
     try (Txn txn = env.txnRead()) {
       assertThat(TestUtils.get(db, txn, bb(5))).isNull();
@@ -432,12 +432,15 @@ public final class DbiTest {
   }
 
   @Test
-  void putWithNullFlags() {
+  void putRefusesNullFlags() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
-      assertThat(db.put(txn, bb(5), bb(5), (PutFlags) null)).isTrue();
-      assertThat(TestUtils.get(db, txn, bb(5))).isNotNull();
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> db.put(txn, bb(5), bb(5), (PutFlags) null))
+            .isInstanceOf(NullPointerException.class);
+      }
+      assertThat(TestUtils.get(db, txn, bb(5))).isNull();
     }
   }
 
@@ -574,9 +577,9 @@ public final class DbiTest {
   void stats() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    db.put(bb(1), bb(42));
-    db.put(bb(2), bb(42));
-    db.put(bb(3), bb(42));
+    TestUtils.put(db, bb(1), bb(42));
+    TestUtils.put(db, bb(2), bb(42));
+    TestUtils.put(db, bb(3), bb(42));
     final Stat stat;
     try (Txn txn = env.txnRead()) {
       stat = db.stat(txn);
@@ -628,7 +631,7 @@ public final class DbiTest {
         .forEach(
             ignored -> {
               for (int i = 0; i < 15_000; i++) {
-                db.put(bb(i), bb(i));
+                TestUtils.put(db, bb(i), bb(i));
               }
             });
   }
@@ -675,7 +678,7 @@ public final class DbiTest {
   void closedEnvRejectsPutCall() {
     assertThatThrownBy(
             () -> {
-              doEnvClosedTest(null, (db, txn) -> db.put(bb(5), bb(50)));
+              doEnvClosedTest(null, (db, txn) -> TestUtils.put(db, bb(5), bb(50)));
             })
         .isInstanceOf(AlreadyClosedException.class);
   }
@@ -753,10 +756,10 @@ public final class DbiTest {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    db.put(bb(1), bb(10));
-    db.put(bb(2), bb(20));
-    db.put(bb(2), bb(30));
-    db.put(bb(4), bb(40));
+    TestUtils.put(db, bb(1), bb(10));
+    TestUtils.put(db, bb(2), bb(20));
+    TestUtils.put(db, bb(2), bb(30));
+    TestUtils.put(db, bb(4), bb(40));
 
     try (Txn txn = env.txnWrite()) {
 

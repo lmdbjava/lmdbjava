@@ -459,7 +459,7 @@ public final class EnvTest {
                 for (; ; ) {
                   rnd.nextBytes(k);
                   MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
-                  db.put(key, val);
+                  TestUtils.put(db, key, val);
                 }
               }
             })
@@ -472,7 +472,7 @@ public final class EnvTest {
     try (Env rwEnv = Env.create(ARENA).setMaxReaders(1).open(dir)) {
       final Dbi rwDb =
           rwEnv.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-      rwDb.put(bb(1), bb(42));
+      TestUtils.put(rwDb, bb(1), bb(42));
     }
     try (Env roEnv = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_RDONLY_ENV).open(dir)) {
       final Dbi roDb =
@@ -504,13 +504,13 @@ public final class EnvTest {
       final Dbi db =
           env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-      db.put(bb(1), bb(42));
+      TestUtils.put(db, bb(1), bb(42));
       boolean mapFullExThrown = false;
       try {
         for (int i = 0; i < 70; i++) {
           rnd.nextBytes(k);
           MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
-          db.put(key, val);
+          TestUtils.put(db, key, val);
         }
       } catch (final MapFullException mfE) {
         mapFullExThrown = true;
@@ -542,7 +542,7 @@ public final class EnvTest {
         for (int i = 0; i < 70; i++) {
           rnd.nextBytes(k);
           MemorySegment.copy(k, 0, key, JAVA_BYTE, 0, k.length);
-          db.put(key, val);
+          TestUtils.put(db, key, val);
         }
       } catch (final MapFullException mfE) {
         mapFullExThrown = true;
@@ -575,7 +575,7 @@ public final class EnvTest {
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
       final Dbi db =
           env.createDbi().setDbName("test").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-      db.put(ARENA.allocate(1), ARENA.allocate(1));
+      TestUtils.put(db, ARENA.allocate(1), ARENA.allocate(1));
     }
   }
 
@@ -591,8 +591,8 @@ public final class EnvTest {
               .withDefaultComparator()
               .setDbiFlags(MDB_CREATE)
               .open();
-      db.put(bb("abc"), ARENA.allocate(1));
-      db.put(bb("def"), ARENA.allocate(1));
+      TestUtils.put(db, bb("abc"), ARENA.allocate(1));
+      TestUtils.put(db, bb("def"), ARENA.allocate(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
       final List<byte[]> dbiNamesBytes = env.getDbiNames();
@@ -619,8 +619,8 @@ public final class EnvTest {
               .withDefaultComparator()
               .setDbiFlags(MDB_CREATE)
               .open();
-      db.put(bb("abc"), ARENA.allocate(1));
-      db.put(bb("def"), ARENA.allocate(1));
+      TestUtils.put(db, bb("abc"), ARENA.allocate(1));
+      TestUtils.put(db, bb("def"), ARENA.allocate(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
       final List<byte[]> dbiNames = env.getDbiNames();

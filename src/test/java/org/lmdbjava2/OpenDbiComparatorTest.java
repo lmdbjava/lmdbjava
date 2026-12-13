@@ -84,7 +84,7 @@ final class OpenDbiComparatorTest {
 
   private void put(final Dbi dbi, final String... keys) {
     for (final String key : keys) {
-      dbi.put(bb(key), bb(key));
+      TestUtils.put(dbi, bb(key), bb(key));
     }
   }
 
@@ -145,7 +145,7 @@ final class OpenDbiComparatorTest {
             .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
             .open();
     for (final int key : new int[] {1, 2, 256}) {
-      created.put(bbNative(key), bbNative(key));
+      TestUtils.put(created, bbNative(key), bbNative(key));
     }
     final Dbi reopened =
         env.createDbi().setDbName("db").withIteratorComparator(this::counting).open();

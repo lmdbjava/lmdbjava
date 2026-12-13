@@ -148,7 +148,7 @@ public final class SlotPoolTest {
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
       final Dbi db = env.createDbi().setDbName((String) null).withDefaultComparator().open();
-      db.put(bb(1), bb(2));
+      TestUtils.put(db, bb(1), bb(2));
       final int warm = env.slots().allocated();
       for (int i = 0; i < 1_000; i++) {
         try (Txn txn = env.txnRead();
@@ -197,7 +197,7 @@ public final class SlotPoolTest {
             .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
       final Dbi db = env.createDbi().setDbName((String) null).withDefaultComparator().open();
-      db.put(bb(7), bb(70));
+      TestUtils.put(db, bb(7), bb(70));
       final ConcurrentLinkedQueue<Throwable> failures = new ConcurrentLinkedQueue<>();
       final List<Thread> workers = new ArrayList<>();
       for (int t = 0; t < threads; t++) {

@@ -139,7 +139,7 @@ final class CriticalHandlesTest {
             .open();
     for (final Dbi dbi : List.of(defaultDbi, nativeDbi, iteratorDbi)) {
       assertThat(dbi.critical()).isTrue();
-      dbi.put(bb(1), bb(1));
+      TestUtils.put(dbi, bb(1), bb(1));
       try (Txn txn = env.txnRead()) {
         assertThat(cursorCritical(dbi, txn)).isTrue();
         assertThat(getInt(TestUtils.get(dbi, txn, bb(1)))).isEqualTo(1);
@@ -156,7 +156,7 @@ final class CriticalHandlesTest {
             .setDbiFlags(MDB_CREATE)
             .open();
     for (int k = 1; k <= 20; k++) {
-      first.put(bb(k), bb(k));
+      TestUtils.put(first, bb(k), bb(k));
     }
     final List<Dbi> later =
         List.of(
@@ -300,7 +300,7 @@ final class CriticalHandlesTest {
   void heapRangeKeyGivesSlotBack() {
     final Dbi dbi =
         env.createDbi().setDbName("heap").withNativeComparator().setDbiFlags(MDB_CREATE).open();
-    dbi.put(bb(1), bb(1));
+    TestUtils.put(dbi, bb(1), bb(1));
     try (Txn txn = env.txnRead()) {
       // The first call allocates the blocks the cursor and range use, which later calls reuse
       assertThatThrownBy(

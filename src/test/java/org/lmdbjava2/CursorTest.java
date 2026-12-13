@@ -291,7 +291,10 @@ public final class CursorTest {
       assertThat(c.put(bb(1), bb(8), MDB_NOOVERWRITE)).isFalse();
       assertThat(c.put(bb(2), bb(1), MDB_NOOVERWRITE)).isTrue();
       assertThat(c.put(bb(2), bb(2))).isTrue();
-      assertThat(c.put(bb(2), bb(2), (PutFlags) null)).isTrue();
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> c.put(bb(2), bb(2), (PutFlags) null))
+            .isInstanceOf(NullPointerException.class);
+      }
       assertThat(c.put(bb(2), bb(2))).isTrue();
 
       final Stat stat = db.stat(txn);
@@ -415,11 +418,15 @@ public final class CursorTest {
       assertThat(c.seek(MDB_FIRST)).isTrue();
       assertThat(getInt(c.key())).isEqualTo(1);
       assertThat(getInt(c.val())).isEqualTo(2);
-      c.delete((PutFlagSet) null);
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> c.delete((PutFlagSet) null))
+            .isInstanceOf(NullPointerException.class);
+      }
+      c.delete(PutFlagSet.EMPTY);
       assertThat(c.seek(MDB_FIRST)).isTrue();
       assertThat(getInt(c.key())).isEqualTo(3);
       assertThat(getInt(c.val())).isEqualTo(4);
-      c.delete((PutFlagSet) null);
+      c.delete(PutFlagSet.EMPTY);
       assertThat(c.seek(MDB_FIRST)).isFalse();
     }
   }
@@ -471,8 +478,12 @@ public final class CursorTest {
         Cursor c = db.openCursor(txn)) {
       assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount)).isEqualTo(elemCount);
       assertThat(c.count()).isEqualTo((long) elemCount);
-      // Null flags are none, as for put
-      assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount, null)).isEqualTo(elemCount);
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> c.putMultiple(k, values, Integer.BYTES, elemCount, null))
+            .isInstanceOf(NullPointerException.class);
+      }
+      assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount, PutFlagSet.EMPTY))
+          .isEqualTo(elemCount);
       assertThat(c.count()).isEqualTo((long) elemCount);
     }
   }
@@ -648,10 +659,10 @@ public final class CursorTest {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    db.put(bb(1), bb(10));
-    db.put(bb(2), bb(20));
-    db.put(bb(2), bb(30));
-    db.put(bb(4), bb(40));
+    TestUtils.put(db, bb(1), bb(10));
+    TestUtils.put(db, bb(2), bb(20));
+    TestUtils.put(db, bb(2), bb(30));
+    TestUtils.put(db, bb(4), bb(40));
 
     try (Txn txn = env.txnWrite()) {
       try (Cursor c = db.openCursor(txn)) {

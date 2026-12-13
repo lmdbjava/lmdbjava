@@ -77,7 +77,7 @@ public final class FailurePathsTest {
             .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS, MDB_NOSYNC)
             .open(tempDir.createTempFile());
     db = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    db.put(bb(1), bb(1));
+    TestUtils.put(db, bb(1), bb(1));
   }
 
   @AfterEach
@@ -196,15 +196,17 @@ public final class FailurePathsTest {
   }
 
   @Test
-  void reserveRejectsMultipleAndTakesNullFlags() {
+  void reserveRejectsMultipleAndNullFlags() {
     try (Txn txn = env.txnWrite()) {
       assertThatThrownBy(() -> db.reserve(txn, bb(2), 4, MDB_MULTIPLE))
           .isInstanceOf(IllegalArgumentException.class);
-      assertThat(db.reserve(txn, bb(2), 4, null).size()).isEqualTo(4);
+      assertThatThrownBy(() -> db.reserve(txn, bb(2), 4, null))
+          .isInstanceOf(NullPointerException.class);
       try (Cursor cursor = db.openCursor(txn)) {
         assertThatThrownBy(() -> cursor.reserve(bb(3), 4, MDB_MULTIPLE))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThat(cursor.reserve(bb(3), 4, null).size()).isEqualTo(4);
+        assertThatThrownBy(() -> cursor.reserve(bb(3), 4, null))
+            .isInstanceOf(NullPointerException.class);
       }
     }
   }

@@ -173,7 +173,7 @@ final class TxnCounterTest {
         env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     final MemorySegment key = bb(1);
     final MemorySegment val = bb(42);
-    db.put(key, val);
+    TestUtils.put(db, key, val);
 
     final int threads = 16;
     final AtomicBoolean stop = new AtomicBoolean();

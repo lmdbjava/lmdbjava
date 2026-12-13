@@ -85,9 +85,9 @@ public final class TxnTest {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
 
-    db.put(bb("cherry"), bb(1));
-    db.put(bb("strawberry"), bb(3));
-    db.put(bb("pineapple"), bb(2));
+    TestUtils.put(db, bb("cherry"), bb(1));
+    TestUtils.put(db, bb("strawberry"), bb(3));
+    TestUtils.put(db, bb("pineapple"), bb(2));
 
     try (Txn txn = env.txnRead()) {
       final MemorySegment start = bb("a");
@@ -115,7 +115,7 @@ public final class TxnTest {
                       .setDbiFlags(MDB_CREATE)
                       .open();
               final MemorySegment key = ARENA.allocate(env.getMaxKeySize() + 1);
-              dbi.put(key, bb(2));
+              TestUtils.put(dbi, key, bb(2));
             })
         .isInstanceOf(BadValueSizeException.class);
   }
@@ -197,7 +197,7 @@ public final class TxnTest {
       txId1.set(tx1.getId());
     }
 
-    db.put(bb(1), bb(2));
+    TestUtils.put(db, bb(1), bb(2));
 
     try (Txn tx2 = env.txnRead()) {
       txId2.set(tx2.getId());
@@ -570,7 +570,7 @@ public final class TxnTest {
                       .open();
               final MemorySegment key = ARENA.allocate(4).asSlice(0, 0);
               assertThat(key.byteSize()).isZero();
-              dbi.put(key, bb(2));
+              TestUtils.put(dbi, key, bb(2));
             })
         .isInstanceOf(BadValueSizeException.class);
   }

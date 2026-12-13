@@ -237,4 +237,21 @@ public final class TestUtils {
     final Entry found = dbi.find(txn, key);
     return found == null ? null : found.val();
   }
+
+  /** Stores a key and value in their own transaction, which lmdbjava2 does not offer. */
+  static void put(final Dbi dbi, final MemorySegment key, final MemorySegment val) {
+    try (Txn txn = dbi.env().txnWrite()) {
+      dbi.put(txn, key, val);
+      txn.commit();
+    }
+  }
+
+  /** Deletes a key in its own transaction, which lmdbjava2 does not offer. */
+  static boolean delete(final Dbi dbi, final MemorySegment key) {
+    try (Txn txn = dbi.env().txnWrite()) {
+      final boolean deleted = dbi.delete(txn, key);
+      txn.commit();
+      return deleted;
+    }
+  }
 }

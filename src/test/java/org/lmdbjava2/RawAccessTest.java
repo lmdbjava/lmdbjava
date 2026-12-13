@@ -59,7 +59,7 @@ final class RawAccessTest {
       final MemorySegment val = ARENA.allocate(12);
       val.set(JAVA_LONG_UNALIGNED, 0, k * 1_000_000_000_000L);
       val.set(JAVA_INT_UNALIGNED, 8, -k);
-      dbi.put(bb(k), val);
+      TestUtils.put(dbi, bb(k), val);
     }
   }
 
@@ -221,7 +221,7 @@ final class RawAccessTest {
     val.set(ValueLayout.JAVA_CHAR_UNALIGNED, 0, 'x');
     val.set(ValueLayout.JAVA_FLOAT_UNALIGNED, 2, 1.5f);
     val.set(ValueLayout.JAVA_DOUBLE_UNALIGNED, 6, -2.25d);
-    dbi.put(bb(9), val);
+    TestUtils.put(dbi, bb(9), val);
     try (Txn txn = env.txnRead()) {
       final Entry e = dbi.find(txn, bb(9));
       assertThat(e.val(ValueLayout.JAVA_CHAR_UNALIGNED, 0)).isEqualTo('x');
@@ -319,5 +319,41 @@ final class RawAccessTest {
       bytes[i] = (byte) (random.nextInt(3) - 1);
     }
     return arena.allocate(bytes.length).copyFrom(MemorySegment.ofArray(bytes));
+  }
+
+  @Test
+  void findThroughCursorsKeepsEachResult() {
+    try (Txn txn = env.txnRead();
+        Cursor a = dbi.openCursor(txn);
+        Cursor b = dbi.openCursor(txn)) {
+      final Entry first = dbi.find(txn, bb(1), a);
+      final Entry second = dbi.find(txn, bb(3), b);
+      assertThat(first).isSameAs(a);
+      assertThat(second).isSameAs(b);
+      assertThat(first.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-1);
+      assertThat(second.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-3);
+      assertThat(dbi.find(txn, bb(9), a)).isNull();
+    }
+  }
+
+  @Test
+  void findRefusesAnotherDatabasesCursorWhenChecking() {
+    final Dbi other =
+        env.createDbi().setDbName("other").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn txn = env.txnRead();
+        Cursor c = other.openCursor(txn)) {
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> dbi.find(txn, bb(1), c))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
+    }
+    try (Txn txn = env.txnRead();
+        Txn txn2 = env.txnWrite();
+        Cursor c = dbi.openCursor(txn2)) {
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> dbi.find(txn, bb(1), c))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
+    }
   }
 }

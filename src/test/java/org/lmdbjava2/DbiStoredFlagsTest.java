@@ -62,7 +62,7 @@ public final class DbiStoredFlagsTest {
     open(env, MDB_CREATE, MDB_INTEGERKEY);
     final Dbi db = open(env);
     for (final int key : new int[] {1, 2, 256}) {
-      db.put(nativeInt(key), nativeInt(key));
+      TestUtils.put(db, nativeInt(key), nativeInt(key));
     }
     assertThat(range(env, db, nativeInt(1), nativeInt(2), DbiStoredFlagsTest::nativeInt))
         .containsExactly(1, 2);
@@ -72,7 +72,7 @@ public final class DbiStoredFlagsTest {
   void integerDupDoesNotMakeIntegerKeys() {
     final Dbi db = open(env, MDB_CREATE, MDB_DUPSORT, MDB_INTEGERDUP);
     for (final int key : new int[] {1, 256}) {
-      db.put(bigEndianInt(key), nativeInt(key));
+      TestUtils.put(db, bigEndianInt(key), nativeInt(key));
     }
     assertThat(range(env, db, bigEndianInt(1), bigEndianInt(256), b -> getInt(b)))
         .containsExactly(1, 256);
@@ -82,7 +82,7 @@ public final class DbiStoredFlagsTest {
   void reverseKey() {
     final Dbi db = open(env, MDB_CREATE, MDB_REVERSEKEY);
     for (final String key : new String[] {"ab", "ba"}) {
-      db.put(text(key), text(key));
+      TestUtils.put(db, text(key), text(key));
     }
     assertThat(range(env, db, text("ba"), text("ab"), DbiStoredFlagsTest::text))
         .containsExactly("ba", "ab");

@@ -210,20 +210,6 @@ public final class Dbi {
   }
 
   /**
-   * Deletes a key in its own transaction.
-   *
-   * @param key key to delete
-   * @return true if the key was found
-   */
-  public boolean delete(final MemorySegment key) {
-    try (Txn txn = env.txnWrite()) {
-      final boolean ret = delete(txn, key);
-      txn.commit();
-      return ret;
-    }
-  }
-
-  /**
    * Deletes a key, with all its values in a <code>MDB_DUPSORT</code> database.
    *
    * @param txn read-write transaction
@@ -304,6 +290,9 @@ public final class Dbi {
    * transaction. Its key is <code>key</code>, the caller's memory, as LMDB does not write the key
    * back.
    *
+   * <p>To keep a result while finding another, find through a cursor with {@link #find(Txn,
+   * MemorySegment, Cursor)}.
+   *
    * @param txn transaction
    * @param key key to find
    * @return the entry found, or null if the key is not found
@@ -328,6 +317,43 @@ public final class Dbi {
     }
     checkRc(rc);
     return txn.found();
+  }
+
+  /**
+   * Finds a key's value, or its first value in a <code>MDB_DUPSORT</code> database, through a
+   * cursor on this database, and returns the cursor as the entry. Each cursor holds its own result,
+   * so results found through different cursors stay valid together:
+   *
+   * <pre>{@code
+   * Entry a = db.find(txn, keyA, cursorA);
+   * Entry b = db.find(txn, keyB, cursorB);
+   * if (a != null && b != null && a.val(BE_LONG, 0) < b.val(BE_LONG, 0)) { ... }
+   * }</pre>
+   *
+   * <p>The result is valid as the cursor's current entry is. Its key is <code>key</code>, the
+   * caller's memory, as LMDB does not write the key back.
+   *
+   * @param txn transaction
+   * @param key key to find
+   * @param cursor a cursor on this database in <code>txn</code>, moved to the key if found
+   * @return <code>cursor</code>, or null if the key is not found
+   */
+  public Entry find(final Txn txn, final MemorySegment key, final Cursor cursor) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      requireNonNull(cursor);
+      checkTxn(txn);
+      if (cursor.txn() != txn || cursor.dbi() != handle) {
+        throw new IllegalArgumentException(
+            "The cursor is not on this database in this transaction");
+      }
+    }
+    return cursor.get(key, GetOp.MDB_SET) ? cursor : null;
+  }
+
+  /** The environment, for tests. */
+  Env env() {
+    return env;
   }
 
   /**
@@ -494,19 +520,6 @@ public final class Dbi {
   }
 
   /**
-   * Stores a key and value in their own transaction.
-   *
-   * @param key key
-   * @param val value
-   */
-  public void put(final MemorySegment key, final MemorySegment val) {
-    try (Txn txn = env.txnWrite()) {
-      put(txn, key, val, PutFlagSet.EMPTY);
-      txn.commit();
-    }
-  }
-
-  /**
    * Stores a key and value.
    *
    * @param txn read-write transaction
@@ -528,32 +541,31 @@ public final class Dbi {
    * @param txn read-write transaction
    * @param key key
    * @param val value
-   * @param flags put flags, or null for none; not <code>MDB_RESERVE</code>
+   * @param flags put flags; not <code>MDB_RESERVE</code>
    * @return true if stored
    */
   public boolean put(
       final Txn txn, final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       requireNonNull(txn);
       requireNonNull(key);
       requireNonNull(val);
       env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
-      if (flags != null && flags.isSet(MDB_RESERVE)) {
+      if (flags.isSet(MDB_RESERVE)) {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final SlotPool.Block block = txn.block();
     in(block.key, key);
     in(block.val, val);
-    final int rc =
-        Library.mdb_put(txn.pointer(), handle, block.key, block.val, putFlagSet.getMask());
+    final int rc = Library.mdb_put(txn.pointer(), handle, block.key, block.val, flags.getMask());
     Reference.reachabilityFence(key);
     Reference.reachabilityFence(val);
     if (rc == MDB_KEYEXIST) {
-      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!flags.isSet(MDB_NOOVERWRITE) && !flags.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -615,13 +627,14 @@ public final class Dbi {
    * @param txn read-write transaction
    * @param key key
    * @param size bytes to reserve
-   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
+   * @param flags put flags; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
    *     </code> is added
    * @return the reserved space: the transaction's holder, reused by its next reserve
    */
   public Reserved reserve(
       final Txn txn, final MemorySegment key, final long size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       requireNonNull(txn);
       requireNonNull(key);
       env.checkNotClosed();
@@ -630,18 +643,17 @@ public final class Dbi {
       if (size < 0) {
         throw new IllegalArgumentException("Negative size " + size);
       }
-      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+      if (flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use Cursor.putMultiple for " + MDB_MULTIPLE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final SlotPool.Block block = txn.block();
     in(block.key, key);
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int rc =
         Library.mdb_put(
-            txn.pointer(), handle, block.key, block.val, putFlagSet.getMaskWith(MDB_RESERVE));
+            txn.pointer(), handle, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
     checkRc(rc);
     return txn.reserved().at(block.val.get(JAVA_LONG, MV_DATA), size);

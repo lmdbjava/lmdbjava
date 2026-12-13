@@ -58,17 +58,20 @@ public final class Cursor extends Entry implements AutoCloseable {
   private final SlotPool.Block block;
   private Reserved reserved;
   private final long ptrCursor;
+  private final int dbi;
   private Txn txn;
   private final Env env;
 
   private Cursor(
       final long ptr,
+      final int dbi,
       final Txn txn,
       final Env env,
       final SlotPool.Block block,
       final boolean critical) {
     this.critical = critical;
     this.ptrCursor = ptr;
+    this.dbi = dbi;
     this.txn = txn;
     this.env = env;
     this.block = block;
@@ -90,7 +93,7 @@ public final class Cursor extends Entry implements AutoCloseable {
       env.slots().give(block);
       checkRc(rc);
     }
-    return new Cursor(block.out.get(JAVA_LONG, 0), txn, env, block, critical);
+    return new Cursor(block.out.get(JAVA_LONG, 0), dbi, txn, env, block, critical);
   }
 
   /**
@@ -150,17 +153,17 @@ public final class Cursor extends Entry implements AutoCloseable {
   /**
    * Deletes the current entry, or with <code>MDB_NODUPDATA</code> all values of the current key.
    *
-   * @param flags flags, or null for none
+   * @param flags flags
    */
   public void delete(final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    checkRc(Library.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
+    checkRc(Library.mdb_cursor_del(ptrCursor, flags.getMask()));
   }
 
   /**
@@ -232,6 +235,16 @@ public final class Cursor extends Entry implements AutoCloseable {
     return critical
         ? Library.mdb_cursor_get_critical(ptrCursor, block.key, block.val, op)
         : Library.mdb_cursor_get(ptrCursor, block.key, block.val, op);
+  }
+
+  /** The handle of the database this cursor is on. */
+  int dbi() {
+    return dbi;
+  }
+
+  /** The transaction this cursor is in. */
+  Txn txn() {
+    return txn;
   }
 
   /** Whether this cursor's reads use the critical bindings. */
@@ -327,33 +340,33 @@ public final class Cursor extends Entry implements AutoCloseable {
    *
    * @param key key
    * @param val value
-   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code> or <code>
+   * @param flags put flags; not <code>MDB_MULTIPLE</code> or <code>
    *     MDB_RESERVE</code>
    * @return true if stored
    */
   public boolean put(final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       requireNonNull(key);
       requireNonNull(val);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
-      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+      if (flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
       }
-      if (flags != null && flags.isSet(MDB_RESERVE)) {
+      if (flags.isSet(MDB_RESERVE)) {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
     in(block.val, val);
-    final int rc = Library.mdb_cursor_put(ptrCursor, block.key, block.val, putFlagSet.getMask());
+    final int rc = Library.mdb_cursor_put(ptrCursor, block.key, block.val, flags.getMask());
     Reference.reachabilityFence(key);
     Reference.reachabilityFence(val);
     if (rc == MDB_KEYEXIST) {
-      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!flags.isSet(MDB_NOOVERWRITE) && !flags.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -383,7 +396,7 @@ public final class Cursor extends Entry implements AutoCloseable {
    * @param vals the values, end to end, of at least <code>elementSize * count</code> bytes
    * @param elementSize bytes in each value
    * @param count number of values
-   * @param flags put flags, or null for none; not <code>MDB_RESERVE</code>; <code>MDB_MULTIPLE
+   * @param flags put flags; not <code>MDB_RESERVE</code>; <code>MDB_MULTIPLE
    *     </code> is added
    * @return the number of values stored
    */
@@ -394,6 +407,7 @@ public final class Cursor extends Entry implements AutoCloseable {
       final int count,
       final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       requireNonNull(key);
       requireNonNull(vals);
       env.checkNotClosed();
@@ -405,11 +419,10 @@ public final class Cursor extends Entry implements AutoCloseable {
         throw new IllegalArgumentException(
             count + " values of " + elementSize + " bytes do not fit " + vals.byteSize());
       }
-      if (flags != null && flags.isSet(MDB_RESERVE)) {
+      if (flags.isSet(MDB_RESERVE)) {
         throw new IllegalArgumentException(MDB_RESERVE + " cannot store several values");
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
     // The first MDB_val holds one element's size and the data; the second the element count,
     // which LMDB sets to the number stored
@@ -417,8 +430,7 @@ public final class Cursor extends Entry implements AutoCloseable {
     block.val.set(ADDRESS, MV_DATA, vals);
     block.vals.set(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE, count);
     final int rc =
-        Library.mdb_cursor_put(
-            ptrCursor, block.key, block.vals, putFlagSet.getMaskWith(MDB_MULTIPLE));
+        Library.mdb_cursor_put(ptrCursor, block.key, block.vals, flags.getMaskWith(MDB_MULTIPLE));
     Reference.reachabilityFence(key);
     Reference.reachabilityFence(vals);
     checkRc(rc);
@@ -462,12 +474,13 @@ public final class Cursor extends Entry implements AutoCloseable {
    *
    * @param key key
    * @param size bytes to reserve
-   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
+   * @param flags put flags; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
    *     </code> is added
    * @return the reserved space: this cursor's holder, reused by its next reserve
    */
   public Reserved reserve(final MemorySegment key, final long size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
+      requireNonNull(flags);
       requireNonNull(key);
       env.checkNotClosed();
       checkNotClosed();
@@ -476,17 +489,15 @@ public final class Cursor extends Entry implements AutoCloseable {
       if (size < 0) {
         throw new IllegalArgumentException("Negative size " + size);
       }
-      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+      if (flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int rc =
-        Library.mdb_cursor_put(
-            ptrCursor, block.key, block.val, putFlagSet.getMaskWith(MDB_RESERVE));
+        Library.mdb_cursor_put(ptrCursor, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
     checkRc(rc);
     Reserved r = reserved;

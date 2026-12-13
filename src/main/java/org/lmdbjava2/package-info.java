@@ -54,6 +54,11 @@
  * if (found != null) {
  *   sum += found.val(BE_LONG, 0);
  * }
+ *
+ * // Two lookups held at once: the transaction's entry holds only the latest, so find each
+ * // through its own cursor
+ * Entry a = db.find(txn, keyA, cursorA);
+ * Entry b = db.find(txn, keyB, cursorB);
  * }</pre>
  *
  * <p>An entry also copies part of a key or value, and compares one with a segment through {@link
