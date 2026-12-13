@@ -335,7 +335,7 @@ public final class TutorialTest {
         try (Stream<KeyVal> stream = db.stream(txn)) {
           assertThat(stream.count()).isEqualTo(2);
         }
-        db.forEach(txn, (k, v) -> assertThat(k.byteSize()).isEqualTo(Integer.BYTES));
+        db.forEach(txn, e -> assertThat(e.keySize()).isEqualTo(Integer.BYTES));
       }
 
       env.close();

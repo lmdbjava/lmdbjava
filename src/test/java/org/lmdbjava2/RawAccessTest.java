@@ -124,6 +124,47 @@ final class RawAccessTest {
   }
 
   @Test
+  void findLeavesResultInTxn() {
+    try (Txn txn = env.txnRead()) {
+      assertThat(dbi.find(txn, bb(2))).isTrue();
+      assertThat(txn.keySize()).isEqualTo(4);
+      assertThat(txn.key(BE, 0)).isEqualTo(2);
+      assertThat(txn.valSize()).isEqualTo(12);
+      assertThat(txn.val(JAVA_LONG_UNALIGNED, 0)).isEqualTo(2_000_000_000_000L);
+      assertThat(txn.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-2);
+      final byte[] val = new byte[12];
+      txn.copyVal(val, 0);
+      assertThat(MemorySegment.ofArray(val).mismatch(dbi.get(txn, bb(2)))).isEqualTo(-1);
+      assertThat(dbi.find(txn, bb(4))).isFalse();
+    }
+  }
+
+  @Test
+  void forEachPassesEntry() {
+    final long[] sum = new long[1];
+    try (Txn txn = env.txnRead()) {
+      dbi.forEach(txn, e -> sum[0] += e.key(BE, 0) * 100L + e.val(JAVA_INT_UNALIGNED, 8));
+    }
+    assertThat(sum[0]).isEqualTo(100 - 1 + 200 - 2 + 300 - 3);
+  }
+
+  @Test
+  void entriesReadAlike() {
+    try (Txn txn = env.txnRead();
+        Cursor c = dbi.openCursor(txn);
+        CursorIterable it = dbi.iterate(txn)) {
+      assertThat(c.first()).isTrue();
+      final CursorIterable.KeyVal kv = it.iterator().next();
+      assertThat(dbi.find(txn, bb(1))).isTrue();
+      for (final Entry e : new Entry[] {c, kv, txn}) {
+        assertThat(e.key(BE, 0)).isEqualTo(1);
+        assertThat(e.val(JAVA_LONG_UNALIGNED, 0)).isEqualTo(1_000_000_000_000L);
+        assertThat(e.val().byteSize()).isEqualTo(e.valSize());
+      }
+    }
+  }
+
+  @Test
   void statLeavesKeyAlone() {
     try (Txn txn = env.txnRead()) {
       assertThat(dbi.get(txn, bb(2))).isNotNull();

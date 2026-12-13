@@ -15,26 +15,25 @@
  */
 package org.lmdbjava2;
 
-import java.lang.foreign.MemorySegment;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
- * Receives each entry of a {@link Dbi} iteration, such as {@link Dbi#forEach(Txn, EntryConsumer)},
- * as a key and a value.
+ * Receives each entry of a {@link Dbi} iteration, such as {@link Dbi#forEach(Txn, EntryConsumer)}.
  *
- * <p>The key and value buffers are reused for every entry and point into LMDB-owned memory, so they
- * are only valid during the call to {@link #accept(MemorySegment, MemorySegment)}. Copy them if
- * they are needed afterwards.
+ * <p>The same {@link Entry} is passed for every entry, updated each time, and what it reads lies in
+ * LMDB's memory, so it is valid only during the call to {@link #accept(Entry)}: copy a key or value
+ * needed afterwards. Reading through the {@link Entry} methods such as {@link
+ * Entry#val(java.lang.foreign.ValueLayout.OfLong, long)} creates nothing, even when the call is not
+ * inlined; {@link Entry#key()} and {@link Entry#val()} create a segment each time.
  */
 @FunctionalInterface
-public interface EntryConsumer extends BiConsumer<MemorySegment, MemorySegment> {
+public interface EntryConsumer extends Consumer<Entry> {
 
   /**
    * Receives one entry.
    *
-   * @param key the entry's key, valid only during this call
-   * @param val the entry's value, valid only during this call
+   * @param entry the entry, valid only during this call
    */
   @Override
-  void accept(MemorySegment key, MemorySegment val);
+  void accept(Entry entry);
 }

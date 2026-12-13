@@ -395,7 +395,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * returned, not segments: {@link #key()} and {@link #val()} create a segment on each call, and
    * the other accessors read without one.
    */
-  public static final class KeyVal {
+  public static final class KeyVal implements Entry {
 
     private long keyAddress;
     private long keySize;

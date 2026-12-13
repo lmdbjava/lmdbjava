@@ -305,6 +305,20 @@ public final class Dbi {
    * @return the value, in the memory map, or null if the key is not found
    */
   public MemorySegment get(final Txn txn, final MemorySegment key) {
+    return find(txn, key) ? Library.data(txn.block().val) : null;
+  }
+
+  /**
+   * Finds a key's value, or its first value in a <code>MDB_DUPSORT</code> database, without
+   * creating a segment: the transaction holds the result, read through it as an {@link Entry}, as
+   * in <code>if (db.find(txn, key)) sum += txn.val(JAVA_LONG_UNALIGNED, 0);</code>. It holds it
+   * until the next call through the transaction.
+   *
+   * @param txn transaction, which holds the key and value found
+   * @param key key to find
+   * @return true if the key is found
+   */
+  public boolean find(final Txn txn, final MemorySegment key) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -320,10 +334,10 @@ public final class Dbi {
             : Library.mdb_get(txn.pointer(), handle, block.key, block.val);
     Reference.reachabilityFence(key);
     if (rc == MDB_NOTFOUND) {
-      return null;
+      return false;
     }
     checkRc(rc);
-    return Library.data(block.val);
+    return true;
   }
 
   /**
@@ -445,7 +459,7 @@ public final class Dbi {
    * EntryConsumer)}.
    *
    * @param txn transaction
-   * @param entryConsumer receives each key and value
+   * @param entryConsumer receives each entry
    */
   public void forEach(final Txn txn, final EntryConsumer entryConsumer) {
     forEach(txn, KeyRange.all(), entryConsumer);
@@ -455,19 +469,20 @@ public final class Dbi {
    * Passes each entry within a {@link KeyRange}, in the range's order, to a consumer.
    *
    * <p>This iterates as {@link #iterate(Txn, KeyRange)} does, but opens and closes the cursor
-   * itself, so there is nothing to close. The key and value passed to the consumer point into the
-   * memory map and are only valid during that call; copy them if they are needed afterwards. If the
-   * consumer throws, iteration stops and the exception propagates.
+   * itself, so there is nothing to close. The {@link Entry} passed to the consumer reads the memory
+   * map and is only valid during that call; copy a key or value needed afterwards. Its reads such
+   * as {@link Entry#val(java.lang.foreign.ValueLayout.OfInt, long)} create nothing. If the consumer
+   * throws, iteration stops and the exception propagates.
    *
    * @param txn transaction
    * @param range range of keys
-   * @param entryConsumer receives each key and value
+   * @param entryConsumer receives each entry
    */
   public void forEach(final Txn txn, final KeyRange range, final EntryConsumer entryConsumer) {
     requireNonNull(entryConsumer);
     try (CursorIterable iterable = iterate(txn, range)) {
       for (final CursorIterable.KeyVal entry : iterable) {
-        entryConsumer.accept(entry.key(), entry.val());
+        entryConsumer.accept(entry);
       }
     }
   }

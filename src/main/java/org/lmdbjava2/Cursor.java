@@ -48,7 +48,7 @@ import org.lmdbjava2.internal.SlotPool;
  * gives it back in {@link #close()}. Always close a cursor. {@link #key()} and {@link #val()} are
  * the cursor's current entry, in the memory map.
  */
-public final class Cursor implements AutoCloseable {
+public final class Cursor implements AutoCloseable, Entry {
 
   private boolean closed;
   private final boolean critical;
