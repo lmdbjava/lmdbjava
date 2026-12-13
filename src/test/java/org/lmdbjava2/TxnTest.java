@@ -351,9 +351,17 @@ public final class TxnTest {
   @Test
   public void txParent2() {
     try (Txn txRoot = env.txnWrite();
-        Txn txChild = env.txn(txRoot, (TxnFlags) null)) {
+        Txn txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
       assertThat(txChild.getParent()).isEqualTo(txRoot);
       assertThat(txChild.isReadOnly()).isFalse();
+    }
+  }
+
+  @Test
+  public void txnRefusesNullFlagsWhenChecking() {
+    if (Env.SHOULD_CHECK) {
+      assertThatThrownBy(() -> env.txn(null, (TxnFlagSet) null))
+          .isInstanceOf(NullPointerException.class);
     }
   }
 

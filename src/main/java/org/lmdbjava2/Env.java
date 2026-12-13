@@ -378,12 +378,15 @@ public final class Env implements AutoCloseable {
    * Begins a transaction.
    *
    * @param parent parent transaction, or null for none
-   * @param flags transaction flags, or null for none
+   * @param flags transaction flags: {@link TxnFlagSet#EMPTY} for none, not null
    * @return the transaction
    */
   public Txn txn(final Txn parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn(this, parent, flags != null ? flags : TxnFlagSet.EMPTY);
+    if (SHOULD_CHECK) {
+      requireNonNull(flags);
+    }
+    return new Txn(this, parent, flags);
   }
 
   /**
