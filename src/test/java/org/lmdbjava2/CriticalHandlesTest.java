@@ -97,8 +97,8 @@ final class CriticalHandlesTest {
 
       // Dbi.get searches the tree, so calls back
       calls.set(0);
-      assertThat(getInt(dbi.get(txn, bb(25)))).isEqualTo(25);
-      assertThat(dbi.get(txn, bb(51))).isNull();
+      assertThat(getInt(TestUtils.get(dbi, txn, bb(25)))).isEqualTo(25);
+      assertThat(TestUtils.get(dbi, txn, bb(51))).isNull();
       assertThat(calls.get()).as("get").isPositive();
 
       // Cursor reads that search call back too
@@ -142,7 +142,7 @@ final class CriticalHandlesTest {
       dbi.put(bb(1), bb(1));
       try (Txn txn = env.txnRead()) {
         assertThat(cursorCritical(dbi, txn)).isTrue();
-        assertThat(getInt(dbi.get(txn, bb(1)))).isEqualTo(1);
+        assertThat(getInt(TestUtils.get(dbi, txn, bb(1)))).isEqualTo(1);
       }
     }
   }
@@ -173,7 +173,7 @@ final class CriticalHandlesTest {
       try (Txn txn = env.txnRead()) {
         assertThat(cursorCritical(dbi, txn)).isFalse();
         calls.set(0);
-        assertThat(getInt(dbi.get(txn, bb(7)))).isEqualTo(7);
+        assertThat(getInt(TestUtils.get(dbi, txn, bb(7)))).isEqualTo(7);
         final List<Integer> keys = new ArrayList<>();
         try (CursorIterable it = dbi.iterate(txn, closed(bb(3), bb(5)))) {
           for (final CursorIterable.KeyVal kv : it) {

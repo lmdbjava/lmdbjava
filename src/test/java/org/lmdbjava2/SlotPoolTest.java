@@ -207,7 +207,7 @@ public final class SlotPoolTest {
                   try {
                     for (int i = 0; i < 2_000; i++) {
                       try (Txn txn = env.txnRead()) {
-                        if (TestUtils.getInt(db.get(txn, bb(7))) != 70) {
+                        if (TestUtils.getInt(TestUtils.get(db, txn, bb(7))) != 70) {
                           failures.add(new AssertionError("wrong value"));
                           return;
                         }

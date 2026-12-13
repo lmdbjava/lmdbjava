@@ -27,12 +27,10 @@ import static org.lmdbjava2.internal.Library.MV_DATA;
 import static org.lmdbjava2.internal.Library.MV_SIZE;
 
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.lmdbjava2.internal.Library;
-import org.lmdbjava2.internal.Raw;
 import org.lmdbjava2.internal.SlotPool;
 
 /**
@@ -56,6 +54,7 @@ public final class Txn implements AutoCloseable {
   // closes their handles if this transaction aborts or resets. Null until a database is opened.
   private List<String> openedDbis;
   private Found found;
+  private Reserved reserved;
 
   Txn(final Env env, final Txn parent, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -192,18 +191,6 @@ public final class Txn implements AutoCloseable {
     return readOnly;
   }
 
-  /**
-   * Returns the key slot's current value, as last written by a call through this transaction.
-   *
-   * @return a segment over the key, valid as values returned by this transaction are
-   */
-  public MemorySegment key() {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Library.data(block.key);
-  }
-
   /** Renews a reset read-only transaction. */
   public void renew() {
     if (SHOULD_CHECK) {
@@ -230,19 +217,6 @@ public final class Txn implements AutoCloseable {
     // LMDB closes handles opened in a read-only transaction when it resets
     forgetOpenedDbis();
     Library.mdb_txn_reset(ptr);
-  }
-
-  /**
-   * Returns the value slot's current value, such as the existing value after a put with <code>
-   * MDB_NOOVERWRITE</code> found the key, or the space a reserve made.
-   *
-   * @return a segment over the value, valid as values returned by this transaction are
-   */
-  public MemorySegment val() {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Library.data(block.val);
   }
 
   void checkReadOnly() {
@@ -326,6 +300,16 @@ public final class Txn implements AutoCloseable {
   private static void clear(final MemorySegment val) {
     val.set(JAVA_LONG, MV_SIZE, 0L);
     val.set(JAVA_LONG, MV_DATA, 0L);
+  }
+
+  /** The holder {@link Dbi#reserve} returns, created on first use. */
+  Reserved reserved() {
+    Reserved r = reserved;
+    if (r == null) {
+      r = new Reserved();
+      reserved = r;
+    }
+    return r;
   }
 
   /** The holder {@link Dbi#find} returns, created on first use. */
@@ -474,7 +458,7 @@ public final class Txn implements AutoCloseable {
    * What {@link Dbi#find} found: it reads this transaction's slots, so it holds the result until
    * the next call through the transaction. The key is the caller's, as LMDB does not write it back.
    */
-  static final class Found implements Entry {
+  static final class Found extends Entry {
 
     private final Txn txn;
 
@@ -482,110 +466,36 @@ public final class Txn implements AutoCloseable {
       this.txn = txn;
     }
 
-    private MemorySegment keySlot() {
+    @Override
+    long keyAddress() {
       if (SHOULD_CHECK) {
         txn.checkReady();
       }
-      return txn.block.key;
+      return txn.block.key.get(JAVA_LONG, MV_DATA);
     }
 
-    private MemorySegment valSlot() {
+    @Override
+    long keyLength() {
       if (SHOULD_CHECK) {
         txn.checkReady();
       }
-      return txn.block.val;
+      return txn.block.key.get(JAVA_LONG, MV_SIZE);
     }
 
     @Override
-    public MemorySegment key() {
-      return Library.data(keySlot());
+    long valAddress() {
+      if (SHOULD_CHECK) {
+        txn.checkReady();
+      }
+      return txn.block.val.get(JAVA_LONG, MV_DATA);
     }
 
     @Override
-    public MemorySegment val() {
-      return Library.data(valSlot());
-    }
-
-    @Override
-    public long keySize() {
-      return keySlot().get(JAVA_LONG, MV_SIZE);
-    }
-
-    @Override
-    public long valSize() {
-      return valSlot().get(JAVA_LONG, MV_SIZE);
-    }
-
-    @Override
-    public byte key(final ValueLayout.OfByte layout, final long offset) {
-      final MemorySegment slot = keySlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public short key(final ValueLayout.OfShort layout, final long offset) {
-      final MemorySegment slot = keySlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public int key(final ValueLayout.OfInt layout, final long offset) {
-      final MemorySegment slot = keySlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public long key(final ValueLayout.OfLong layout, final long offset) {
-      final MemorySegment slot = keySlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public byte val(final ValueLayout.OfByte layout, final long offset) {
-      final MemorySegment slot = valSlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public short val(final ValueLayout.OfShort layout, final long offset) {
-      final MemorySegment slot = valSlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public int val(final ValueLayout.OfInt layout, final long offset) {
-      final MemorySegment slot = valSlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public long val(final ValueLayout.OfLong layout, final long offset) {
-      final MemorySegment slot = valSlot();
-      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
-    }
-
-    @Override
-    public void copyKey(final MemorySegment dst, final long dstOffset) {
-      final MemorySegment slot = keySlot();
-      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-    }
-
-    @Override
-    public void copyKey(final byte[] dst, final int dstOffset) {
-      final MemorySegment slot = keySlot();
-      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-    }
-
-    @Override
-    public void copyVal(final MemorySegment dst, final long dstOffset) {
-      final MemorySegment slot = valSlot();
-      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-    }
-
-    @Override
-    public void copyVal(final byte[] dst, final int dstOffset) {
-      final MemorySegment slot = valSlot();
-      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+    long valLength() {
+      if (SHOULD_CHECK) {
+        txn.checkReady();
+      }
+      return txn.block.val.get(JAVA_LONG, MV_SIZE);
     }
   }
 }

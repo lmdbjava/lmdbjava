@@ -231,4 +231,10 @@ public final class TestUtils {
       return work.apply(txn);
     }
   }
+
+  /** The value of a key, as a segment, or null: Dbi.get, which lmdbjava2 does not offer. */
+  static MemorySegment get(final Dbi dbi, final Txn txn, final MemorySegment key) {
+    final Entry found = dbi.find(txn, key);
+    return found == null ? null : found.val();
+  }
 }

@@ -58,7 +58,7 @@ final class EnvTxnHelpersTest {
 
   private byte[] get(final byte[] key) {
     try (Txn txn = env.txnRead()) {
-      return getBytes(dbi.get(txn, bytes(key)));
+      return getBytes(TestUtils.get(dbi, txn, bytes(key)));
     }
   }
 
@@ -127,7 +127,7 @@ final class EnvTxnHelpersTest {
     env.read(
         txn -> {
           seen.set(txn);
-          value.set(getBytes(dbi.get(txn, bytes(K1))));
+          value.set(getBytes(TestUtils.get(dbi, txn, bytes(K1))));
         });
     assertThat(value.get()).isEqualTo(V1);
     assertThat(seen.get().isReadOnly()).isTrue();
@@ -142,7 +142,7 @@ final class EnvTxnHelpersTest {
         env.readValue(
             txn -> {
               seen.set(txn);
-              return getBytes(dbi.get(txn, bytes(K1)));
+              return getBytes(TestUtils.get(dbi, txn, bytes(K1)));
             });
     assertThat(value).isEqualTo(V1);
     assertThat(seen.get().getState()).isEqualTo(Txn.State.RELEASED);

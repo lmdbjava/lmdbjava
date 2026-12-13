@@ -245,7 +245,7 @@ public final class DbiTest {
             () -> {
               while (proceed.get()) {
                 try (Txn txn = env.txnRead()) {
-                  db.get(txn, bb(50));
+                  TestUtils.get(db, txn, bb(50));
                 }
               }
             });
@@ -308,15 +308,15 @@ public final class DbiTest {
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(1), bb(42));
       db.put(txn, bb(2), bb(42));
-      assertThat(db.get(txn, bb(1))).isNotNull();
-      assertThat(db.get(txn, bb(2))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(1))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(2))).isNotNull();
       db.drop(txn);
-      assertThat(db.get(txn, bb(1))).isNull(); // data gone
-      assertThat(db.get(txn, bb(2))).isNull();
+      assertThat(TestUtils.get(db, txn, bb(1))).isNull(); // data gone
+      assertThat(TestUtils.get(db, txn, bb(2))).isNull();
       db.put(txn, bb(1), bb(42)); // ensure DB still works
       db.put(txn, bb(2), bb(42));
-      assertThat(db.get(txn, bb(1))).isNotNull();
-      assertThat(db.get(txn, bb(2))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(1))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(2))).isNotNull();
     }
   }
 
@@ -333,9 +333,9 @@ public final class DbiTest {
     final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
-      assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();
+      assertThat(TestUtils.get(nameDb, txn, dbNameBuffer)).isNotNull();
       db.drop(txn, true);
-      assertThat(nameDb.get(txn, dbNameBuffer)).isNull();
+      assertThat(TestUtils.get(nameDb, txn, dbNameBuffer)).isNull();
       txn.commit();
     }
   }
@@ -348,9 +348,9 @@ public final class DbiTest {
     final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
-      assertThat(nameDb.get(txn, dbNameBuffer)).isNotNull();
+      assertThat(TestUtils.get(nameDb, txn, dbNameBuffer)).isNotNull();
       nameDb.drop(txn, true);
-      assertThat(nameDb.get(txn, dbNameBuffer)).isNull();
+      assertThat(TestUtils.get(nameDb, txn, dbNameBuffer)).isNull();
       txn.commit();
     }
 
@@ -408,7 +408,7 @@ public final class DbiTest {
     }
 
     try (Txn txn = env.txnWrite()) {
-      assertThat(db.get(txn, bb(5))).isNull();
+      assertThat(TestUtils.get(db, txn, bb(5))).isNull();
     }
   }
 
@@ -419,15 +419,15 @@ public final class DbiTest {
 
     db.put(bb(5), bb(5));
     try (Txn txn = env.txnRead()) {
-      final MemorySegment found = db.get(txn, bb(5));
+      final MemorySegment found = TestUtils.get(db, txn, bb(5));
       assertThat(found).isNotNull();
-      assertThat(getInt(txn.val())).isEqualTo(5);
+      assertThat(getInt(found)).isEqualTo(5);
     }
     assertThat(db.delete(bb(5))).isTrue();
     assertThat(db.delete(bb(5))).isFalse();
 
     try (Txn txn = env.txnRead()) {
-      assertThat(db.get(txn, bb(5))).isNull();
+      assertThat(TestUtils.get(db, txn, bb(5))).isNull();
     }
   }
 
@@ -437,7 +437,7 @@ public final class DbiTest {
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       assertThat(db.put(txn, bb(5), bb(5), (PutFlags) null)).isTrue();
-      assertThat(db.get(txn, bb(5))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(5))).isNotNull();
     }
   }
 
@@ -451,9 +451,9 @@ public final class DbiTest {
     }
 
     try (Txn txn = env.txnWrite()) {
-      final MemorySegment found = db.get(txn, bb(5));
+      final MemorySegment found = TestUtils.get(db, txn, bb(5));
       assertThat(found).isNotNull();
-      assertThat(getInt(txn.val())).isEqualTo(5);
+      assertThat(getInt(found)).isEqualTo(5);
     }
   }
 
@@ -466,7 +466,7 @@ public final class DbiTest {
       db.put(txn, bb(5), bb(5));
       assertThat(db.delete(txn, bb(5))).isTrue();
 
-      assertThat(db.get(txn, bb(5))).isNull();
+      assertThat(TestUtils.get(db, txn, bb(5))).isNull();
       txn.abort();
     }
   }
@@ -505,14 +505,14 @@ public final class DbiTest {
 
     final MemorySegment key = bb(5);
     try (Txn txn = env.txnWrite()) {
-      assertThat(db.get(txn, key)).isNull();
-      final MemorySegment val = db.reserve(txn, key, 32, MDB_NOOVERWRITE);
+      assertThat(TestUtils.get(db, txn, key)).isNull();
+      final Reserved val = db.reserve(txn, key, 32, MDB_NOOVERWRITE);
       val.set(JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN), 0, MAX_VALUE);
-      assertThat(db.get(txn, key)).isNotNull();
+      assertThat(TestUtils.get(db, txn, key)).isNotNull();
       txn.commit();
     }
     try (Txn txn = env.txnWrite()) {
-      final MemorySegment val = db.get(txn, key);
+      final MemorySegment val = TestUtils.get(db, txn, key);
       assertThat(val).isNotNull();
       assertThat(val.byteSize()).isEqualTo(32);
       assertThat(getLong(val)).isEqualTo(MAX_VALUE);
@@ -531,9 +531,9 @@ public final class DbiTest {
     }
 
     try (Txn txn = env.txnRead()) {
-      final MemorySegment found = db.get(txn, bb(5));
+      final MemorySegment found = TestUtils.get(db, txn, bb(5));
       assertThat(found).isNotNull();
-      assertThat(txn.val().byteSize()).isEqualTo(0);
+      assertThat(found.byteSize()).isEqualTo(0);
     }
   }
 
@@ -562,7 +562,11 @@ public final class DbiTest {
       assertThat(db.put(txn, bb(5), bb(6), MDB_NOOVERWRITE)).isTrue();
       // fails, but gets exist val
       assertThat(db.put(txn, bb(5), bb(8), MDB_NOOVERWRITE)).isFalse();
-      assertThat(getInt(txn.val())).isEqualTo(6);
+      final Entry existing = db.putIfAbsent(txn, bb(5), bb(8));
+      assertThat(existing).isNotNull();
+      assertThat(getInt(existing.val())).isEqualTo(6);
+      assertThat(db.putIfAbsent(txn, bb(9), bb(10))).isNull();
+      assertThat(getInt(TestUtils.get(db, txn, bb(9)))).isEqualTo(10);
     }
   }
 
@@ -658,11 +662,11 @@ public final class DbiTest {
             () -> {
               doEnvClosedTest(
                   (db, txn) -> {
-                    final MemorySegment valBuf = db.get(txn, bb(1));
+                    final MemorySegment valBuf = TestUtils.get(db, txn, bb(1));
                     assertThat(valBuf).isNotNull();
                     assertThat(getInt(valBuf)).isEqualTo(10);
                   },
-                  (db, txn) -> db.get(txn, bb(2)));
+                  (db, txn) -> TestUtils.get(db, txn, bb(2)));
             })
         .isInstanceOf(AlreadyClosedException.class);
   }

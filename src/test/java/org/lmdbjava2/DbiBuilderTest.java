@@ -196,7 +196,7 @@ class DbiBuilderTest {
     }
 
     try (Txn readTxn = env.txnRead()) {
-      final MemorySegment byteBuffer = dbi.get(readTxn, bb(123));
+      final MemorySegment byteBuffer = TestUtils.get(dbi, readTxn, bb(123));
       assertThat(byteBuffer).isNotNull();
       final int val = getInt(byteBuffer);
       assertThat(val).isEqualTo(123_000);

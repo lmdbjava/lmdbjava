@@ -92,7 +92,7 @@ public final class PutMultipleGarbageCollectionTest {
     for (int i = 0; i < ELEMENTS; i++) {
       values.set(BE_INT, (long) i * Integer.BYTES, i);
     }
-    c.putMultiple(bb(1), values, ELEMENTS, flags);
+    c.putMultiple(bb(1), values, Integer.BYTES, ELEMENTS, flags);
   }
 
   /**

@@ -175,9 +175,9 @@ public final class FailurePathsTest {
     try (Txn txn = env.txnWrite();
         Cursor cursor = db.openCursor(txn)) {
       final MemorySegment ten = arena.allocate(10);
-      assertThatThrownBy(() -> cursor.putMultiple(bb(2), ten, 3, PutFlagSet.of(MDB_MULTIPLE)))
+      assertThatThrownBy(() -> cursor.putMultiple(bb(2), ten, 4, 3))
           .isInstanceOf(IllegalArgumentException.class);
-      assertThatThrownBy(() -> cursor.putMultiple(bb(2), ten, 0, PutFlagSet.of(MDB_MULTIPLE)))
+      assertThatThrownBy(() -> cursor.putMultiple(bb(2), ten, 4, 0))
           .isInstanceOf(IllegalArgumentException.class);
     }
   }
@@ -241,8 +241,9 @@ public final class FailurePathsTest {
   void anEndedTransactionsSlotsCannotBeRead() {
     final Txn txn = env.txnWrite();
     txn.commit();
-    assertThatThrownBy(txn::key).isInstanceOf(NotReadyException.class);
-    assertThatThrownBy(txn::val).isInstanceOf(NotReadyException.class);
+    final Entry found = txn.found();
+    assertThatThrownBy(found::key).isInstanceOf(NotReadyException.class);
+    assertThatThrownBy(found::val).isInstanceOf(NotReadyException.class);
     txn.close();
   }
 

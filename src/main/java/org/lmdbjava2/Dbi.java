@@ -24,7 +24,6 @@ import static org.lmdbjava2.Dbi.KeyExistsException.MDB_KEYEXIST;
 import static org.lmdbjava2.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava2.Env.SHOULD_CHECK;
 import static org.lmdbjava2.MaskedFlag.isSet;
-import static org.lmdbjava2.MaskedFlag.mask;
 import static org.lmdbjava2.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava2.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
@@ -44,8 +43,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 import org.lmdbjava2.DbiBuilder.ComparatorFactory;
 import org.lmdbjava2.internal.Library;
 import org.lmdbjava2.internal.SlotPool;
@@ -298,17 +295,6 @@ public final class Dbi {
   }
 
   /**
-   * Gets a key's value, or its first value in a <code>MDB_DUPSORT</code> database.
-   *
-   * @param txn transaction
-   * @param key key to find
-   * @return the value, in the memory map, or null if the key is not found
-   */
-  public MemorySegment get(final Txn txn, final MemorySegment key) {
-    return find(txn, key) == null ? null : Library.data(txn.block().val);
-  }
-
-  /**
    * Finds a key's value, or its first value in a <code>MDB_DUPSORT</code> database, without
    * creating a segment, as in <code>if ((e = db.find(txn, key)) != null) sum += e.val(BE_LONG, 0);
    * </code>.
@@ -492,45 +478,6 @@ public final class Dbi {
   }
 
   /**
-   * Streams every entry, forwards. See {@link #stream(Txn, KeyRange)}.
-   *
-   * @param txn transaction
-   * @return a stream that must be closed
-   */
-  public Stream<CursorIterable.KeyVal> stream(final Txn txn) {
-    return stream(txn, KeyRange.all());
-  }
-
-  /**
-   * Streams the entries within a {@link KeyRange}, in the range's order.
-   *
-   * <p>The stream iterates as {@link #iterate(Txn, KeyRange)} does and holds a cursor open, so it
-   * must be closed, ideally with try-with-resources. It is valid only within <code>txn</code>.
-   *
-   * <p>Every element is the same {@link CursorIterable.KeyVal} holder, whose key and value change
-   * as the stream advances, so copy any key or value needed beyond the current element. In
-   * particular, map each holder to a copy before any operation that keeps elements, such as {@link
-   * Stream#sorted()} or {@link Stream#collect}. For the same reason, do not call {@link
-   * Stream#parallel()}: the stream never splits, but a parallel stream still buffers elements for
-   * operations such as {@link Stream#skip} and {@link Stream#limit}, which then all see the same
-   * holder. It is <code>ORDERED</code> but not <code>SORTED</code>.
-   *
-   * @param txn transaction
-   * @param range range of keys
-   * @return a stream that must be closed
-   */
-  public Stream<CursorIterable.KeyVal> stream(final Txn txn, final KeyRange range) {
-    final CursorIterable iterable = iterate(txn, range);
-    try {
-      return StreamSupport.stream(new CursorSpliterator(iterable.iterator()), false)
-          .onClose(iterable::close);
-    } catch (final RuntimeException | Error e) {
-      iterable.close();
-      throw e;
-    }
-  }
-
-  /**
    * Opens a cursor. A read-write transaction's cursor may be closed before or after the transaction
    * ends.
    *
@@ -574,9 +521,9 @@ public final class Dbi {
   /**
    * Stores a key and value.
    *
-   * <p>With <code>MDB_NOOVERWRITE</code>, if the key exists this returns false and {@link
-   * Txn#val()} is its existing value. With <code>MDB_NODUPDATA</code>, if the pair exists this
-   * returns false.
+   * <p>With <code>MDB_NOOVERWRITE</code>, if the key exists this returns false: {@link
+   * #putIfAbsent} also returns the existing value. With <code>MDB_NODUPDATA</code>, if the pair
+   * exists this returns false.
    *
    * @param txn read-write transaction
    * @param key key
@@ -616,37 +563,87 @@ public final class Dbi {
   }
 
   /**
-   * Reserves space for a value, to be written before the transaction's next write.
+   * Stores a key and value unless the key exists, in one search of the tree: LMDB returns the
+   * existing value when it finds the key.
    *
    * @param txn read-write transaction
    * @param key key
-   * @param size bytes to reserve
-   * @param op put flags; <code>MDB_RESERVE</code> is added
-   * @return the reserved space, in the memory map
+   * @param val value
+   * @return null if stored, or the existing entry, as {@link #find} returns it: the transaction's
+   *     holder, valid until the next call through the transaction
    */
-  public MemorySegment reserve(
-      final Txn txn, final MemorySegment key, final int size, final PutFlags... op) {
+  public Entry putIfAbsent(final Txn txn, final MemorySegment key, final MemorySegment val) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
+      requireNonNull(val);
       env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
     final SlotPool.Block block = txn.block();
     in(block.key, key);
-    if (SHOULD_CHECK && size < 0) {
-      throw new IllegalArgumentException("Negative size " + size);
+    in(block.val, val);
+    final int rc =
+        Library.mdb_put(txn.pointer(), handle, block.key, block.val, MDB_NOOVERWRITE.getMask());
+    Reference.reachabilityFence(key);
+    Reference.reachabilityFence(val);
+    if (rc == MDB_KEYEXIST) {
+      return txn.found();
     }
+    checkRc(rc);
+    return null;
+  }
+
+  /**
+   * Reserves space for a value, written through the {@link Reserved} returned before the
+   * transaction's next write.
+   *
+   * @param txn read-write transaction
+   * @param key key
+   * @param size bytes to reserve
+   * @return the reserved space: the transaction's holder, reused by its next reserve
+   */
+  public Reserved reserve(final Txn txn, final MemorySegment key, final long size) {
+    return reserve(txn, key, size, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Reserves space for a value, written through the {@link Reserved} returned before the
+   * transaction's next write.
+   *
+   * @param txn read-write transaction
+   * @param key key
+   * @param size bytes to reserve
+   * @param flags put flags; <code>MDB_RESERVE</code> is added
+   * @return the reserved space: the transaction's holder, reused by its next reserve
+   */
+  public Reserved reserve(
+      final Txn txn, final MemorySegment key, final long size, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      requireNonNull(key);
+      requireNonNull(flags);
+      env.checkNotClosed();
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+      if (size < 0) {
+        throw new IllegalArgumentException("Negative size " + size);
+      }
+      if (flags.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Use Cursor.putMultiple for " + MDB_MULTIPLE);
+      }
+    }
+    final SlotPool.Block block = txn.block();
+    in(block.key, key);
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
-    final int flags = mask(op) | MDB_RESERVE.getMask();
-    if (SHOULD_CHECK && (flags & MDB_MULTIPLE.getMask()) != 0) {
-      throw new IllegalArgumentException("Use Cursor.putMultiple for " + MDB_MULTIPLE);
-    }
-    checkRc(Library.mdb_put(txn.pointer(), handle, block.key, block.val, flags));
+    final int rc =
+        Library.mdb_put(
+            txn.pointer(), handle, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
-    return Library.data(block.val);
+    checkRc(rc);
+    return txn.reserved().at(block.val.get(JAVA_LONG, MV_DATA), size);
   }
 
   /**

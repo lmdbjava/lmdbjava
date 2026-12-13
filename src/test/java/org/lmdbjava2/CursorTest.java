@@ -121,7 +121,7 @@ public final class CursorTest {
     try (Txn txn = env.txnWrite()) {
       final Cursor c = db.openCursor(txn);
       c.close();
-      assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), 1, MDB_MULTIPLE))
+      assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), Integer.BYTES, 1))
           .isInstanceOf(ClosedException.class);
     }
   }
@@ -469,62 +469,27 @@ public final class CursorTest {
     final MemorySegment k = bb(key);
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      c.putMultiple(k, values, elemCount, MDB_MULTIPLE);
+      assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount)).isEqualTo(elemCount);
       assertThat(c.count()).isEqualTo((long) elemCount);
     }
   }
 
   @Test
-  void putMultipleWithoutMdbMultipleFlag() {
+  void putMultipleRejectsValuesTooShortForTheCount() {
     final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-  }
-
-  @Test
-  void putMultipleWithoutMdbMultipleFlag2() {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, PutFlags.EMPTY);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-  }
-
-  @Test
-  void putMultipleWithoutMdbMultipleFlag3() {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, (PutFlags) null);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> c.putMultiple(bb(100), bb(1), Integer.BYTES, 2))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> c.putMultiple(bb(100), bb(1), 0, 1))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
     }
   }
 
@@ -589,7 +554,7 @@ public final class CursorTest {
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      assertThat(c.reserve(bb(5), BYTES, (PutFlagSet) null).byteSize()).isEqualTo(BYTES);
+      assertThat(c.reserve(bb(5), BYTES, PutFlagSet.EMPTY).size()).isEqualTo(BYTES);
     }
   }
 
@@ -599,16 +564,16 @@ public final class CursorTest {
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     final MemorySegment key = bb(5);
     try (Txn txn = env.txnWrite()) {
-      assertThat(db.get(txn, key)).isNull();
+      assertThat(TestUtils.get(db, txn, key)).isNull();
       try (Cursor c = db.openCursor(txn)) {
-        final MemorySegment val = c.reserve(key, BYTES * 2);
-        assertThat(db.get(txn, key)).isNotNull();
+        final Reserved val = c.reserve(key, BYTES * 2);
+        assertThat(TestUtils.get(db, txn, key)).isNotNull();
         val.set(JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN), 0, MIN_VALUE);
       }
       txn.commit();
     }
     try (Txn txn = env.txnWrite()) {
-      final MemorySegment val = db.get(txn, key);
+      final MemorySegment val = TestUtils.get(db, txn, key);
       assertThat(val.byteSize()).isEqualTo(BYTES * 2);
       assertThat(getLong(val)).isEqualTo(MIN_VALUE);
     }

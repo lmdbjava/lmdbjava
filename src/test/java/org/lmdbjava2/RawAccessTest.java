@@ -26,13 +26,16 @@ import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.util.Iterator;
+import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava2.internal.Raw;
 
 /** Tests the reads of keys and values that create no segment. */
 final class RawAccessTest {
@@ -139,7 +142,7 @@ final class RawAccessTest {
       // The same holder for every call through the transaction
       assertThat(dbi.find(txn, bb(3))).isSameAs(e);
       assertThat(e.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-3);
-      assertThat(MemorySegment.ofArray(val).mismatch(dbi.get(txn, bb(2)))).isEqualTo(-1);
+      assertThat(MemorySegment.ofArray(val).mismatch(TestUtils.get(dbi, txn, bb(2)))).isEqualTo(-1);
     }
   }
 
@@ -158,8 +161,8 @@ final class RawAccessTest {
     }
     // The next transaction takes the same block back from the pool
     try (Txn txn = env.txnRead()) {
-      assertThat(txn.key().byteSize()).isZero();
-      assertThat(txn.val().byteSize()).isZero();
+      assertThat(txn.found().keySize()).isZero();
+      assertThat(txn.found().valSize()).isZero();
     }
   }
 
@@ -170,7 +173,7 @@ final class RawAccessTest {
       assertThat(dbi.stat(txn).entries).isEqualTo(3);
       assertThat(e.valSize()).isEqualTo(12);
       assertThat(e.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-2);
-      assertThat(getInt(txn.key())).isEqualTo(2);
+      assertThat(e.key(BE, 0)).isEqualTo(2);
     }
   }
 
@@ -210,5 +213,111 @@ final class RawAccessTest {
         assertThat(e.val().byteSize()).isEqualTo(e.valSize());
       }
     }
+  }
+
+  @Test
+  void readsEveryPrimitive() {
+    final MemorySegment val = ARENA.allocate(24);
+    val.set(ValueLayout.JAVA_CHAR_UNALIGNED, 0, 'x');
+    val.set(ValueLayout.JAVA_FLOAT_UNALIGNED, 2, 1.5f);
+    val.set(ValueLayout.JAVA_DOUBLE_UNALIGNED, 6, -2.25d);
+    dbi.put(bb(9), val);
+    try (Txn txn = env.txnRead()) {
+      final Entry e = dbi.find(txn, bb(9));
+      assertThat(e.val(ValueLayout.JAVA_CHAR_UNALIGNED, 0)).isEqualTo('x');
+      assertThat(e.val(ValueLayout.JAVA_FLOAT_UNALIGNED, 2)).isEqualTo(1.5f);
+      assertThat(e.val(ValueLayout.JAVA_DOUBLE_UNALIGNED, 6)).isEqualTo(-2.25d);
+    }
+  }
+
+  @Test
+  void copiesPartsAndComparesInPlace() {
+    try (Txn txn = env.txnRead()) {
+      final Entry e = dbi.find(txn, bb(2));
+      final byte[] part = new byte[4];
+      e.copyVal(8, part, 0, 4);
+      assertThat(MemorySegment.ofArray(part).get(JAVA_INT_UNALIGNED, 0)).isEqualTo(-2);
+      final MemorySegment seg = ARENA.allocate(6);
+      e.copyKey(2, seg, 1, 2);
+      assertThat(seg.get(JAVA_BYTE, 2)).isEqualTo((byte) 2);
+      assertThat(e.keyMismatch(bb(2))).isEqualTo(-1);
+      assertThat(e.keyMismatch(bb(3))).isEqualTo(3);
+      assertThat(e.valMismatch(e.val())).isEqualTo(-1);
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> e.copyVal(9, part, 0, 4))
+            .isInstanceOf(IndexOutOfBoundsException.class);
+      }
+    }
+  }
+
+  @Test
+  void reserveWritesInPlace() {
+    final byte[] tail = {7, 8};
+    try (Txn txn = env.txnWrite()) {
+      final Reserved r =
+          dbi.reserve(txn, bb(7), 32)
+              .set(ValueLayout.JAVA_LONG_UNALIGNED, 0, 42L)
+              .set(ValueLayout.JAVA_DOUBLE_UNALIGNED, 8, 0.5d)
+              .set(ValueLayout.JAVA_CHAR_UNALIGNED, 16, 'q')
+              .set(ValueLayout.JAVA_SHORT_UNALIGNED, 18, (short) 3)
+              .set(BE, 20, 5)
+              .set(ValueLayout.JAVA_FLOAT_UNALIGNED, 24, 2f)
+              .set(JAVA_BYTE, 28, (byte) 6)
+              .copyFrom(tail, 0, 30, 2);
+      assertThat(r.size()).isEqualTo(32);
+      assertThat(r.segment().byteSize()).isEqualTo(32);
+      assertThat(dbi.reserve(txn, bb(8), 4)).isSameAs(r);
+      r.copyFrom(bb(11), 0, 0, 4);
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(() -> r.set(BE, 1, 0)).isInstanceOf(IndexOutOfBoundsException.class);
+      }
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      final Entry e = dbi.find(txn, bb(7));
+      assertThat(e.val(ValueLayout.JAVA_LONG_UNALIGNED, 0)).isEqualTo(42L);
+      assertThat(e.val(ValueLayout.JAVA_DOUBLE_UNALIGNED, 8)).isEqualTo(0.5d);
+      assertThat(e.val(ValueLayout.JAVA_CHAR_UNALIGNED, 16)).isEqualTo('q');
+      assertThat(e.val(ValueLayout.JAVA_SHORT_UNALIGNED, 18)).isEqualTo((short) 3);
+      assertThat(e.val(BE, 20)).isEqualTo(5);
+      assertThat(e.val(ValueLayout.JAVA_FLOAT_UNALIGNED, 24)).isEqualTo(2f);
+      assertThat(e.val(JAVA_BYTE, 28)).isEqualTo((byte) 6);
+      assertThat(e.val(JAVA_BYTE, 31)).isEqualTo((byte) 8);
+      assertThat(dbi.find(txn, bb(8)).val(BE, 0)).isEqualTo(11);
+    }
+  }
+
+  @Test
+  void inPlaceComparesMatchTheComparators() {
+    final Random random = new Random(42);
+    try (Arena arena = Arena.ofConfined()) {
+      for (int i = 0; i < 2_000; i++) {
+        final MemorySegment a = randomKey(arena, random);
+        final MemorySegment b =
+            random.nextInt(4) == 0 ? a.asSlice(0, a.byteSize() / 2) : randomKey(arena, random);
+        assertThat(Integer.signum(Raw.compareLexicographically(a.address(), a.byteSize(), b)))
+            .isEqualTo(Integer.signum(KeyComparators.compareLexicographically(a, b)));
+        assertThat(Raw.startsWith(a.address(), a.byteSize(), b))
+            .isEqualTo(KeyComparators.containsPrefix(a, b));
+        final MemorySegment x = arena.allocate(8);
+        final MemorySegment y = arena.allocate(8);
+        x.set(JAVA_LONG_UNALIGNED, 0, random.nextLong());
+        y.set(JAVA_LONG_UNALIGNED, 0, random.nextLong());
+        assertThat(Integer.signum(Raw.compareAsIntegerKeys(x.address(), 8, y)))
+            .isEqualTo(Integer.signum(KeyComparators.compareAsIntegerKeys(x, y)));
+        assertThat(Integer.signum(Raw.compareAsIntegerKeys(x.address(), 4, y.asSlice(0, 4))))
+            .isEqualTo(
+                Integer.signum(
+                    KeyComparators.compareAsIntegerKeys(x.asSlice(0, 4), y.asSlice(0, 4))));
+      }
+    }
+  }
+
+  private static MemorySegment randomKey(final Arena arena, final Random random) {
+    final byte[] bytes = new byte[random.nextInt(5)];
+    for (int i = 0; i < bytes.length; i++) {
+      bytes[i] = (byte) (random.nextInt(3) - 1);
+    }
+    return arena.allocate(bytes.length).copyFrom(MemorySegment.ofArray(bytes));
   }
 }

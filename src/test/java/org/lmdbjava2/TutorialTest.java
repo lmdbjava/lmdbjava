@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,11 +116,11 @@ public final class TutorialTest {
       // Txn is released or the next write. If you need data afterwards, you should
       // copy the bytes to your own memory.
       try (Txn txn = env.txnRead()) {
-        final MemorySegment found = db.get(txn, key);
+        final MemorySegment found = TestUtils.get(db, txn, key);
         assertThat(found).isNotNull();
 
-        // The Txn's val() is the value the last get found, pointing to LMDB memory
-        final MemorySegment fetchedVal = txn.val();
+        // The value found, pointing to LMDB memory
+        final MemorySegment fetchedVal = found;
         assertThat(fetchedVal.byteSize()).isEqualTo(val.byteSize());
 
         // Let's double-check the fetched value is correct
@@ -133,7 +132,7 @@ public final class TutorialTest {
 
       // Now if we try to fetch the deleted row, it won't be present
       try (Txn txn = env.txnRead()) {
-        assertThat(db.get(txn, key)).isNull();
+        assertThat(TestUtils.get(db, txn, key)).isNull();
       }
 
       env.close();
@@ -159,7 +158,7 @@ public final class TutorialTest {
         db.put(txn, key1, val);
 
         // We can read data too, even though this is a write Txn.
-        final MemorySegment found = db.get(txn, key1);
+        final MemorySegment found = TestUtils.get(db, txn, key1);
         assertThat(found).isNotNull();
 
         // An explicit commit is required, otherwise Txn.close() rolls it back.
@@ -170,7 +169,7 @@ public final class TutorialTest {
       final Txn rtx = env.txnRead();
 
       // Our read Txn can fetch key1 without problem, as it existed at Txn creation.
-      MemorySegment found = db.get(rtx, key1);
+      MemorySegment found = TestUtils.get(db, rtx, key1);
       assertThat(found).isNotNull();
 
       // Note that our main test thread holds the Txn. Only one Txn per thread is
@@ -190,7 +189,7 @@ public final class TutorialTest {
       es.awaitTermination(10, SECONDS);
 
       // Even though key2 has been committed, our read Txn still can't see it.
-      found = db.get(rtx, key2);
+      found = TestUtils.get(db, rtx, key2);
       assertThat(found).isNull();
 
       // To see key2, we could create a new Txn. But a reset/renew is much faster.
@@ -199,7 +198,7 @@ public final class TutorialTest {
       rtx.reset();
       // ... potentially long operation here ...
       rtx.renew();
-      found = db.get(rtx, key2);
+      found = TestUtils.get(db, rtx, key2);
       assertThat(found).isNotNull();
 
       // Don't forget to close the read Txn now we're completely finished. We could
@@ -330,11 +329,7 @@ public final class TutorialTest {
           }
         }
 
-        // Dbi.stream and Dbi.forEach iterate the same way. A stream holds a cursor, so it
-        // must be closed too; forEach closes its own.
-        try (Stream<KeyVal> stream = db.stream(txn)) {
-          assertThat(stream.count()).isEqualTo(2);
-        }
+        // Dbi.forEach iterates the same way, and closes its own cursor
         db.forEach(txn, e -> assertThat(e.keySize()).isEqualTo(Integer.BYTES));
       }
 

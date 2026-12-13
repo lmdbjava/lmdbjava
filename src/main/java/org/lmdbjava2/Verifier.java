@@ -195,7 +195,8 @@ public final class Verifier implements Callable<Long> {
     updateKey(forId);
     final MemorySegment fetchedValue;
     try {
-      fetchedValue = dbi.get(txn, MemorySegment.ofBuffer(key));
+      final Entry found = dbi.find(txn, MemorySegment.ofBuffer(key));
+      fetchedValue = found == null ? null : found.val();
     } catch (final LmdbException ex) {
       throw new IllegalStateException("DB get id=" + forId, ex);
     }

@@ -56,9 +56,32 @@
  * }
  * }</pre>
  *
- * <p>Use segments where the Foreign Function and Memory API is wanted, as for {@link
- * java.lang.foreign.MemorySegment#mismatch} or slicing, and the cost of one object per call does
- * not matter. Whichever way they are read, keys and values are valid only as their source
- * documents, and reading one after that may crash the JVM.
+ * <p>An entry also copies part of a key or value, and compares one with a segment through {@link
+ * org.lmdbjava2.Entry#keyMismatch} and {@link org.lmdbjava2.Entry#valMismatch}. Use segments where
+ * the rest of the Foreign Function and Memory API is wanted, such as slicing, and the cost of one
+ * object per call does not matter. Whichever way they are read, keys and values are valid only as
+ * their source documents, and reading one after that may crash the JVM.
+ *
+ * <h2>Writing without allocation</h2>
+ *
+ * <p>{@link org.lmdbjava2.Dbi#reserve} and {@link org.lmdbjava2.Cursor#reserve} reserve space in
+ * the memory map and return a {@link org.lmdbjava2.Reserved}, reused by the next reserve, to fill
+ * in place: there is no value to build first. {@link org.lmdbjava2.Dbi#putIfAbsent} stores a key or
+ * returns what is there in one search, and {@link org.lmdbjava2.Cursor#putMultiple} stores many
+ * fixed-size values of one key.
+ *
+ * <pre>{@code
+ * db.reserve(txn, key, 16).set(BE_LONG, 0, id).set(BE_LONG, 8, count);
+ *
+ * Entry existing = db.putIfAbsent(txn, key, val);
+ * if (existing != null) {
+ *   count = existing.val(BE_LONG, 8);
+ * }
+ * }</pre>
+ *
+ * <p>Keys are passed as segments of exactly the key's size. For keys of several sizes, keep one
+ * buffer per thread, allocated once from a shared arena such as {@link org.lmdbjava2.Env#arena()},
+ * and pass a slice of it: {@code buffer.asSlice(0, length)}. The JIT removes that slice when it
+ * does not escape.
  */
 package org.lmdbjava2;

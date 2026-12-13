@@ -377,7 +377,7 @@ public final class TxnTest {
       assertThat(txChild.getState()).isEqualTo(DONE);
     }
     try (Txn txn = env.txnRead()) {
-      assertThat(db.get(txn, bb(1))).isNull();
+      assertThat(TestUtils.get(db, txn, bb(1))).isNull();
     }
   }
 
@@ -394,7 +394,7 @@ public final class TxnTest {
       assertThat(txGrandchild.getState()).isEqualTo(DONE);
     }
     try (Txn txn = env.txnRead()) {
-      assertThat(db.get(txn, bb(1))).isNotNull();
+      assertThat(TestUtils.get(db, txn, bb(1))).isNotNull();
     }
   }
 
@@ -542,7 +542,7 @@ public final class TxnTest {
       txn.commit();
       try (Txn live = env.txnRead()) {
         assertThatThrownBy(txn::reset).isInstanceOf(NotReadyException.class);
-        assertThat(db.get(live, bb(1))).isNull();
+        assertThat(TestUtils.get(db, live, bb(1))).isNull();
       }
     }
   }

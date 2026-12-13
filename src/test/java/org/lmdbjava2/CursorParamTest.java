@@ -67,8 +67,7 @@ public final class CursorParamTest {
         c.put(bb(1), bb(2), PutFlagSet.of(MDB_NOOVERWRITE));
         c.put(bb(3), bb(4));
         c.put(bb(5), bb(6));
-        final MemorySegment valForKey7 = c.reserve(bb(7), BYTES);
-        valForKey7.set(JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN), 0, 8);
+        c.reserve(bb(7), BYTES).set(JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN), 0, 8);
 
         // check MDB_SET operations
         assertThat(c.get(bb(3), MDB_SET_KEY)).isTrue();

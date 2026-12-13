@@ -15,6 +15,7 @@
  */
 package org.lmdbjava2;
 
+import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava2.Dbi.KeyExistsException.MDB_KEYEXIST;
@@ -35,10 +36,8 @@ import static org.lmdbjava2.internal.Library.MV_DATA;
 import static org.lmdbjava2.internal.Library.MV_SIZE;
 
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
 import java.lang.ref.Reference;
 import org.lmdbjava2.internal.Library;
-import org.lmdbjava2.internal.Raw;
 import org.lmdbjava2.internal.SlotPool;
 
 /**
@@ -48,11 +47,12 @@ import org.lmdbjava2.internal.SlotPool;
  * gives it back in {@link #close()}. Always close a cursor. {@link #key()} and {@link #val()} are
  * the cursor's current entry, in the memory map.
  */
-public final class Cursor implements AutoCloseable, Entry {
+public final class Cursor extends Entry implements AutoCloseable {
 
   private boolean closed;
   private final boolean critical;
   private final SlotPool.Block block;
+  private Reserved reserved;
   private final long ptrCursor;
   private Txn txn;
   private final Env env;
@@ -235,9 +235,36 @@ public final class Cursor implements AutoCloseable, Entry {
     return critical;
   }
 
-  /** The address of the current key in the memory map, as LMDB last returned it. */
+  @Override
   long keyAddress() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return block.key.get(JAVA_LONG, MV_DATA);
+  }
+
+  @Override
+  long keyLength() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
+    return block.key.get(JAVA_LONG, MV_SIZE);
+  }
+
+  @Override
+  long valAddress() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
+    return block.val.get(JAVA_LONG, MV_DATA);
+  }
+
+  @Override
+  long valLength() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
+    return block.val.get(JAVA_LONG, MV_SIZE);
   }
 
   /** The value slot, for {@link CursorIterable.KeyVal}. */
@@ -248,17 +275,6 @@ public final class Cursor implements AutoCloseable, Entry {
   /** The key slot, for <code>mdb_cmp</code> against the current key. */
   MemorySegment keySlot() {
     return block.key;
-  }
-
-  /**
-   * Returns the current key. Each call creates a segment, which the JIT removes only if it does not
-   * escape: in a hot loop, {@link #keySize()}, {@link #key(ValueLayout.OfInt, long)} and the like
-   * read the key without one.
-   *
-   * @return the key, in the memory map
-   */
-  public MemorySegment key() {
-    return Library.data(block.key);
   }
 
   /**
@@ -343,56 +359,60 @@ public final class Cursor implements AutoCloseable, Entry {
   }
 
   /**
-   * Stores several fixed-size values of a key at once, with no flags. As in <code>org.lmdbjava
-   * </code>, <code>MDB_MULTIPLE</code> is not added, so with checks enabled this throws: use {@link
-   * #putMultiple(MemorySegment, MemorySegment, int, PutFlagSet)}.
+   * Stores several fixed-size values of a key at once, in a <code>MDB_DUPFIXED</code> database.
    *
    * @param key key
-   * @param val the values, end to end
-   * @param elements number of values in <code>val</code>
+   * @param vals the values, end to end, of at least <code>elementSize * count</code> bytes
+   * @param elementSize bytes in each value
+   * @param count number of values
+   * @return the number of values stored
    */
-  public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
-    putMultiple(key, val, elements, PutFlagSet.EMPTY);
+  public int putMultiple(
+      final MemorySegment key, final MemorySegment vals, final long elementSize, final int count) {
+    return putMultiple(key, vals, elementSize, count, PutFlagSet.EMPTY);
   }
 
   /**
    * Stores several fixed-size values of a key at once, in a <code>MDB_DUPFIXED</code> database.
    *
    * @param key key
-   * @param val the values, end to end
-   * @param elements number of values in <code>val</code>
-   * @param flags put flags, which must include <code>MDB_MULTIPLE</code>
+   * @param vals the values, end to end, of at least <code>elementSize * count</code> bytes
+   * @param elementSize bytes in each value
+   * @param count number of values
+   * @param flags put flags; <code>MDB_MULTIPLE</code> is added
+   * @return the number of values stored
    */
-  public void putMultiple(
+  public int putMultiple(
       final MemorySegment key,
-      final MemorySegment val,
-      final int elements,
+      final MemorySegment vals,
+      final long elementSize,
+      final int count,
       final PutFlagSet flags) {
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     if (SHOULD_CHECK) {
       requireNonNull(key);
-      requireNonNull(val);
+      requireNonNull(vals);
+      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
-      if (!putFlagSet.isSet(MDB_MULTIPLE)) {
-        throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
-      }
-      if (elements <= 0 || val.byteSize() % elements != 0) {
+      if (elementSize <= 0 || count <= 0 || vals.byteSize() < elementSize * count) {
         throw new IllegalArgumentException(
-            "The values' " + val.byteSize() + " bytes do not split into " + elements);
+            count + " values of " + elementSize + " bytes do not fit " + vals.byteSize());
       }
     }
     in(block.key, key);
-    // The first MDB_val holds one element's size and the data; the second the element count
-    in(block.val, val);
-    block.val.set(JAVA_LONG, MV_SIZE, val.byteSize() / elements);
-    block.vals.set(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE, elements);
-    final int rc = Library.mdb_cursor_put(ptrCursor, block.key, block.vals, putFlagSet.getMask());
+    // The first MDB_val holds one element's size and the data; the second the element count,
+    // which LMDB sets to the number stored
+    block.val.set(JAVA_LONG, MV_SIZE, elementSize);
+    block.val.set(ADDRESS, MV_DATA, vals);
+    block.vals.set(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE, count);
+    final int rc =
+        Library.mdb_cursor_put(ptrCursor, block.key, block.vals, flags.getMaskWith(MDB_MULTIPLE));
     Reference.reachabilityFence(key);
-    Reference.reachabilityFence(val);
+    Reference.reachabilityFence(vals);
     checkRc(rc);
+    return (int) block.vals.get(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE);
   }
 
   /**
@@ -415,43 +435,51 @@ public final class Cursor implements AutoCloseable, Entry {
   }
 
   /**
-   * Reserves space for a value, to be written before the transaction's next write.
+   * Reserves space for a value, written through the {@link Reserved} returned before the
+   * transaction's next write.
    *
    * @param key key
    * @param size bytes to reserve
-   * @return the reserved space, in the memory map
+   * @return the reserved space: this cursor's holder, reused by its next reserve
    */
-  public MemorySegment reserve(final MemorySegment key, final int size) {
+  public Reserved reserve(final MemorySegment key, final long size) {
     return reserve(key, size, PutFlagSet.EMPTY);
   }
 
   /**
-   * Reserves space for a value, to be written before the transaction's next write.
+   * Reserves space for a value, written through the {@link Reserved} returned before the
+   * transaction's next write.
    *
    * @param key key
    * @param size bytes to reserve
-   * @param flags put flags, or null for none; <code>MDB_RESERVE</code> is added
-   * @return the reserved space, in the memory map
+   * @param flags put flags; <code>MDB_RESERVE</code> is added
+   * @return the reserved space: this cursor's holder, reused by its next reserve
    */
-  public MemorySegment reserve(final MemorySegment key, final int size, final PutFlagSet flags) {
+  public Reserved reserve(final MemorySegment key, final long size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
+      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
+      if (size < 0) {
+        throw new IllegalArgumentException("Negative size " + size);
+      }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
-    if (SHOULD_CHECK && size < 0) {
-      throw new IllegalArgumentException("Negative size " + size);
-    }
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
-    final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    checkRc(Library.mdb_cursor_put(ptrCursor, block.key, block.val, flagsMask));
+    final int rc =
+        Library.mdb_cursor_put(ptrCursor, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
-    return val();
+    checkRc(rc);
+    Reserved r = reserved;
+    if (r == null) {
+      r = new Reserved();
+      reserved = r;
+    }
+    return r.at(block.val.get(JAVA_LONG, MV_DATA), size);
   }
 
   /**
@@ -476,221 +504,6 @@ public final class Cursor implements AutoCloseable, Entry {
     }
     checkRc(rc);
     return true;
-  }
-
-  /**
-   * Returns the current value. Each call creates a segment, which the JIT removes only if it does
-   * not escape: in a hot loop, {@link #valSize()}, {@link #val(ValueLayout.OfInt, long)} and the
-   * like read the value without one.
-   *
-   * @return the value, in the memory map
-   */
-  public MemorySegment val() {
-    return Library.data(block.val);
-  }
-
-  /**
-   * Returns the size of the current key, without creating a segment.
-   *
-   * @return size in bytes
-   */
-  public long keySize() {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return block.key.get(JAVA_LONG, MV_SIZE);
-  }
-
-  /**
-   * Reads a byte from the current key, without creating a segment.
-   *
-   * @param layout layout of the byte
-   * @param offset offset in the key
-   * @return the byte
-   */
-  public byte key(final ValueLayout.OfByte layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a short from the current key, without creating a segment. The layout gives the byte order
-   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
-   *
-   * @param layout layout of the short
-   * @param offset offset in the key
-   * @return the short
-   */
-  public short key(final ValueLayout.OfShort layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a int from the current key, without creating a segment. The layout gives the byte order
-   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
-   *
-   * @param layout layout of the int
-   * @param offset offset in the key
-   * @return the int
-   */
-  public int key(final ValueLayout.OfInt layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a long from the current key, without creating a segment. The layout gives the byte order
-   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
-   *
-   * @param layout layout of the long
-   * @param offset offset in the key
-   * @return the long
-   */
-  public long key(final ValueLayout.OfLong layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Copies the current key into a segment, without creating one for it.
-   *
-   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  public void copyKey(final MemorySegment dst, final long dstOffset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Copies the current key into an array, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  public void copyKey(final byte[] dst, final int dstOffset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Returns the size of the current value, without creating a segment.
-   *
-   * @return size in bytes
-   */
-  public long valSize() {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return block.val.get(JAVA_LONG, MV_SIZE);
-  }
-
-  /**
-   * Reads a byte from the current value, without creating a segment.
-   *
-   * @param layout layout of the byte
-   * @param offset offset in the value
-   * @return the byte
-   */
-  public byte val(final ValueLayout.OfByte layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a short from the current value, without creating a segment. The layout gives the byte
-   * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-   * aligned.
-   *
-   * @param layout layout of the short
-   * @param offset offset in the value
-   * @return the short
-   */
-  public short val(final ValueLayout.OfShort layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a int from the current value, without creating a segment. The layout gives the byte order
-   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
-   *
-   * @param layout layout of the int
-   * @param offset offset in the value
-   * @return the int
-   */
-  public int val(final ValueLayout.OfInt layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a long from the current value, without creating a segment. The layout gives the byte
-   * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-   * aligned.
-   *
-   * @param layout layout of the long
-   * @param offset offset in the value
-   * @return the long
-   */
-  public long val(final ValueLayout.OfLong layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Copies the current value into a segment, without creating one for it.
-   *
-   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  public void copyVal(final MemorySegment dst, final long dstOffset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Copies the current value into an array, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  public void copyVal(final byte[] dst, final int dstOffset) {
-    if (SHOULD_CHECK) {
-      checkNotClosed();
-    }
-    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
   private void checkNotClosed() {

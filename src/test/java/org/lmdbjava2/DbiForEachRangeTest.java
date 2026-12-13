@@ -32,13 +32,14 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.function.BiConsumer;
-import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
-import org.lmdbjava2.CursorIterable.KeyVal;
 
-/** Test {@link Dbi#stream(Txn, KeyRange)} against the {@code CursorIterableRangeTest} cases. */
-public final class DbiStreamRangeTest {
+/**
+ * Test {@link Dbi#forEach(Txn, KeyRange, EntryConsumer)} against the {@code
+ * CursorIterableRangeTest} cases.
+ */
+public final class DbiForEachRangeTest {
 
   @ParameterizedTest(name = "{index} => {0}: ({1}, {2})")
   @CsvFileSource(resources = "/CursorIterableRangeTest/testSignedComparator.csv")
@@ -190,9 +191,10 @@ public final class DbiStreamRangeTest {
           MemorySegment stop = parseKey(stopKey, keyLen, byteOrder);
 
           final KeyRange keyRange = new KeyRange(keyRangeType, start, stop);
-          try (Txn txn = env.txnRead();
-              Stream<KeyVal> stream = dbi.stream(txn, keyRange)) {
-            stream.forEach(
+          try (Txn txn = env.txnRead()) {
+            dbi.forEach(
+                txn,
+                keyRange,
                 kv -> {
                   try {
                     final long key = getLong(kv.key(), byteOrder);

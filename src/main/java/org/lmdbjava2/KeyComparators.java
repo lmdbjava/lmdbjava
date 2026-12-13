@@ -43,8 +43,12 @@ public final class KeyComparators {
    * @return the comparator (never null)
    */
   public static Comparator<MemorySegment> getComparator() {
-    return KeyComparators::compareLexicographically;
+    return LEXICOGRAPHIC;
   }
+
+  // One instance of each, so CursorIterable can recognise them and compare keys in place
+  static final Comparator<MemorySegment> LEXICOGRAPHIC = KeyComparators::compareLexicographically;
+  static final Comparator<MemorySegment> INTEGER_KEYS = KeyComparators::compareAsIntegerKeys;
 
   /**
    * Returns the comparator matching LMDB's key order for a database's flags.
@@ -61,9 +65,9 @@ public final class KeyComparators {
       throw new IllegalArgumentException("No Java comparator for " + DbiFlags.MDB_REVERSEKEY);
     }
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {
-      return KeyComparators::compareAsIntegerKeys;
+      return INTEGER_KEYS;
     }
-    return KeyComparators::compareLexicographically;
+    return LEXICOGRAPHIC;
   }
 
   /**

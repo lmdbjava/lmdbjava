@@ -483,7 +483,7 @@ public final class EnvTest {
               .setDbiFlags(DbiFlagSet.EMPTY)
               .open();
       try (Txn roTxn = roEnv.txnRead()) {
-        assertThat(roDb.get(roTxn, bb(1))).isNotNull();
+        assertThat(TestUtils.get(roDb, roTxn, bb(1))).isNotNull();
       }
     }
   }
@@ -532,7 +532,7 @@ public final class EnvTest {
       env.setMapSize(1024, ByteUnit.KIBIBYTES);
 
       try (Txn roTxn = env.txnRead()) {
-        final MemorySegment byteBuffer = db.get(roTxn, bb(1));
+        final MemorySegment byteBuffer = TestUtils.get(db, roTxn, bb(1));
         assertThat(byteBuffer).isNotNull();
         assertThat(getInt(byteBuffer)).isEqualTo(42);
       }

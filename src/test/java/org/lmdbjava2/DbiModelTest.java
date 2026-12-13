@@ -188,7 +188,7 @@ final class DbiModelTest {
 
   private void checkGet(final Txn txn, final byte[] key, final String at) {
     final NavigableSet<byte[]> vals = model.get(key);
-    final MemorySegment found = dbi.get(txn, in(key));
+    final MemorySegment found = TestUtils.get(dbi, txn, in(key));
     if (vals == null) {
       assertThat(found).as(at).isNull();
     } else {
@@ -220,8 +220,7 @@ final class DbiModelTest {
   private void reserveLarge(final Txn txn, final byte[] key) {
     final byte[] large = new byte[LARGE_VALUE];
     random.nextBytes(large);
-    final MemorySegment reserved = dbi.reserve(txn, in(key), large.length);
-    MemorySegment.copy(large, 0, reserved, JAVA_BYTE, 0, large.length);
+    dbi.reserve(txn, in(key), large.length).copyFrom(large, 0, 0, large.length);
     modelPut(key, large);
   }
 
@@ -322,7 +321,7 @@ final class DbiModelTest {
     try (CursorIterable iterable = dbi.iterate(txn)) {
       for (final CursorIterable.KeyVal kv : iterable) {
         final byte[] key = out(kv.key());
-        assertThat(out(dbi.get(txn, kv.key()))).isEqualTo(model.get(key).first());
+        assertThat(out(TestUtils.get(dbi, txn, kv.key()))).isEqualTo(model.get(key).first());
       }
     }
   }

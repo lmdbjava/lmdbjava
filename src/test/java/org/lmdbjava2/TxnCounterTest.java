@@ -189,7 +189,7 @@ final class TxnCounterTest {
                 running.countDown();
                 while (!stop.get()) {
                   try (Txn txn = env.txnRead()) {
-                    assertThat(getInt(db.get(txn, k))).isEqualTo(42);
+                    assertThat(getInt(TestUtils.get(db, txn, k))).isEqualTo(42);
                     reads.incrementAndGet();
                   } catch (final AlreadyClosedException expected) {
                     return;

@@ -129,9 +129,9 @@ final class SnapshotIsolationTest {
       final int to = random.nextInt(ACCOUNTS);
       final long amount = random.nextInt(100);
       try (Txn txn = env.txnWrite()) {
-        final long fromBalance = getLong(dbi.get(txn, account(key, from)));
+        final long fromBalance = getLong(TestUtils.get(dbi, txn, account(key, from)));
         dbi.put(txn, account(key, from), balance(val, fromBalance - amount));
-        final long toBalance = getLong(dbi.get(txn, account(key, to)));
+        final long toBalance = getLong(TestUtils.get(dbi, txn, account(key, to)));
         dbi.put(txn, account(key, to), balance(val, toBalance + amount));
         txn.commit();
       }
@@ -148,7 +148,7 @@ final class SnapshotIsolationTest {
           Thread.yield();
           long looked = 0;
           for (int a = 0; a < ACCOUNTS; a++) {
-            looked += getLong(dbi.get(txn, account(key, a)));
+            looked += getLong(TestUtils.get(dbi, txn, account(key, a)));
           }
           if (iterated != TOTAL || looked != TOTAL) {
             failures.add("iterated " + iterated + ", looked up " + looked);

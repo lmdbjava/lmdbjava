@@ -24,7 +24,6 @@ import static org.lmdbjava2.internal.Library.MV_DATA;
 import static org.lmdbjava2.internal.Library.MV_SIZE;
 
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
 import java.lang.ref.Reference;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -379,7 +378,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || KeyComparators.containsPrefix(cursor.key(), range.getStart());
+        return !prefixRange
+            || Raw.startsWith(cursor.keyAddress(), cursor.keyLength(), range.getStart());
       }
       final int c = rangeComparator.compareToStopKey();
       if (forward) {
@@ -395,7 +395,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * returned, not segments: {@link #key()} and {@link #val()} create a segment on each call, and
    * the other accessors read without one.
    */
-  public static final class KeyVal implements Entry {
+  public static final class KeyVal extends Entry {
 
     private long keyAddress;
     private long keySize;
@@ -404,184 +404,24 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     KeyVal() {}
 
-    /**
-     * Returns the key, in the memory map. Each call creates a segment, which the JIT removes only
-     * if it does not escape: in a hot loop, {@link #keySize()}, {@link #key(ValueLayout.OfInt,
-     * long)} and the like read the key without one.
-     *
-     * @return key
-     */
-    public MemorySegment key() {
-      return Library.segment(keyAddress, keySize);
+    @Override
+    long keyAddress() {
+      return keyAddress;
     }
 
-    /**
-     * Returns the value, in the memory map. Each call creates a segment, which the JIT removes only
-     * if it does not escape: in a hot loop, {@link #valSize()}, {@link #val(ValueLayout.OfInt,
-     * long)} and the like read the value without one.
-     *
-     * @return value
-     */
-    public MemorySegment val() {
-      return Library.segment(valAddress, valSize);
-    }
-
-    /**
-     * Returns the size of the current key, without creating a segment.
-     *
-     * @return size in bytes
-     */
-    public long keySize() {
+    @Override
+    long keyLength() {
       return keySize;
     }
 
-    /**
-     * Reads a byte from the current key, without creating a segment.
-     *
-     * @param layout layout of the byte
-     * @param offset offset in the key
-     * @return the byte
-     */
-    public byte key(final ValueLayout.OfByte layout, final long offset) {
-      return Raw.get(layout, keyAddress, keySize, offset);
+    @Override
+    long valAddress() {
+      return valAddress;
     }
 
-    /**
-     * Reads a short from the current key, without creating a segment. The layout gives the byte
-     * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the short
-     * @param offset offset in the key
-     * @return the short
-     */
-    public short key(final ValueLayout.OfShort layout, final long offset) {
-      return Raw.get(layout, keyAddress, keySize, offset);
-    }
-
-    /**
-     * Reads a int from the current key, without creating a segment. The layout gives the byte order
-     * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the int
-     * @param offset offset in the key
-     * @return the int
-     */
-    public int key(final ValueLayout.OfInt layout, final long offset) {
-      return Raw.get(layout, keyAddress, keySize, offset);
-    }
-
-    /**
-     * Reads a long from the current key, without creating a segment. The layout gives the byte
-     * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the long
-     * @param offset offset in the key
-     * @return the long
-     */
-    public long key(final ValueLayout.OfLong layout, final long offset) {
-      return Raw.get(layout, keyAddress, keySize, offset);
-    }
-
-    /**
-     * Copies the current key into a segment, without creating one for it.
-     *
-     * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-     * @param dstOffset offset in the destination
-     */
-    public void copyKey(final MemorySegment dst, final long dstOffset) {
-      Raw.copy(keyAddress, keySize, dst, dstOffset);
-    }
-
-    /**
-     * Copies the current key into an array, without creating a segment for it.
-     *
-     * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-     * @param dstOffset offset in the destination
-     */
-    public void copyKey(final byte[] dst, final int dstOffset) {
-      Raw.copy(keyAddress, keySize, dst, dstOffset);
-    }
-
-    /**
-     * Returns the size of the current value, without creating a segment.
-     *
-     * @return size in bytes
-     */
-    public long valSize() {
+    @Override
+    long valLength() {
       return valSize;
-    }
-
-    /**
-     * Reads a byte from the current value, without creating a segment.
-     *
-     * @param layout layout of the byte
-     * @param offset offset in the value
-     * @return the byte
-     */
-    public byte val(final ValueLayout.OfByte layout, final long offset) {
-      return Raw.get(layout, valAddress, valSize, offset);
-    }
-
-    /**
-     * Reads a short from the current value, without creating a segment. The layout gives the byte
-     * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the short
-     * @param offset offset in the value
-     * @return the short
-     */
-    public short val(final ValueLayout.OfShort layout, final long offset) {
-      return Raw.get(layout, valAddress, valSize, offset);
-    }
-
-    /**
-     * Reads a int from the current value, without creating a segment. The layout gives the byte
-     * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the int
-     * @param offset offset in the value
-     * @return the int
-     */
-    public int val(final ValueLayout.OfInt layout, final long offset) {
-      return Raw.get(layout, valAddress, valSize, offset);
-    }
-
-    /**
-     * Reads a long from the current value, without creating a segment. The layout gives the byte
-     * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
-     * aligned.
-     *
-     * @param layout layout of the long
-     * @param offset offset in the value
-     * @return the long
-     */
-    public long val(final ValueLayout.OfLong layout, final long offset) {
-      return Raw.get(layout, valAddress, valSize, offset);
-    }
-
-    /**
-     * Copies the current value into a segment, without creating one for it.
-     *
-     * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-     * @param dstOffset offset in the destination
-     */
-    public void copyVal(final MemorySegment dst, final long dstOffset) {
-      Raw.copy(valAddress, valSize, dst, dstOffset);
-    }
-
-    /**
-     * Copies the current value into an array, without creating a segment for it.
-     *
-     * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-     * @param dstOffset offset in the destination
-     */
-    public void copyVal(final byte[] dst, final int dstOffset) {
-      Raw.copy(valAddress, valSize, dst, dstOffset);
     }
 
     void set(final MemorySegment keySlot, final MemorySegment valSlot) {
@@ -609,12 +449,23 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     @Override
     public int compareToStartKey() {
-      return comparator.compare(cursor.key(), start);
+      return compare(start);
     }
 
     @Override
     public int compareToStopKey() {
-      return comparator.compare(cursor.key(), stop);
+      return compare(stop);
+    }
+
+    private int compare(final MemorySegment key) {
+      // LMDB's own orders compare the cursor's key in place; any other comparator takes a segment
+      if (comparator == KeyComparators.LEXICOGRAPHIC) {
+        return Raw.compareLexicographically(cursor.keyAddress(), cursor.keyLength(), key);
+      }
+      if (comparator == KeyComparators.INTEGER_KEYS) {
+        return Raw.compareAsIntegerKeys(cursor.keyAddress(), cursor.keyLength(), key);
+      }
+      return comparator.compare(cursor.key(), key);
     }
 
     @Override
