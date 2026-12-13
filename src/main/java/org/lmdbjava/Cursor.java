@@ -52,11 +52,11 @@ public final class Cursor<T> implements AutoCloseable {
   private Txn<T> txn;
   private final Env<T> env;
 
-  Cursor(final long ptr, final Txn<T> txn, final Env<T> env) {
+  Cursor(final long ptr, final Txn<T> txn, final Env<T> env, final KeyVal<T> kv) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
-    this.kv = txn.newKeyVal();
+    this.kv = kv;
     this.env = env;
   }
 

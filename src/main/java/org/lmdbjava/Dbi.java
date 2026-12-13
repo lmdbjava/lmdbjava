@@ -524,9 +524,17 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final Pointer cursorSlot = outSlot();
-    checkRc(LIB.mdb_cursor_open(txn.pointer(), handle, cursorSlot));
-    return new Cursor<>(cursorSlot.getAddress(0), txn, env);
+    // The new cursor's KeyVal holds direct memory, so its key slot receives the MDB_cursor*
+    // without jnr-ffi copying a heap out slot back, as Txn does for mdb_txn_begin.
+    final KeyVal<T> kv = txn.newKeyVal();
+    final Pointer cursorSlot = kv.pointerKey();
+    try {
+      checkRc(LIB.mdb_cursor_open(txn.pointer(), handle, cursorSlot));
+    } catch (final RuntimeException e) {
+      kv.close();
+      throw e;
+    }
+    return new Cursor<>(cursorSlot.getAddress(0), txn, env, kv);
   }
 
   /**
