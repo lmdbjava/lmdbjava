@@ -102,9 +102,46 @@ jobs:
           name: surefire-lmdb-1-${{ matrix.os }}
           path: target/surefire-reports
 
+  musl-checks:
+    name: LMDB ${{ matrix.lmdb }} on musl ${{ matrix.os }}
+    needs: [build]
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04-arm]
+        lmdb: [0.9.38-2, 1.0.4-1]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      # Restores the Maven repository the other jobs on this runner use, for the container to share
+      - name: Set up Java and Maven
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 25
+          cache: maven
+
+      # JavaScript actions cannot run inside an Alpine container on arm64, so run Maven in one
+      - name: Test in Alpine
+        run: >
+          mkdir -p ~/.m2/repository &&
+          docker run --rm -v "$PWD":/src -v ~/.m2:/root/.m2 -w /src maven:3-eclipse-temurin-25-alpine
+          mvn -B test -Dlmdbjava-native.version=${{ matrix.lmdb }} -DverificationSeconds=10
+
+      - name: Upload Surefire reports on test failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-musl-${{ matrix.lmdb }}-${{ matrix.os }}
+          path: target/surefire-reports
+
   deploy:
     name: Deploy to Central Portal
-    needs: [build, compatibility-checks, lmdb-1-checks]
+    needs: [build, compatibility-checks, lmdb-1-checks, musl-checks]
     if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
     runs-on: ubuntu-latest
 
