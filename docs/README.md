@@ -9,5 +9,5 @@ These pages help new users understand LMDB and how to use it from Java through l
 * [Storage Efficiency](storage-efficiency.md)
 * [Deployment](deployment.md)
 * [Useful Resources](useful-resources.md)
-
-A guide to migrating from the `org.lmdbjava` library will follow.
+* [Migrating from LmdbJava](migrating-from-lmdbjava.md)
+* [Performance](performance.md), compared with LmdbJava

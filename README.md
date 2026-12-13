@@ -27,7 +27,8 @@
 * Stock, officially released LMDB C code; runs on LMDB 0.9 and 1.x
 
 The existing `org.lmdbjava:lmdbjava` library carries on in maintenance. LmdbJava2 is a
-separate library, not a compatibility layer: a migration guide from LmdbJava will follow.
+separate library, not a compatibility layer: see [Migrating from LmdbJava](docs/migrating-from-lmdbjava.md)
+and how the two [compare in performance](docs/performance.md).
 
 ### Getting started
 
@@ -48,7 +49,8 @@ static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDI
 try (Arena arena = Arena.ofShared()) {
   Env env = Env.create(arena).setMapSize(64, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir);
   Dbi db = env.createDbi().setDbName("counts").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-  MemorySegment key = arena.allocateFrom("apples");
+  // The key's UTF-8 bytes: allocateFrom("apples") would add a terminating zero
+  MemorySegment key = arena.allocateFrom(JAVA_BYTE, "apples".getBytes(UTF_8));
 
   // Writes go through a write transaction, committed once for many writes
   try (Txn txn = env.txnWrite()) {
