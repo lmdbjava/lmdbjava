@@ -650,9 +650,7 @@ public final class Env implements AutoCloseable {
       // Checked once here, on the pool's first block, which transactions reuse: an environment's
       // transactions may run on any thread
       final SlotPool slots = new SlotPool(arena);
-      final SlotPool.Block probe = slots.take();
-      slots.give(probe);
-      if (!probe.out.isAccessibleBy(new Thread(() -> {}))) {
+      if (!slots.isShared()) {
         throw new IllegalArgumentException(
             "The arena must be shared: Arena.ofShared(), Arena.global() or Arena.ofAuto()");
       }

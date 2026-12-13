@@ -48,6 +48,8 @@ public final class SlotPool {
   private static final long INDEX_MASK = 0xFFFF_FFFFL;
 
   private final Arena arena;
+  // The first block as the arena allocated it, with the arena's scope, for isShared
+  private MemorySegment firstOwned;
   // High 32 bits: version; low 32 bits: top block's index + 1, or 0 when empty
   private final AtomicLong head = new AtomicLong();
   private volatile Block[] blocks = new Block[16];
@@ -99,6 +101,19 @@ public final class SlotPool {
   }
 
   /**
+   * Returns whether the arena's memory can be used from any thread, as the slots are used from
+   * whichever thread a transaction or cursor runs on. Allocates the first block if there is none.
+   *
+   * @return false if the arena is confined to one thread
+   */
+  public synchronized boolean isShared() {
+    if (firstOwned == null) {
+      give(allocate());
+    }
+    return firstOwned.isAccessibleBy(new Thread(() -> {}));
+  }
+
+  /**
    * Returns how many blocks the pool has allocated, whether in use or free.
    *
    * @return the number of blocks allocated
@@ -108,7 +123,17 @@ public final class SlotPool {
   }
 
   private synchronized Block allocate() {
-    final Block block = new Block(arena.allocate(BLOCK_BYTES, 8), count);
+    // The arena owns the memory and frees it when it closes, but the slots are used through a
+    // global-scope view of it. A segment of a shared arena checks the arena's state on every access
+    // and every downcall it is passed to, which all threads then contend on; the environment's
+    // arena outlives every use of its slots, so the view needs no check. Each block has a cache
+    // line
+    // of its own, so threads holding neighbouring blocks do not share one.
+    final MemorySegment owned = arena.allocate(BLOCK_BYTES, BLOCK_BYTES);
+    if (firstOwned == null) {
+      firstOwned = owned;
+    }
+    final Block block = new Block(Library.segment(owned.address(), BLOCK_BYTES), count);
     final Block[] current = blocks;
     final Block[] next = count < current.length ? current : Arrays.copyOf(current, count * 2);
     next[count++] = block;
