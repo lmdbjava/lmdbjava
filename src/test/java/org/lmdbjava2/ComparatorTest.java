@@ -24,9 +24,8 @@ import static org.lmdbjava2.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava2.ComparatorResult.LESS_THAN;
 import static org.lmdbjava2.TestUtils.ARENA;
 
-import com.google.common.primitives.SignedBytes;
-import com.google.common.primitives.UnsignedBytes;
 import java.lang.foreign.MemorySegment;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -61,8 +60,8 @@ public final class ComparatorTest {
           Arguments.argumentSet("StringRunner", new StringRunner()),
           Arguments.argumentSet("NativeSegmentRunner", new NativeSegmentRunner()),
           Arguments.argumentSet("SlicedSegmentRunner", new SlicedSegmentRunner()),
-          Arguments.argumentSet("GuavaUnsignedBytes", new GuavaUnsignedBytes()),
-          Arguments.argumentSet("GuavaSignedBytes", new GuavaSignedBytes()));
+          Arguments.argumentSet("ArraysCompareUnsigned", new ArraysCompareUnsigned()),
+          Arguments.argumentSet("ArraysCompare", new ArraysCompare()));
     }
   }
 
@@ -182,23 +181,21 @@ public final class ComparatorTest {
     }
   }
 
-  /** Tests using Guava's {@link SignedBytes} comparator. */
-  private static final class GuavaSignedBytes implements ComparatorRunner {
+  /** Tests using {@link Arrays#compare(byte[], byte[])}, which compares signed bytes. */
+  private static final class ArraysCompare implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<byte[]> c = SignedBytes.lexicographicalComparator();
-      return c.compare(o1, o2);
+      return Arrays.compare(o1, o2);
     }
   }
 
-  /** Tests using Guava's {@link UnsignedBytes} comparator. */
-  private static final class GuavaUnsignedBytes implements ComparatorRunner {
+  /** Tests using {@link Arrays#compareUnsigned(byte[], byte[])}. */
+  private static final class ArraysCompareUnsigned implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<byte[]> c = UnsignedBytes.lexicographicalComparator();
-      return c.compare(o1, o2);
+      return Arrays.compareUnsigned(o1, o2);
     }
   }
 

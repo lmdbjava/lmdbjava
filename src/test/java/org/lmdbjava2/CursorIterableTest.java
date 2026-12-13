@@ -49,9 +49,9 @@ import static org.lmdbjava2.TestUtils.DB_4;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 
-import com.google.common.primitives.UnsignedBytes;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
@@ -289,11 +289,11 @@ public final class CursorIterableTest {
   }
 
   @Test
-  void openClosedBackwardTestWithGuava() {
-    final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
+  void openClosedBackwardTestWithArraysCompareUnsigned() {
+    final Comparator<byte[]> unsigned = Arrays::compareUnsigned;
     final Comparator<MemorySegment> comparator =
         (bb1, bb2) -> {
-          return guava.compare(bb1.toArray(JAVA_BYTE), bb2.toArray(JAVA_BYTE));
+          return unsigned.compare(bb1.toArray(JAVA_BYTE), bb2.toArray(JAVA_BYTE));
         };
     final Dbi guavaDbi =
         env.createDbi()

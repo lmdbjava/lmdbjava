@@ -14,23 +14,19 @@ limitations under the License.
 
 ---
 
-The LmdbJava project distribution JAR file includes a distribution of [LMDB](https://www.symas.com/mdb), which is licensed under the [OpenLDAP Public License](https://www.openldap.org/software/release/license.html).
+LmdbJava2 depends on `org.lmdbjava:native`, whose JAR includes a distribution of [LMDB](https://www.symas.com/mdb), which is licensed under the [OpenLDAP Public License](https://www.openldap.org/software/release/license.html).
 
 ---
 
 # Dependencies
 
-LmdbJava uses the following libraries.
+LmdbJava2 uses the following libraries. Only `org.lmdbjava:native` is a runtime dependency; the
+others are used by its tests.
 All license files can also be found in the `licenses` directory in the root of this repository.
 
 | Dependency | License |
 |-------------|----------|
-| `com.github.jnr:jnr-constants` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `com.github.jnr:jnr-ffi` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `com.google.guava:guava` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `com.jakewharton.byteunits:byteunits` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `io.netty:netty-buffer` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `junit:junit` | [Eclipse Public License 1.0](https://www.eclipse.org/org/documents/epl-v10.html) |
-| `org.agrona:agrona` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
-| `org.hamcrest:hamcrest` | [BSD 3-Clause License](https://opensource.org/license/bsd-3-clause) |
-| `org.mockito:mockito-inline` | [MIT License](https://opensource.org/license/mit) |
+| `org.lmdbjava:native` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0), with LMDB under the [OpenLDAP Public License](https://www.openldap.org/software/release/license.html) |
+| `org.assertj:assertj-core` | [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0) |
+| `org.junit.jupiter:junit-jupiter-api` | [Eclipse Public License 2.0](https://www.eclipse.org/legal/epl-2.0/) |
+| `org.junit.jupiter:junit-jupiter-params` | [Eclipse Public License 2.0](https://www.eclipse.org/legal/epl-2.0/) |

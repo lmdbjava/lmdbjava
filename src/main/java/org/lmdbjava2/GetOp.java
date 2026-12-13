@@ -16,7 +16,7 @@
 package org.lmdbjava2;
 
 /**
- * Flags for use when performing a {@link Cursor#get(java.lang.Object, org.lmdbjava.GetOp)}.
+ * Flags for use when performing a {@link Cursor#get(java.lang.foreign.MemorySegment, GetOp)}.
  *
  * <p>Unlike most other LMDB enums, this enum is not bit masked.
  */

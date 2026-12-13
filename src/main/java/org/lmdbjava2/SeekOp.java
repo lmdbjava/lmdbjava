@@ -16,7 +16,7 @@
 package org.lmdbjava2;
 
 /**
- * Flags for use when performing a {@link Cursor#seek(org.lmdbjava.SeekOp)}.
+ * Flags for use when performing a {@link Cursor#seek(SeekOp)}.
  *
  * <p>Unlike most other LMDB enums, this enum is not bit masked.
  */

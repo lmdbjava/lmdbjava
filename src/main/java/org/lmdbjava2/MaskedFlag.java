@@ -98,7 +98,7 @@ public interface MaskedFlag {
   /**
    * Indicates whether the passed flag has the relevant masked flag high.
    *
-   * @param flags to evaluate (usually produced by {@link #mask(org.lmdbjava.MaskedFlag...)}
+   * @param flags to evaluate (usually produced by {@link #mask(MaskedFlag...)}
    * @param test the flag being sought (required)
    * @return true if set.
    */

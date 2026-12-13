@@ -53,11 +53,11 @@ import static org.lmdbjava2.TestUtils.getNativeIntOrLong;
 import static org.lmdbjava2.TestUtils.getNativeLong;
 import static org.lmdbjava2.TestUtils.getString;
 
-import com.google.common.primitives.UnsignedBytes;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
@@ -415,11 +415,11 @@ public final class CursorIterableIntegerKeyTest {
   }
 
   @Test
-  public void openClosedBackwardTestWithGuava() {
-    final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
+  public void openClosedBackwardTestWithArraysCompareUnsigned() {
+    final Comparator<byte[]> unsigned = Arrays::compareUnsigned;
     final Comparator<MemorySegment> comparator =
         (bb1, bb2) -> {
-          return guava.compare(bb1.toArray(JAVA_BYTE), bb2.toArray(JAVA_BYTE));
+          return unsigned.compare(bb1.toArray(JAVA_BYTE), bb2.toArray(JAVA_BYTE));
         };
     final Dbi guavaDbi =
         env.createDbi()
