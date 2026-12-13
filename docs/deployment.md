@@ -20,6 +20,22 @@ The following sub-sections are only needed if any of these is true:
 
 ## LMDB Native Library
 
+### Platforms
+
+The JAR embeds LMDB for each platform below. [Continuous integration](https://github.com/lmdbjava/lmdbjava/actions)
+runs the full test suite with LMDB 0.9 on the Java versions ticked, and with LMDB 1.x on Java 25.
+
+| Platform              | Java 8 | Java 11 | Java 17 | Java 21 | Java 25 |
+|-----------------------|:------:|:-------:|:-------:|:-------:|:-------:|
+| Linux x86_64 (glibc)  |   ✓    |    ✓    |    ✓    |    ✓    |    ✓    |
+| Linux aarch64 (glibc) |   ✓    |    ✓    |    ✓    |    ✓    |    ✓    |
+| Linux x86_64 (musl)   |        |         |         |         |    ✓    |
+| Linux aarch64 (musl)  |        |         |         |         |    ✓    |
+| macOS x86_64          |        |         |         |         |         |
+| macOS aarch64         |   ✓    |    ✓    |    ✓    |    ✓    |    ✓    |
+| Windows x86_64        |   ✓    |    ✓    |    ✓    |    ✓    |    ✓    |
+| Windows aarch64       |        |         |    ✓    |    ✓    |    ✓    |
+
 ### Default Behaviour
 
 If you do nothing, by default LmdbJava will extract an LMDB native library from its JAR (appropriate to the platform) into a temporary file prefixed with `lmdbjava-native-library-`.
