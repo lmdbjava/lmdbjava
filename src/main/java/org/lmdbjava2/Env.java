@@ -556,13 +556,8 @@ public final class Env implements AutoCloseable {
     return name == null ? null : new String(name, StandardCharsets.ISO_8859_1);
   }
 
-  /**
-   * Returns the arena this environment was created with, which holds its native memory and outlives
-   * it. It is shared, so it suits buffers reused across calls, such as a key buffer per thread.
-   *
-   * @return the arena
-   */
-  public Arena arena() {
+  /** The arena callback comparator stubs are allocated in, which outlives this environment. */
+  Arena arena() {
     return arena;
   }
 

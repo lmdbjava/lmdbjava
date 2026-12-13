@@ -80,8 +80,10 @@
  * }</pre>
  *
  * <p>Keys are passed as segments of exactly the key's size. For keys of several sizes, keep one
- * buffer per thread, allocated once from a shared arena such as {@link org.lmdbjava2.Env#arena()},
- * and pass a slice of it: {@code buffer.asSlice(0, length)}. The JIT removes that slice when it
- * does not escape.
+ * buffer per thread and pass a slice of it, {@code buffer.asSlice(0, length)}, which the JIT
+ * removes when it does not escape. Allocate the buffer from an arena that frees it when the thread
+ * is done with it, such as {@link java.lang.foreign.Arena#ofAuto()} or one the thread closes: a
+ * buffer from a shared arena that outlives its thread is never freed, so many short-lived threads
+ * would leak native memory.
  */
 package org.lmdbjava2;

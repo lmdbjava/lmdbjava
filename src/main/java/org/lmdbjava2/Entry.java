@@ -22,7 +22,7 @@ import org.lmdbjava2.internal.Raw;
 
 /**
  * A key and value, read where they lie: the current entry of a {@link Cursor}, an entry of a {@link
- * CursorIterable}, or what {@link Dbi#find(Txn, MemorySegment)} found.
+ * CursorIterable}, or what {@link Dbi#find(Txn, MemorySegment)} or {@link Dbi#putIfAbsent} found.
  *
  * <p>{@link #key()} and {@link #val()} return segments, which work with the whole Foreign Function
  * and Memory API but are new objects on each call. The other methods read, copy or compare the key
@@ -30,13 +30,15 @@ import org.lmdbjava2.internal.Raw;
  * reading without allocation.
  *
  * <p>Values, and keys that LMDB returns, lie in its memory map. A key is the caller's own memory
- * where LMDB only reads it: after {@link Dbi#find}, and after a cursor's {@link GetOp#MDB_SET}, put
- * or reserve. What is read is valid only for as long as its source documents:
+ * where LMDB only reads it: after {@link Dbi#find} and {@link Dbi#putIfAbsent}, and after a
+ * cursor's {@link GetOp#MDB_SET}, put or reserve. What is read is valid only for as long as its
+ * source documents:
  *
  * <ul>
  *   <li>a cursor: until it moves, is closed or renewed, or its transaction ends;
  *   <li>a {@link CursorIterable} entry: until the iterator moves on;
- *   <li>what {@link Dbi#find} found: until the next call through the transaction, or its end.
+ *   <li>what {@link Dbi#find} or {@link Dbi#putIfAbsent} found: until the next call through the
+ *       transaction, or its end.
  * </ul>
  *
  * <p>In a write transaction any write also ends it. A read beyond that may crash the JVM. The

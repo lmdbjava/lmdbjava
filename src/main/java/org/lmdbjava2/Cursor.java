@@ -44,8 +44,12 @@ import org.lmdbjava2.internal.SlotPool;
  * A cursor over a database, opened with {@link Dbi#openCursor(Txn)}.
  *
  * <p>A cursor borrows a block of native slots from its environment's pool while it is open, and
- * gives it back in {@link #close()}. Always close a cursor. {@link #key()} and {@link #val()} are
- * the cursor's current entry, in the memory map.
+ * gives it back in {@link #close()}. Always close a cursor.
+ *
+ * <p>As an {@link Entry}, a cursor reads what its last call left in its slots. After a move or get
+ * that is the entry at its position, in the memory map. After a write it is what that call passed
+ * or LMDB returned: the caller's key after a put or reserve, the reserved space after a reserve,
+ * and after {@link #putMultiple} the caller's values. Move the cursor to read what is stored.
  */
 public final class Cursor extends Entry implements AutoCloseable {
 
@@ -379,7 +383,8 @@ public final class Cursor extends Entry implements AutoCloseable {
    * @param vals the values, end to end, of at least <code>elementSize * count</code> bytes
    * @param elementSize bytes in each value
    * @param count number of values
-   * @param flags put flags; <code>MDB_MULTIPLE</code> is added
+   * @param flags put flags, or null for none; not <code>MDB_RESERVE</code>; <code>MDB_MULTIPLE
+   *     </code> is added
    * @return the number of values stored
    */
   public int putMultiple(
@@ -391,16 +396,20 @@ public final class Cursor extends Entry implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(vals);
-      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
       txn.checkWritesAllowed();
-      if (elementSize <= 0 || count <= 0 || vals.byteSize() < elementSize * count) {
+      // Divide rather than multiply, which could overflow
+      if (elementSize <= 0 || count <= 0 || elementSize > vals.byteSize() / count) {
         throw new IllegalArgumentException(
             count + " values of " + elementSize + " bytes do not fit " + vals.byteSize());
       }
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException(MDB_RESERVE + " cannot store several values");
+      }
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
     // The first MDB_val holds one element's size and the data; the second the element count,
     // which LMDB sets to the number stored
@@ -408,7 +417,8 @@ public final class Cursor extends Entry implements AutoCloseable {
     block.val.set(ADDRESS, MV_DATA, vals);
     block.vals.set(JAVA_LONG, MDB_VAL.byteSize() + MV_SIZE, count);
     final int rc =
-        Library.mdb_cursor_put(ptrCursor, block.key, block.vals, flags.getMaskWith(MDB_MULTIPLE));
+        Library.mdb_cursor_put(
+            ptrCursor, block.key, block.vals, putFlagSet.getMaskWith(MDB_MULTIPLE));
     Reference.reachabilityFence(key);
     Reference.reachabilityFence(vals);
     checkRc(rc);
@@ -452,13 +462,13 @@ public final class Cursor extends Entry implements AutoCloseable {
    *
    * @param key key
    * @param size bytes to reserve
-   * @param flags put flags; <code>MDB_RESERVE</code> is added
+   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
+   *     </code> is added
    * @return the reserved space: this cursor's holder, reused by its next reserve
    */
   public Reserved reserve(final MemorySegment key, final long size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
-      requireNonNull(flags);
       env.checkNotClosed();
       checkNotClosed();
       txn.checkReady();
@@ -466,12 +476,17 @@ public final class Cursor extends Entry implements AutoCloseable {
       if (size < 0) {
         throw new IllegalArgumentException("Negative size " + size);
       }
+      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
+      }
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     in(block.key, key);
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int rc =
-        Library.mdb_cursor_put(ptrCursor, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
+        Library.mdb_cursor_put(
+            ptrCursor, block.key, block.val, putFlagSet.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
     checkRc(rc);
     Reserved r = reserved;

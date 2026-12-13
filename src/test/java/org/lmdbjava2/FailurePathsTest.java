@@ -183,6 +183,33 @@ public final class FailurePathsTest {
   }
 
   @Test
+  void putMultipleRejectsSizesThatOverflowAndReserve() {
+    try (Txn txn = env.txnWrite();
+        Cursor cursor = db.openCursor(txn)) {
+      final MemorySegment eight = arena.allocate(8);
+      assertThatThrownBy(() -> cursor.putMultiple(bb(2), eight, Long.MAX_VALUE / 2 + 1, 2))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(
+              () -> cursor.putMultiple(bb(2), eight, 4, 2, PutFlagSet.of(PutFlags.MDB_RESERVE)))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void reserveRejectsMultipleAndTakesNullFlags() {
+    try (Txn txn = env.txnWrite()) {
+      assertThatThrownBy(() -> db.reserve(txn, bb(2), 4, MDB_MULTIPLE))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(db.reserve(txn, bb(2), 4, null).size()).isEqualTo(4);
+      try (Cursor cursor = db.openCursor(txn)) {
+        assertThatThrownBy(() -> cursor.reserve(bb(3), 4, MDB_MULTIPLE))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(cursor.reserve(bb(3), 4, null).size()).isEqualTo(4);
+      }
+    }
+  }
+
+  @Test
   void reserveRejectsANegativeSize() {
     try (Txn txn = env.txnWrite()) {
       assertThatThrownBy(() -> db.reserve(txn, bb(2), -1))

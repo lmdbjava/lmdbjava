@@ -455,8 +455,9 @@ public final class Txn implements AutoCloseable {
   }
 
   /**
-   * What {@link Dbi#find} found: it reads this transaction's slots, so it holds the result until
-   * the next call through the transaction. The key is the caller's, as LMDB does not write it back.
+   * What {@link Dbi#find} or {@link Dbi#putIfAbsent} found: it reads this transaction's slots, so
+   * it holds the result until the next call through the transaction. The key is the caller's, as
+   * LMDB does not write it back.
    */
   static final class Found extends Entry {
 

@@ -615,7 +615,8 @@ public final class Dbi {
    * @param txn read-write transaction
    * @param key key
    * @param size bytes to reserve
-   * @param flags put flags; <code>MDB_RESERVE</code> is added
+   * @param flags put flags, or null for none; not <code>MDB_MULTIPLE</code>; <code>MDB_RESERVE
+   *     </code> is added
    * @return the reserved space: the transaction's holder, reused by its next reserve
    */
   public Reserved reserve(
@@ -623,24 +624,24 @@ public final class Dbi {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
-      requireNonNull(flags);
       env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
       if (size < 0) {
         throw new IllegalArgumentException("Negative size " + size);
       }
-      if (flags.isSet(MDB_MULTIPLE)) {
+      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Use Cursor.putMultiple for " + MDB_MULTIPLE);
       }
     }
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final SlotPool.Block block = txn.block();
     in(block.key, key);
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int rc =
         Library.mdb_put(
-            txn.pointer(), handle, block.key, block.val, flags.getMaskWith(MDB_RESERVE));
+            txn.pointer(), handle, block.key, block.val, putFlagSet.getMaskWith(MDB_RESERVE));
     Reference.reachabilityFence(key);
     checkRc(rc);
     return txn.reserved().at(block.val.get(JAVA_LONG, MV_DATA), size);

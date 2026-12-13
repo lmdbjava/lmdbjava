@@ -471,6 +471,9 @@ public final class CursorTest {
         Cursor c = db.openCursor(txn)) {
       assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount)).isEqualTo(elemCount);
       assertThat(c.count()).isEqualTo((long) elemCount);
+      // Null flags are none, as for put
+      assertThat(c.putMultiple(k, values, Integer.BYTES, elemCount, null)).isEqualTo(elemCount);
+      assertThat(c.count()).isEqualTo((long) elemCount);
     }
   }
 
