@@ -224,7 +224,7 @@ Each flag enum is also a set of one, so a single flag is passed as itself; sever
 
 ## What not to do
 
-The benchmarks include a careless port, written in the ways below, to show what each costs. On the same workloads it was 11–20% slower on lookups, 42% slower on read-modify-write, and 2.3 times slower building an index, where it also allocated 258 MB per build instead of about 1 MB ([Performance](performance.md)).
+The benchmarks include a careless port, written in the ways below, to show what each costs. On the same workloads it was 10–21% slower on lookups, 44% slower on read-modify-write, and 3.5 times slower building an index, where it also allocated 258 MB per build instead of about 0.6 MB ([Performance](performance.md)).
 
 * **A new arena or `allocateFrom` per request.** Allocating native memory is far slower than rewriting a buffer. Allocate key buffers once per thread.
 * **`val()` and `key()` in hot loops.** Each returns a new segment that survives when it escapes, for example into a field, a non-inlined method, or a decoded object. Read fields with `val(layout, offset)`.
