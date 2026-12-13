@@ -40,8 +40,10 @@ import jnr.ffi.provider.MemoryManager;
  * <p>This proxy requires Netty's {@code PooledUnsafeDirectByteBuf}, so Netty must be permitted to
  * use {@code sun.misc.Unsafe}. Netty 4.2 does not use it by default on Java 25 and later, so there
  * set the system property {@code io.netty.noUnsafe=false}, or initialising {@link #PROXY_NETTY}
- * throws {@link IllegalStateException}. Netty's {@code paranoid} leak detection level wraps every
- * buffer, so it has the same effect.
+ * throws {@link IllegalStateException}. Buffers Netty's leak detector wraps are supported: the
+ * proxy writes the wrapped buffer's fields and releases the wrapper, so leak tracking still works.
+ * At the {@code ADVANCED} and {@code PARANOID} levels Netty records an access trace for each read
+ * of a tracked buffer, which slows every lookup; use those levels for diagnosis only.
  *
  * <p>{@link ByteBuf#nioBuffer()} does not reflect LMDB memory for buffers returned by this proxy.
  * Copy the readable bytes with {@link ByteBuf#getBytes(int, ByteBuffer)}, or use {@link
@@ -56,7 +58,6 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
    */
   public static final BufferProxy<ByteBuf> PROXY_NETTY = new ByteBufProxy();
 
-  private static final int BUFFER_RETRIES = 10;
   private static final String FIELD_NAME_ADDRESS = "memoryAddress";
   private static final String FIELD_NAME_LENGTH = "length";
   private static final String FIELD_NAME_MAX_CAPACITY = "maxCapacity";
@@ -193,15 +194,20 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
 
   @Override
   protected ByteBuf allocate() {
-    for (int i = 0; i < BUFFER_RETRIES; i++) {
-      final ByteBuf bb = nettyAllocator.directBuffer();
-      if (NAME.equals(bb.getClass().getName())) {
-        return bb;
-      } else {
-        bb.release();
-      }
+    final ByteBuf bb = nettyAllocator.directBuffer();
+    // A buffer sampled by Netty's leak detector comes back inside a leak-aware wrapper. Keep the
+    // wrapper, so releasing it closes the leak record; out() writes the fields of real(bb).
+    if (NAME.equals(real(bb).getClass().getName())) {
+      return bb;
     }
+    bb.release();
     throw new IllegalStateException("Netty buffer must be " + NAME);
+  }
+
+  /** The buffer whose fields out() writes: the one a leak-aware wrapper wraps, else the buffer. */
+  private static ByteBuf real(final ByteBuf buffer) {
+    final ByteBuf unwrapped = buffer.unwrap();
+    return unwrapped == null ? buffer : unwrapped;
   }
 
   @Override
@@ -275,9 +281,10 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
     final long ptrAddr = ptr.address();
     final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);
     final int size = bufferSize(UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_SIZE));
-    UNSAFE.putLong(buffer, addressOffset, addr);
-    UNSAFE.putInt(buffer, lengthOffset, size);
-    UNSAFE.putInt(buffer, maxCapacityOffset, size);
+    final ByteBuf real = real(buffer);
+    UNSAFE.putLong(real, addressOffset, addr);
+    UNSAFE.putInt(real, lengthOffset, size);
+    UNSAFE.putInt(real, maxCapacityOffset, size);
     buffer.clear().writerIndex(size);
     return buffer;
   }
