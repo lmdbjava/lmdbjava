@@ -220,7 +220,7 @@ cursor.putMultiple(categoryKey, ids, Long.BYTES, count);
 
 ### Flags and null
 
-Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads of `put`, `delete`, `reserve`, `putMultiple`, `txn` and `copy` are gone; the builders keep theirs. Pass the empty set, such as `PutFlagSet.EMPTY`, for no flags: outside the builders, `null` flags are refused with `NullPointerException` when checks are enabled.
+Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads of `put`, `delete`, `reserve`, `putMultiple`, `txn` and `copy` are gone; the builders keep theirs. Pass the empty set, such as `PutFlagSet.EMPTY`, for no flags. `null` flags are refused with `NullPointerException`: by the environment and database builders always, and elsewhere when checks are enabled. LmdbJava's builders treated `null` as no flags.
 
 ## What not to do
 

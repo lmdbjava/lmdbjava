@@ -757,97 +757,85 @@ public final class Env implements AutoCloseable {
     /**
      * Replaces the environment flags.
      *
-     * @param envFlags flags; nulls are ignored
+     * @param envFlags flags, none of them null; an empty collection for none
      * @return this builder
      */
     public Builder setEnvFlags(final Collection<EnvFlags> envFlags) {
       if (opened) {
         throw new AlreadyOpenException();
       }
+      requireNonNull(envFlags).forEach(Objects::requireNonNull);
       flagSetBuilder.clear();
-      if (envFlags != null) {
-        envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
+      flagSetBuilder.addFlags(envFlags);
       return this;
     }
 
     /**
      * Replaces the environment flags.
      *
-     * @param envFlags flags; nulls are ignored
+     * @param envFlags flags, none of them null; none for none
      * @return this builder
      */
     public Builder setEnvFlags(final EnvFlags... envFlags) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      flagSetBuilder.clear();
-      if (envFlags != null) {
-        Arrays.stream(envFlags).filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
-      return this;
+      return setEnvFlags(Arrays.asList(requireNonNull(envFlags)));
     }
 
     /**
      * Replaces the environment flags.
      *
-     * @param envFlagSet flags, or null for none
+     * @param envFlagSet flags: {@link EnvFlagSet#EMPTY} for none, not null
      * @return this builder
      */
     public Builder setEnvFlags(final EnvFlagSet envFlagSet) {
       if (opened) {
         throw new AlreadyOpenException();
       }
+      requireNonNull(envFlagSet);
       flagSetBuilder.clear();
-      if (envFlagSet != null) {
-        flagSetBuilder.setFlags(envFlagSet.getFlags());
-      }
+      flagSetBuilder.setFlags(envFlagSet.getFlags());
       return this;
     }
 
     /**
      * Adds an environment flag.
      *
-     * @param envFlag flag
+     * @param envFlag flag, not null
      * @return this builder
      */
     public Builder addEnvFlag(final EnvFlags envFlag) {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      flagSetBuilder.addFlag(envFlag);
+      flagSetBuilder.addFlag(requireNonNull(envFlag));
       return this;
     }
 
     /**
      * Adds environment flags.
      *
-     * @param envFlagSet flags, or null for none
+     * @param envFlagSet flags, not null
      * @return this builder
      */
     public Builder addEnvFlags(final EnvFlagSet envFlagSet) {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      if (envFlagSet != null) {
-        flagSetBuilder.addFlags(envFlagSet.getFlags());
-      }
+      flagSetBuilder.addFlags(requireNonNull(envFlagSet).getFlags());
       return this;
     }
 
     /**
      * Adds environment flags.
      *
-     * @param envFlags flags, or null for none
+     * @param envFlags flags, none of them null
      * @return this builder
      */
     public Builder addEnvFlags(final Collection<EnvFlags> envFlags) {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      if (envFlags != null) {
-        flagSetBuilder.addFlags(envFlags);
-      }
+      requireNonNull(envFlags).forEach(Objects::requireNonNull);
+      flagSetBuilder.addFlags(envFlags);
       return this;
     }
   }

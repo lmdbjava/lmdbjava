@@ -41,7 +41,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -658,9 +657,6 @@ public final class EnvTest {
             .setMaxReaders(1)
             .addEnvFlags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
             .addEnvFlag(MDB_NOTLS) // Should not overwrite the existing one
-            .addEnvFlag(null) // no-op
-            .addEnvFlags((EnvFlagSet) null) // no-op
-            .addEnvFlags((Collection<EnvFlags>) null) // no-op
             .open(file)) {
       env.sync(true);
       assertThat(env.getEnvFlagSet().getFlags())
@@ -696,10 +692,6 @@ public final class EnvTest {
             .setMapSize(1, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .setMaxReaders(1)
-            .setEnvFlags((EnvFlagSet) null) // No-op
-            .setEnvFlags((EnvFlags) null) // No-op
-            .setEnvFlags((EnvFlags[]) null) // No-op
-            .setEnvFlags((Collection<EnvFlags>) null) // No-op
             .setEnvFlags(MDB_NOSYNC) // Will be overwritten
             .setEnvFlags(Arrays.asList(MDB_NOSUBDIR, MDB_NOTLS))
             .open(file)) {
@@ -728,57 +720,44 @@ public final class EnvTest {
   }
 
   @Test
-  void setEnvFlags_null1() {
-    final Path file = tempDir.createTempFile();
-    // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
-    Assertions.assertThatThrownBy(
-            () -> {
-              try (Env env =
-                  Env.create(ARENA)
-                      .setMapSize(1, ByteUnit.MEBIBYTES)
-                      .setMaxDbs(1)
-                      .setMaxReaders(1)
-                      .addEnvFlag(MDB_NOSUBDIR)
-                      .setEnvFlags((Collection<EnvFlags>) null) // Clears the flags
-                      .open(file)) {}
-            })
-        .isInstanceOf(LmdbNativeException.class);
+  void builderRefusesNullFlags() {
+    final Env.Builder b = Env.create(ARENA);
+    assertThatThrownBy(() -> b.setEnvFlags((EnvFlagSet) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.setEnvFlags((EnvFlags) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.setEnvFlags((EnvFlags[]) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.setEnvFlags((Collection<EnvFlags>) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.setEnvFlags(Arrays.asList(MDB_NOTLS, null)))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.addEnvFlag(null)).isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.addEnvFlags((EnvFlagSet) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.addEnvFlags((Collection<EnvFlags>) null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.addEnvFlags(Arrays.asList(MDB_NOTLS, null)))
+        .isInstanceOf(NullPointerException.class);
   }
 
   @Test
-  void setEnvFlags_null2() {
-    final Path file = tempDir.createTempFile();
-    // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
-    Assertions.assertThatThrownBy(
-            () -> {
-              try (Env env =
-                  Env.create(ARENA)
-                      .setMapSize(1, ByteUnit.MEBIBYTES)
-                      .setMaxDbs(1)
-                      .setMaxReaders(1)
-                      .addEnvFlag(MDB_NOSUBDIR)
-                      .setEnvFlags((EnvFlags) null) // Clears the flags
-                      .open(file)) {}
-            })
-        .isInstanceOf(LmdbNativeException.class);
-  }
-
-  @Test
-  void setEnvFlags_null3() {
-    final Path file = tempDir.createTempFile();
-    // MDB_NOSUBDIR is cleared out so it will error as file is a file not a dir
-    Assertions.assertThatThrownBy(
-            () -> {
-              try (Env env =
-                  Env.create(ARENA)
-                      .setMapSize(1, ByteUnit.MEBIBYTES)
-                      .setMaxDbs(1)
-                      .setMaxReaders(1)
-                      .addEnvFlag(MDB_NOSUBDIR)
-                      .setEnvFlags((EnvFlagSet) null) // Clears the flags
-                      .open(file)) {}
-            })
-        .isInstanceOf(LmdbNativeException.class);
+  void dbiBuilderRefusesNullFlags() {
+    final Path dir = tempDir.createTempDir();
+    try (Env env = Env.create(ARENA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
+      final DbiBuilder.Stage3 s3 = env.createDbi().setDbName("db").withDefaultComparator();
+      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlagSet) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlags) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlags[]) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.setDbiFlags((Collection<DbiFlags>) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.addDbiFlag(null)).isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.addDbiFlags((DbiFlagSet) null))
+          .isInstanceOf(NullPointerException.class);
+    }
   }
 
   @Test

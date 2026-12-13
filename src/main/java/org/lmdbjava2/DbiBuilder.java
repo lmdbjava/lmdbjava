@@ -165,66 +165,58 @@ public final class DbiBuilder {
     /**
      * Replaces the database flags.
      *
-     * @param dbiFlags flags; nulls are ignored
+     * @param dbiFlags flags, none of them null; an empty collection for none
      * @return this stage
      */
     public Stage3 setDbiFlags(final Collection<DbiFlags> dbiFlags) {
+      Objects.requireNonNull(dbiFlags).forEach(Objects::requireNonNull);
       flagSetBuilder.clear();
-      if (dbiFlags != null) {
-        dbiFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
+      flagSetBuilder.addFlags(dbiFlags);
       return this;
     }
 
     /**
      * Replaces the database flags.
      *
-     * @param dbiFlags flags; nulls are ignored
+     * @param dbiFlags flags, none of them null; none for none
      * @return this stage
      */
     public Stage3 setDbiFlags(final DbiFlags... dbiFlags) {
-      flagSetBuilder.clear();
-      if (dbiFlags != null) {
-        Arrays.stream(dbiFlags).filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
-      return this;
+      return setDbiFlags(Arrays.asList(Objects.requireNonNull(dbiFlags)));
     }
 
     /**
      * Replaces the database flags.
      *
-     * @param dbiFlagSet flags, or null for none
+     * @param dbiFlagSet flags: {@link DbiFlagSet#EMPTY} for none, not null
      * @return this stage
      */
     public Stage3 setDbiFlags(final DbiFlagSet dbiFlagSet) {
+      Objects.requireNonNull(dbiFlagSet);
       flagSetBuilder.clear();
-      if (dbiFlagSet != null) {
-        flagSetBuilder.setFlags(dbiFlagSet.getFlags());
-      }
+      flagSetBuilder.setFlags(dbiFlagSet.getFlags());
       return this;
     }
 
     /**
      * Adds a database flag.
      *
-     * @param dbiFlag flag
+     * @param dbiFlag flag, not null
      * @return this stage
      */
     public Stage3 addDbiFlag(final DbiFlags dbiFlag) {
-      flagSetBuilder.addFlag(dbiFlag);
+      flagSetBuilder.addFlag(Objects.requireNonNull(dbiFlag));
       return this;
     }
 
     /**
      * Adds database flags.
      *
-     * @param dbiFlagSet flags, or null for none
+     * @param dbiFlagSet flags, not null
      * @return this stage
      */
     public Stage3 addDbiFlags(final DbiFlagSet dbiFlagSet) {
-      if (dbiFlagSet != null) {
-        flagSetBuilder.addFlags(dbiFlagSet.getFlags());
-      }
+      flagSetBuilder.addFlags(Objects.requireNonNull(dbiFlagSet).getFlags());
       return this;
     }
 
