@@ -101,6 +101,19 @@ public final class Env implements AutoCloseable {
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
   private static final int MAIN_DBI = 1;
+  // Field offsets, found once: a path lookup on each call allocates
+  private static final long INFO_ME_MAPADDR = offset(MDB_ENVINFO, "me_mapaddr");
+  private static final long INFO_ME_MAPSIZE = offset(MDB_ENVINFO, "me_mapsize");
+  private static final long INFO_ME_LAST_PGNO = offset(MDB_ENVINFO, "me_last_pgno");
+  private static final long INFO_ME_LAST_TXNID = offset(MDB_ENVINFO, "me_last_txnid");
+  private static final long INFO_ME_MAXREADERS = offset(MDB_ENVINFO, "me_maxreaders");
+  private static final long INFO_ME_NUMREADERS = offset(MDB_ENVINFO, "me_numreaders");
+  private static final long STAT_MS_PSIZE = offset(MDB_STAT, "ms_psize");
+  private static final long STAT_MS_DEPTH = offset(MDB_STAT, "ms_depth");
+  private static final long STAT_MS_BRANCH_PAGES = offset(MDB_STAT, "ms_branch_pages");
+  private static final long STAT_MS_LEAF_PAGES = offset(MDB_STAT, "ms_leaf_pages");
+  private static final long STAT_MS_OVERFLOW_PAGES = offset(MDB_STAT, "ms_overflow_pages");
+  private static final long STAT_MS_ENTRIES = offset(MDB_STAT, "ms_entries");
   // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
   private static final boolean NAMES_END_WITH_NUL = Meta.version().major >= 1;
 
@@ -275,12 +288,12 @@ public final class Env implements AutoCloseable {
       final MemorySegment info = temp.allocate(MDB_ENVINFO);
       checkRc(Library.mdb_env_info(ptr, info));
       return new EnvInfo(
-          info.get(JAVA_LONG, offset(MDB_ENVINFO, "me_mapaddr")),
-          info.get(JAVA_LONG, offset(MDB_ENVINFO, "me_mapsize")),
-          info.get(JAVA_LONG, offset(MDB_ENVINFO, "me_last_pgno")),
-          info.get(JAVA_LONG, offset(MDB_ENVINFO, "me_last_txnid")),
-          info.get(JAVA_INT, offset(MDB_ENVINFO, "me_maxreaders")),
-          info.get(JAVA_INT, offset(MDB_ENVINFO, "me_numreaders")));
+          info.get(JAVA_LONG, INFO_ME_MAPADDR),
+          info.get(JAVA_LONG, INFO_ME_MAPSIZE),
+          info.get(JAVA_LONG, INFO_ME_LAST_PGNO),
+          info.get(JAVA_LONG, INFO_ME_LAST_TXNID),
+          info.get(JAVA_INT, INFO_ME_MAXREADERS),
+          info.get(JAVA_INT, INFO_ME_NUMREADERS));
     }
   }
 
@@ -290,12 +303,12 @@ public final class Env implements AutoCloseable {
 
   static Stat stat(final MemorySegment stat) {
     return new Stat(
-        stat.get(JAVA_INT, offset(MDB_STAT, "ms_psize")),
-        stat.get(JAVA_INT, offset(MDB_STAT, "ms_depth")),
-        stat.get(JAVA_LONG, offset(MDB_STAT, "ms_branch_pages")),
-        stat.get(JAVA_LONG, offset(MDB_STAT, "ms_leaf_pages")),
-        stat.get(JAVA_LONG, offset(MDB_STAT, "ms_overflow_pages")),
-        stat.get(JAVA_LONG, offset(MDB_STAT, "ms_entries")));
+        stat.get(JAVA_INT, STAT_MS_PSIZE),
+        stat.get(JAVA_INT, STAT_MS_DEPTH),
+        stat.get(JAVA_LONG, STAT_MS_BRANCH_PAGES),
+        stat.get(JAVA_LONG, STAT_MS_LEAF_PAGES),
+        stat.get(JAVA_LONG, STAT_MS_OVERFLOW_PAGES),
+        stat.get(JAVA_LONG, STAT_MS_ENTRIES));
   }
 
   /**
