@@ -754,6 +754,8 @@ public final class EnvTest {
           .isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> s3.setDbiFlags((Collection<DbiFlags>) null))
           .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> s3.setDbiFlags(Arrays.asList(MDB_CREATE, null)))
+          .isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> s3.addDbiFlag(null)).isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> s3.addDbiFlags((DbiFlagSet) null))
           .isInstanceOf(NullPointerException.class);

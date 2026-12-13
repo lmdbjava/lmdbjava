@@ -383,9 +383,6 @@ public final class Env implements AutoCloseable {
    */
   public Txn txn(final Txn parent, final TxnFlagSet flags) {
     checkNotClosed();
-    if (SHOULD_CHECK) {
-      requireNonNull(flags);
-    }
     return new Txn(this, parent, flags);
   }
 
