@@ -77,14 +77,33 @@ public final class CursorTest {
   }
 
   @Test
-  void readOnlyCursorClosesAfterEnvClosed() {
+  void cursorRejectsCloseAfterEnvClosed() {
+    final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
+    env.close();
+    assertThatThrownBy(cursor::close).isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void readOnlyCursorClosedAfterItsTxn() {
+    final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
+    if (Meta.version().major >= 1) {
+      assertThatThrownBy(cursor::close)
+          .isExactlyInstanceOf(LmdbException.class)
+          .hasMessageContaining("ITS#");
+    } else {
+      cursor.close();
+    }
+  }
+
+  private Cursor<ByteBuffer> positionedReadOnlyCursor() {
     final Dbi<ByteBuffer> db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
     final Txn<ByteBuffer> txn = env.txnRead();
     final Cursor<ByteBuffer> cursor = db.openCursor(txn);
+    assertThat(cursor.first()).isTrue();
     txn.close();
-    env.close();
-    cursor.close();
+    return cursor;
   }
 
   @Test
@@ -537,10 +556,9 @@ public final class CursorTest {
 
     try (Txn<ByteBuffer> txn = env.txnRead()) {
       c.renew(txn);
+      c.close();
       txn.commit();
     }
-
-    c.close();
   }
 
   @Test
