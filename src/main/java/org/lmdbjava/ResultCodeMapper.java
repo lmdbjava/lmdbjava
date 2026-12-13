@@ -87,6 +87,10 @@ final class ResultCodeMapper {
       case Env.VersionMismatchException.MDB_VERSION_MISMATCH:
         return new Env.VersionMismatchException();
       default:
+        // LMDB's own codes are negative, and later LMDB releases add codes not mapped above
+        if (rc < 0) {
+          return new LmdbNativeException(rc, Library.LIB.mdb_strerror(rc));
+        }
         return new LmdbNativeException.ConstantDerivedException(rc, Library.LIB.mdb_strerror(rc));
     }
   }
