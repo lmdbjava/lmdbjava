@@ -86,13 +86,9 @@ public final class CursorTest {
   @Test
   void readOnlyCursorClosedAfterItsTxn() {
     final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
-    if (Meta.version().major >= 1) {
-      assertThatThrownBy(cursor::close)
-          .isExactlyInstanceOf(LmdbException.class)
-          .hasMessageContaining("ITS#");
-    } else {
-      cursor.close();
-    }
+    assertThatThrownBy(cursor::close)
+        .isExactlyInstanceOf(LmdbException.class)
+        .hasMessageContaining("before its Txn commits or aborts");
   }
 
   private Cursor<ByteBuffer> positionedReadOnlyCursor() {
