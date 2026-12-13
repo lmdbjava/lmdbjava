@@ -172,9 +172,80 @@ final class CursorIterableLongRangeTest {
   }
 
   @Test
-  void addressThresholdDefaultsTo32WithLmdb09() {
+  void endsRangesByAddressByDefault() {
+    // Fails, rather than skipping the tests below, if ending by address is quietly turned off for
+    // the native library under test, whether the bundled LMDB 0.9.x or a selected LMDB 1.x
+    assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
+    final Meta.Version v = Meta.version();
+    assertThat(CursorIterable.ADDRESS_THRESHOLD)
+        .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
+        .isEqualTo(32);
+  }
+
+  /**
+   * Ranges over entries spread across dozens of pages, even with 16 KiB pages, so ending by address
+   * must recognise the stop entry on whichever page it lies, while the iterator's cursor moves
+   * between pages.
+   */
+  @ParameterizedTest(name = "dupsort={0}")
+  @CsvSource({"false", "true"})
+  void matchesAcrossManyPages(final boolean dupsort) throws ReflectiveOperationException {
     assumeAddressEnding();
-    assertThat(CursorIterable.ADDRESS_THRESHOLD).isEqualTo(32);
+    final int keys = 4_000;
+    final int duplicates = dupsort ? 2 : 1;
+    try (Env env =
+        Env.create()
+            .setMapSize(64, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir())) {
+      final DbiBuilder.Stage3 compared = env.createDbi().setDbName("db").withDefaultComparator();
+      final Dbi dbi =
+          (dupsort
+                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+                  : compared.setDbiFlags(MDB_CREATE))
+              .open();
+      try (Txn txn = env.txnWrite()) {
+        for (int k = 0; k < keys; k++) {
+          for (int d = 0; d < duplicates; d++) {
+            final byte[] val = new byte[200];
+            val[0] = (byte) d;
+            dbi.put(txn, key(k), MemorySegment.ofArray(val));
+          }
+        }
+        txn.commit();
+      }
+      try (Txn txn = env.txnRead()) {
+        assertThat(dbi.stat(txn).leafPages).as("leaf pages").isGreaterThan(40);
+        final int[] bounds = {0, 1, 99, 1_000, 1_999, 2_000, 3_998, 3_999};
+        for (final KeyRangeType type : KeyRangeType.values()) {
+          if (!type.isStopKeyRequired()) {
+            continue;
+          }
+          for (final int start : bounds) {
+            for (final int stop : bounds) {
+              final MemorySegment from = type.isStartKeyRequired() ? key(start) : null;
+              final List<String> expected =
+                  actual(dbi, txn, new KeyRange(type, from, key(stop), 0));
+              final List<String> addressed = new ArrayList<>();
+              final KeyRange range = new KeyRange(type, from, key(stop), 1);
+              try (CursorIterable iterable = dbi.iterate(txn, range)) {
+                for (final CursorIterable.KeyVal kv : iterable) {
+                  addressed.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
+                  if (addressed.size() == 1) {
+                    assertThat(field(iterable, "stopCursor"))
+                        .as("%s (%d, %d) ends by address", type, start, stop)
+                        .isNotNull();
+                  }
+                }
+              }
+              assertThat(addressed)
+                  .as("%s (%d, %d)", type, start, stop)
+                  .containsExactlyElementsOf(expected);
+            }
+          }
+        }
+      }
+    }
   }
 
   @Test
@@ -271,10 +342,8 @@ final class CursorIterableLongRangeTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
-  /** These tests need the defaults: bundled LMDB 0.9.x and the threshold property unset. */
+  /** These tests need the default threshold, so the property unset. */
   private static void assumeAddressEnding() {
-    final Meta.Version v = Meta.version();
-    assumeTrue(v.major == 0 && v.minor == 9, "native library is LMDB 0.9.x");
     assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
   }
 
@@ -369,15 +438,5 @@ final class CursorIterableLongRangeTest {
         }
       }
     }
-  }
-
-  @Test
-  void bundledLibraryEndsRangesByAddress() {
-    // Fails, rather than skipping the tests above, if the bundled library stops being LMDB 0.9.x
-    // and ending by address is quietly turned off
-    assumeTrue(!TargetName.IS_EXTERNAL, "bundled native library");
-    assumeTrue(System.getProperty("lmdbjava-native.version") == null, "default native artifact");
-    final Meta.Version v = Meta.version();
-    assertThat(v.major == 0 && v.minor == 9).as("bundled LMDB %d.%d", v.major, v.minor).isTrue();
   }
 }
