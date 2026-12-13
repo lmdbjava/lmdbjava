@@ -43,6 +43,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private static final int LAST = SeekOp.MDB_LAST.getCode();
   private static final int NEXT = SeekOp.MDB_NEXT.getCode();
   private static final int PREV = SeekOp.MDB_PREV.getCode();
+  private static final int NEXT_NODUP = MDB_NEXT_NODUP.getCode();
+  private static final int PREV_NODUP = MDB_PREV_NODUP.getCode();
   private static final int SET_RANGE = GetOp.MDB_SET_RANGE.getCode();
 
   /**
@@ -339,8 +341,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean positionForward() {
       boolean found = seekRange(range.getStart());
       if (!type.isStartKeyInclusive()) {
+        // A Java comparator may treat several LMDB keys as equal to the start key, so skip
+        // whole keys until one compares after it
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = moveNext();
+          found = seek(NEXT_NODUP);
         }
       }
       return found;
@@ -351,15 +355,17 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (!found) {
         found = moveLast();
       } else if (type.isStartKeyInclusive()) {
-        // Move to the last duplicate of the start key, see issue 267
-        while (found && rangeComparator.compareToStartKey() == 0) {
-          found = moveNext();
+        // Move to the last duplicate of the last key equal to the start key, see issue 267
+        if (rangeComparator.compareToStartKey() == 0) {
+          while (found && rangeComparator.compareToStartKey() == 0) {
+            found = seek(NEXT_NODUP);
+          }
+          found = found ? movePrev() : moveLast();
         }
-        found = found ? movePrev() : moveLast();
       }
       final int excluded = type.isStartKeyInclusive() ? 1 : 0;
       while (found && rangeComparator.compareToStartKey() >= excluded) {
-        found = movePrev();
+        found = seek(PREV_NODUP);
       }
       return found;
     }
