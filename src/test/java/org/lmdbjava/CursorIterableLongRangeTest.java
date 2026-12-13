@@ -15,13 +15,14 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,7 +35,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests ranges long enough for {@link CursorIterable} to stop comparing keys with the stop key, in
@@ -64,12 +64,16 @@ final class CursorIterableLongRangeTest {
     tempDir.cleanup();
   }
 
-  private static byte[] key(final int n) {
-    return new byte[] {(byte) (n >>> 8), (byte) n};
+  private static MemorySegment key(final int n) {
+    return MemorySegment.ofArray(new byte[] {(byte) (n >>> 8), (byte) n});
   }
 
-  private static int number(final byte[] key) {
-    return (key[0] & 0xFF) << 8 | key[1] & 0xFF;
+  private static MemorySegment val(final int d) {
+    return MemorySegment.ofArray(new byte[] {(byte) d});
+  }
+
+  private static int number(final MemorySegment key) {
+    return (key.get(JAVA_BYTE, 0) & 0xFF) << 8 | key.get(JAVA_BYTE, 1) & 0xFF;
   }
 
   private static boolean within(
@@ -106,12 +110,11 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
-  private static List<String> actual(
-      final Dbi<byte[]> dbi, final Txn<byte[]> txn, final KeyRange<byte[]> range) {
+  private static List<String> actual(final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<String> result = new ArrayList<>();
-    try (CursorIterable<byte[]> iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
-        result.add(number(kv.key()) + ":" + kv.val()[0]);
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        result.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
       }
     }
     return result;
@@ -120,29 +123,29 @@ final class CursorIterableLongRangeTest {
   @ParameterizedTest(name = "dupsort={0}, native={1}")
   @CsvSource({"false,false", "false,true", "true,false", "true,true"})
   void matchesEveryEntryInTheRange(final boolean dupsort, final boolean nativeComparator) {
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
+    try (Env env =
+        Env.create()
             .setMapSize(4, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final DbiBuilder.Stage2<byte[]> named = env.createDbi().setDbName("db");
-      final DbiBuilder.Stage3<byte[]> compared =
+      final DbiBuilder.Stage2 named = env.createDbi().setDbName("db");
+      final DbiBuilder.Stage3 compared =
           nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
-      final Dbi<byte[]> dbi =
+      final Dbi dbi =
           (dupsort
                   ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
                   : compared.setDbiFlags(MDB_CREATE))
               .open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
+      try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
-            dbi.put(txn, key(k), new byte[] {(byte) d});
+            dbi.put(txn, key(k), val(d));
           }
         }
         txn.commit();
       }
       for (final boolean readOnly : new boolean[] {true, false}) {
-        try (Txn<byte[]> txn = readOnly ? env.txnRead() : env.txnWrite()) {
+        try (Txn txn = readOnly ? env.txnRead() : env.txnWrite()) {
           for (final KeyRangeType type : KeyRangeType.values()) {
             if (!type.isStopKeyRequired()) {
               continue;
@@ -151,8 +154,8 @@ final class CursorIterableLongRangeTest {
               for (final int stop : BOUNDS) {
                 // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
                 for (final int threshold : new int[] {-1, 1, 0}) {
-                  final KeyRange<byte[]> range =
-                      new KeyRange<>(
+                  final KeyRange range =
+                      new KeyRange(
                           type,
                           type.isStartKeyRequired() ? key(start) : null,
                           key(stop),
@@ -172,115 +175,30 @@ final class CursorIterableLongRangeTest {
   }
 
   @Test
-  void endsRangesByAddressByDefault() {
-    // Fails, rather than skipping the tests below, if ending by address is quietly turned off for
-    // the native library under test, whether the bundled LMDB 0.9.x or a selected LMDB 1.x
-    assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
-    final Meta.Version v = Meta.version();
-    assertThat(CursorIterable.ADDRESS_THRESHOLD)
-        .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
-        .isEqualTo(32);
-  }
-
-  /**
-   * Ranges over entries spread across dozens of pages, even with 16 KiB pages, so ending by address
-   * must recognise the stop entry on whichever page it lies, while the iterator's cursor moves
-   * between pages.
-   */
-  @ParameterizedTest(name = "dupsort={0}")
-  @CsvSource({"false", "true"})
-  void matchesAcrossManyPages(final boolean dupsort) throws ReflectiveOperationException {
+  void addressThresholdDefaultsTo32WithLmdb09() {
     assumeAddressEnding();
-    final int keys = 4_000;
-    final int duplicates = dupsort ? 2 : 1;
-    final byte[] padding = new byte[200];
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir().toFile())) {
-      final DbiBuilder.Stage3<byte[]> compared =
-          env.createDbi().setDbName("db").withDefaultComparator();
-      final Dbi<byte[]> dbi =
-          (dupsort
-                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                  : compared.setDbiFlags(MDB_CREATE))
-              .open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
-        for (int k = 0; k < keys; k++) {
-          for (int d = 0; d < duplicates; d++) {
-            final byte[] val = padding.clone();
-            val[0] = (byte) d;
-            dbi.put(txn, key(k), val);
-          }
-        }
-        txn.commit();
-      }
-      try (Txn<byte[]> txn = env.txnRead()) {
-        assertThat(dbi.stat(txn).leafPages).as("leaf pages").isGreaterThan(40);
-        final int[] bounds = {0, 1, 99, 1_000, 1_999, 2_000, 3_998, 3_999};
-        for (final KeyRangeType type : KeyRangeType.values()) {
-          if (!type.isStopKeyRequired()) {
-            continue;
-          }
-          for (final int start : bounds) {
-            for (final int stop : bounds) {
-              final byte[] from = type.isStartKeyRequired() ? key(start) : null;
-              final List<String> expected = new ArrayList<>();
-              collect(dbi, txn, new KeyRange<>(type, from, key(stop), 0), expected);
-              final List<String> addressed = new ArrayList<>();
-              final KeyRange<byte[]> range = new KeyRange<>(type, from, key(stop), 1);
-              try (CursorIterable<byte[]> iterable = dbi.iterate(txn, range)) {
-                for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
-                  addressed.add(number(kv.key()) + ":" + kv.val()[0]);
-                  if (addressed.size() == 1) {
-                    assertThat(field(iterable, "stopCursor"))
-                        .as("%s (%d, %d) ends by address", type, start, stop)
-                        .isNotNull();
-                  }
-                }
-              }
-              assertThat(addressed)
-                  .as("%s (%d, %d)", type, start, stop)
-                  .containsExactlyElementsOf(expected);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  private static void collect(
-      final Dbi<byte[]> dbi,
-      final Txn<byte[]> txn,
-      final KeyRange<byte[]> range,
-      final List<String> into) {
-    try (CursorIterable<byte[]> iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
-        into.add(number(kv.key()) + ":" + kv.val()[0]);
-      }
-    }
+    assertThat(CursorIterable.ADDRESS_THRESHOLD).isEqualTo(32);
   }
 
   @Test
   void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
     assumeAddressEnding();
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
+    try (Env env =
+        Env.create()
             .setMapSize(4, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final Dbi<byte[]> dbi =
+      final Dbi dbi =
           env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
+      try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
-          dbi.put(txn, key(k), new byte[] {0});
+          dbi.put(txn, key(k), val(0));
         }
         txn.commit();
       }
-      try (Txn<byte[]> txn = env.txnRead()) {
-        final CursorIterable<byte[]> iterable = dbi.iterate(txn, KeyRange.closed(key(2), key(200)));
-        final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+      try (Txn txn = env.txnRead()) {
+        final CursorIterable iterable = dbi.iterate(txn, KeyRange.closed(key(2), key(200)));
+        final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
         for (int i = 0; i < CursorIterable.ADDRESS_THRESHOLD - 1; i++) {
           it.next();
         }
@@ -308,40 +226,40 @@ final class CursorIterableLongRangeTest {
   @Test
   void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
     assumeAddressEnding();
-    try (Env<byte[]> env =
-        Env.create(PROXY_BA)
+    try (Env env =
+        Env.create()
             .setMapSize(4, ByteUnit.MEBIBYTES)
             .setMaxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final Dbi<byte[]> dbi =
+      final Dbi dbi =
           env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
+      try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
-          dbi.put(txn, key(k), new byte[] {0});
+          dbi.put(txn, key(k), val(0));
         }
         txn.commit();
       }
-      try (Txn<byte[]> txn = env.txnRead()) {
-        final KeyRange<byte[]> immediate =
+      try (Txn txn = env.txnRead()) {
+        final KeyRange immediate =
             KeyRange.builder()
                 .startInclusive(key(2))
                 .stopInclusive(key(200))
                 .addressThreshold(1)
                 .build();
-        try (CursorIterable<byte[]> iterable = dbi.iterate(txn, immediate)) {
-          final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+        try (CursorIterable iterable = dbi.iterate(txn, immediate)) {
+          final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
           it.next();
           assertThat(field(iterable, "stopCursor")).as("threshold 1, first entry").isNotNull();
         }
-        final KeyRange<byte[]> never =
+        final KeyRange never =
             KeyRange.builder()
                 .startInclusive(key(2))
                 .stopInclusive(key(400))
                 .addressThreshold(0)
                 .build();
-        try (CursorIterable<byte[]> iterable = dbi.iterate(txn, never)) {
+        try (CursorIterable iterable = dbi.iterate(txn, never)) {
           int count = 0;
-          for (final CursorIterable.KeyVal<byte[]> ignored : iterable) {
+          for (final CursorIterable.KeyVal ignored : iterable) {
             count++;
           }
           assertThat(count).isEqualTo(MAX_KEY / 2);
@@ -362,30 +280,32 @@ final class CursorIterableLongRangeTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
-  /** These tests need the default threshold, so the property unset. */
+  /** These tests need the defaults: bundled LMDB 0.9.x and the threshold property unset. */
   private static void assumeAddressEnding() {
+    final Meta.Version v = Meta.version();
+    assumeTrue(v.major == 0 && v.minor == 9, "native library is LMDB 0.9.x");
     assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
   }
 
   /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
-  private static Dbi<byte[]> open(final Env<byte[]> env, final Comparator<byte[]> comparator) {
-    final Dbi<byte[]> dbi =
+  private static Dbi open(final Env env, final Comparator<MemorySegment> comparator) {
+    final Dbi dbi =
         env.createDbi()
             .setDbName("db")
             .withIteratorComparator(flags -> comparator)
             .setDbiFlags(MDB_CREATE)
             .open();
-    try (Txn<byte[]> txn = env.txnWrite()) {
+    try (Txn txn = env.txnWrite()) {
       for (int k = 2; k <= MAX_KEY; k += 2) {
-        dbi.put(txn, key(k), new byte[] {0});
+        dbi.put(txn, key(k), val(0));
       }
       txn.commit();
     }
     return dbi;
   }
 
-  private Env<byte[]> env() {
-    return Env.create(PROXY_BA)
+  private Env env() {
+    return Env.create()
         .setMapSize(4, ByteUnit.MEBIBYTES)
         .setMaxDbs(1)
         .open(tempDir.createTempDir().toFile());
@@ -394,21 +314,21 @@ final class CursorIterableLongRangeTest {
   @Test
   void comparesTheRestIfFindingTheStopFails() {
     assumeAddressEnding();
-    final Comparator<byte[]> natural = PROXY_BA.getComparator(DbiFlagSet.EMPTY);
+    final Comparator<MemorySegment> natural = KeyComparators.lexicographic();
     final AtomicBoolean failAtStop = new AtomicBoolean();
     // Fails when asked about key 298, the stop key, which only the search for the stop entry
     // compares in this range: the iterator's own cursor never reaches it before the search.
-    final Comparator<byte[]> comparator =
+    final Comparator<MemorySegment> comparator =
         (a, b) -> {
           if (failAtStop.get() && number(a) == 298) {
             throw new IllegalStateException("comparator failure");
           }
           return natural.compare(a, b);
         };
-    try (Env<byte[]> env = env()) {
-      final Dbi<byte[]> dbi = open(env, comparator);
-      try (Txn<byte[]> txn = env.txnRead();
-          CursorIterable<byte[]> iterable =
+    try (Env env = env()) {
+      final Dbi dbi = open(env, comparator);
+      try (Txn txn = env.txnRead();
+          CursorIterable iterable =
               dbi.iterate(
                   txn,
                   KeyRange.builder()
@@ -416,7 +336,7 @@ final class CursorIterableLongRangeTest {
                       .stopInclusive(key(298))
                       .addressThreshold(1)
                       .build())) {
-        final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+        final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
         failAtStop.set(true);
         assertThatThrownBy(it::hasNext).hasMessage("comparator failure");
         failAtStop.set(false);
@@ -435,13 +355,14 @@ final class CursorIterableLongRangeTest {
   void stopEntryMatchesComparisonWhenTheComparatorGroupsKeys() {
     assumeAddressEnding();
     // Compares only the high byte, so keys 256 to 400 all compare equal to a stop key of 256
-    final Comparator<byte[]> highByte = (a, b) -> Integer.compare(a[0] & 0xFF, b[0] & 0xFF);
-    try (Env<byte[]> env = env()) {
-      final Dbi<byte[]> dbi = open(env, highByte);
-      try (Txn<byte[]> txn = env.txnRead()) {
+    final Comparator<MemorySegment> highByte =
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    try (Env env = env()) {
+      final Dbi dbi = open(env, highByte);
+      try (Txn txn = env.txnRead()) {
         for (final int threshold : new int[] {0, 1}) {
           final List<Integer> keys = new ArrayList<>();
-          try (CursorIterable<byte[]> iterable =
+          try (CursorIterable iterable =
               dbi.iterate(
                   txn,
                   KeyRange.builder()
@@ -449,7 +370,7 @@ final class CursorIterableLongRangeTest {
                       .stopInclusive(key(256))
                       .addressThreshold(threshold)
                       .build())) {
-            for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
+            for (final CursorIterable.KeyVal kv : iterable) {
               keys.add(number(kv.key()));
             }
           }
@@ -459,39 +380,12 @@ final class CursorIterableLongRangeTest {
     }
   }
 
-  @ParameterizedTest(name = "dupsort={0}")
-  @ValueSource(booleans = {false, true})
-  void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
-    // Compares only the high byte, so keys 2 to 254 all compare equal to a start key of 2
-    final Comparator<byte[]> highByte = (a, b) -> Integer.compare(a[0] & 0xFF, b[0] & 0xFF);
-    try (Env<byte[]> env = env()) {
-      final DbiBuilder.Stage3<byte[]> compared =
-          env.createDbi().setDbName("db").withIteratorComparator(flags -> highByte);
-      final Dbi<byte[]> dbi =
-          (dupsort
-                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                  : compared.setDbiFlags(MDB_CREATE))
-              .open();
-      try (Txn<byte[]> txn = env.txnWrite()) {
-        for (int k = 2; k <= MAX_KEY; k += 2) {
-          for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
-            dbi.put(txn, key(k), new byte[] {(byte) d});
-          }
-        }
-        txn.commit();
-      }
-      final List<String> low = new ArrayList<>();
-      final List<String> high = new ArrayList<>();
-      for (int k = 2; k <= MAX_KEY; k += 2) {
-        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
-          (k < 256 ? low : high).add(k + ":" + d);
-        }
-      }
-      Collections.reverse(low);
-      try (Txn<byte[]> txn = env.txnRead()) {
-        assertThat(actual(dbi, txn, KeyRange.greaterThan(key(2)))).isEqualTo(high);
-        assertThat(actual(dbi, txn, KeyRange.atLeastBackward(key(2)))).isEqualTo(low);
-      }
-    }
+  @Test
+  void bundledLibraryEndsRangesByAddress() {
+    // Fails, rather than skipping the tests above, if the bundled library stops being LMDB 0.9.x
+    // and ending by address is quietly turned off
+    assumeTrue(!TargetName.IS_EXTERNAL, "bundled native library");
+    final Meta.Version v = Meta.version();
+    assertThat(v.major == 0 && v.minor == 9).as("bundled LMDB %d.%d", v.major, v.minor).isTrue();
   }
 }

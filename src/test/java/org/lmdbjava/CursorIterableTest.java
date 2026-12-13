@@ -522,15 +522,14 @@ public final class CursorIterableTest {
     assertThat(keysWithRepeatedHasNext(range, dbi)).isEqualTo(results);
   }
 
-  private List<Integer> keysByNextOnly(
-      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi) {
+  private List<Integer> keysByNextOnly(final KeyRange range, final Dbi dbi) {
     final List<Integer> keys = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
-      final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = dbi.iterate(txn, range)) {
+      final Iterator<KeyVal> i = c.iterator();
       while (true) {
         try {
-          keys.add(i.next().key().getInt());
+          keys.add(getInt(i.next().key()));
         } catch (final NoSuchElementException e) {
           break;
         }
@@ -540,14 +539,13 @@ public final class CursorIterableTest {
     return keys;
   }
 
-  private List<Integer> keysWithRepeatedHasNext(
-      final KeyRange<ByteBuffer> range, final Dbi<ByteBuffer> dbi) {
+  private List<Integer> keysWithRepeatedHasNext(final KeyRange range, final Dbi dbi) {
     final List<Integer> keys = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead();
-        CursorIterable<ByteBuffer> c = dbi.iterate(txn, range)) {
-      final Iterator<KeyVal<ByteBuffer>> i = c.iterator();
+    try (Txn txn = env.txnRead();
+        CursorIterable c = dbi.iterate(txn, range)) {
+      final Iterator<KeyVal> i = c.iterator();
       while (i.hasNext() && i.hasNext()) {
-        keys.add(i.next().key().getInt());
+        keys.add(getInt(i.next().key()));
       }
     }
     return keys;

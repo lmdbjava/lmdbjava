@@ -128,6 +128,11 @@ final class KeyVal implements AutoCloseable {
     return ptrKey;
   }
 
+  /** The address LMDB last returned for the key's data. */
+  long keyAddress() {
+    return ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
+  }
+
   MemorySegment pointerVal() {
     return ptrVal;
   }
