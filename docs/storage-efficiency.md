@@ -111,7 +111,7 @@ There are some techniques available to reduce the size of LMDB databases.
 
 The starting point is to minimise the amount of data you are asking LMDB to store. This is discussed in detail on the [Value Serialisation and Compression](value-serialisation-and-compression.md) page.
 
-As discussed on the [Concurrency](concurrency.md) page, due to MVCC it is important to minimise the duration of any write `Txn` while there are read `Txn`s in flight.
+As discussed on the [Concurrency](concurrency.md) page, due to MVCC it is important to avoid long-lived read `Txn`s while writes are happening: LMDB cannot reuse a page that an open read `Txn` may still see, so writes allocate new pages and the file grows.
 
 If your workload allows you to insert data in key order, you should always do this. LMDB has internal optimisations that detect sequential inserts and assume these will continue, meaning it biases page splits in a manner that is more space efficient.
 

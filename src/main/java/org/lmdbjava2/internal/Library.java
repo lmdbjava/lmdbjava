@@ -83,8 +83,8 @@ import org.lmdbjava2.TargetName;
  * used on a database that has a comparator set through {@link #mdb_set_compare} or {@link
  * #mdb_set_dupsort}, because a critical call must not call back into Java.
  *
- * <p>This class is not part of the API. It is public so the <code>org.lmdbjava</code> package can
- * call it once it runs on this one. All of this package's restricted method calls are here.
+ * <p>This class is not part of the API: it is public only so the <code>org.lmdbjava2</code> package
+ * can call it. All of the library's restricted method calls are here.
  */
 public final class Library {
 

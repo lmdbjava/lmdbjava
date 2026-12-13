@@ -58,8 +58,8 @@ import org.lmdbjava2.internal.SlotPool;
  *
  * <p>Keys and values are {@link MemorySegment}s. Those passed in must be native segments. Those
  * returned point into LMDB's memory map, in the global scope: they are valid until the transaction
- * that returned them ends, or until the next write in it. Using one after that is undefined, as
- * with the <code>org.lmdbjava</code> buffers, and is not checked.
+ * that returned them ends, or until the next write in it. Using one after that is undefined, and is
+ * not checked.
  *
  * <p>Restricted methods of the Foreign Function and Memory API are called, so the application must
  * be run with <code>--enable-native-access</code> for this module, or for <code>ALL-UNNAMED</code>

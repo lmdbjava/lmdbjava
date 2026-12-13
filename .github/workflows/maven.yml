@@ -42,8 +42,7 @@ jobs:
         # The Foreign Function and Memory API is final from Java 22
         java: [22, 25]
         include:
-          - os: windows-11-arm
-            java: 22
+          # Zulu has no Java 22 build for Windows on ARM
           - os: windows-11-arm
             java: 25
 

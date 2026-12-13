@@ -30,7 +30,7 @@ if (found != null) {
 }
 ```
 
-The JIT removes the slice's allocation when the slice does not escape. Allocate the buffer from an arena that frees it when its thread is finished with it, such as `Arena.ofAuto()` or an arena the thread closes. A buffer from a shared arena that outlives its thread is never freed, so many short-lived threads would leak native memory.
+The JIT removes the slice's allocation when the slice does not escape. Allocate the buffer from an arena that frees it when its thread is finished with it, such as `Arena.ofAuto()` or an arena the thread closes. A buffer from a long-lived shared arena is freed only when that arena is closed, so buffers for many short-lived threads would pile up until then.
 
 Passing the whole buffer instead of a slice stores a different, longer key padded with whatever follows the key in the buffer.
 

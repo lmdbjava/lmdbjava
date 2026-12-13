@@ -4,7 +4,7 @@ Every "entry" stored in LMDB consists of a key and a value.
 
 The [Keys](keys.md) page discusses key-specific considerations such as maximum length, Endianness, multi-part composition and custom comparators. It’s generally necessary to encode keys in a relatively manual manner given their importance. While it may be possible to encode a key in a careful, space-efficient manner (eg using smaller numeric fields, maintaining separate lookup tables etc), it is usually infeasible to use general-purpose compression algorithms on keys. This is because keys are typically quite short (limiting the frequency of duplicate bytes), and the result of compression would render key ordering meaningless.
 
-Values are an entirely different matter. They are mutable, they do not have any size limitation, you can usually use a mainstream serialisation library to conveniently represent (and version) the data, and given values are not used for sorting, you can usually apply a general-purpose compression algorithm.
+Values are an entirely different matter. They are mutable, they can be far larger than keys (up to 4 GiB, though in an `MDB_DUPSORT` database each value is limited to the maximum key size, 511 bytes by default, and a larger one fails with `Dbi.BadValueSizeException`), you can usually use a mainstream serialisation library to conveniently represent (and version) the data, and given values are not used for sorting, you can usually apply a general-purpose compression algorithm.
 
 ## Serialisation
 

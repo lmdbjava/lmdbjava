@@ -26,13 +26,13 @@ import java.util.stream.Stream;
 /**
  * Determines the name of the target LMDB native library.
  *
- * <p>Users will typically use an LMDB native library that is embedded within the LmdbJava JAR.
- * Embedded libraries are built by a Zig cross-compilation step as part of the release process. The
- * naming convention reflects the Zig target name plus a common filename extension. This simplifies
- * support for future Zig targets (eg with different toolchains etc).
+ * <p>Users will typically use an LMDB native library embedded in the <code>org.lmdbjava:native
+ * </code> JAR. Embedded libraries are built by a Zig cross-compilation step as part of the release
+ * process. The naming convention reflects the Zig target name plus a common filename extension.
+ * This simplifies support for future Zig targets (eg with different toolchains etc).
  *
- * <p>The system properties are the ones <code>org.lmdbjava</code> reads, so a deployment that sets
- * them configures both packages.
+ * <p>The system properties have the same names as in LmdbJava, so a deployment moving from it keeps
+ * its settings.
  *
  * <p>Users can set two system properties to override the automatic resolution of an embedded
  * library. Setting {@link #LMDB_NATIVE_LIB_PROP} will force use of that external LMDB library.
@@ -49,8 +49,9 @@ public final class TargetName {
 
   /**
    * Java system property name that can be set to override the embedded library that will be used.
-   * This is likely to be required if automatic resolution fails but the user still prefers to use
-   * an LmdbJava-bundled library. This path must include the classpath prefix (usually <code>
+   * This is likely to be required if automatic resolution fails but the user still prefers to use a
+   * library bundled in <code>org.lmdbjava:native</code>. This path must include the classpath
+   * prefix (usually <code>
    * org/lmdbjava/native</code>).
    */
   public static final String LMDB_EMBEDDED_LIB_PROP = "lmdbjava.embedded.lib";

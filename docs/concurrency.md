@@ -92,7 +92,7 @@ Although LMDB allows concurrent access, often a single Java process is the only 
 
 To control transactions fully from Java, open the `Env` with `EnvFlags.MDB_NOLOCK`. LMDB then does no locking at all: you must ensure there is only one writer, and that no reader is using an old transaction while a writer is active.
 
-In some cases a single, long-lived write transaction is feasible. This gives maximum performance while avoiding transactional complexity and MVCC-related file growth. An `open` method might start a write transaction, and a `close` method (or another convenient checkpoint) commit it and start a new one. Different threads are then not isolated from each other and data may be lost before the deferred commit, but this is often acceptable when the source data can be reloaded.
+In some cases a single, long-lived write transaction is feasible. This gives maximum performance while avoiding transactional complexity and MVCC-related file growth. An `open` method might start a write transaction, and a `close` method (or another convenient checkpoint) commit it and start a new one. This relies on `MDB_NOLOCK`, as above, to let the transaction be used from more than one thread, and those threads must take turns: a `Txn` holds one set of slots and one reused result for `find`, `putIfAbsent` and `reserve`, so two threads using it at once corrupt each other's calls. Synchronise every use of it. Different threads are then not isolated from each other and data may be lost before the deferred commit, but this is often acceptable when the source data can be reloaded.
 
 
 # Conclusion

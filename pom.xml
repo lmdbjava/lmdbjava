@@ -50,8 +50,7 @@
     <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
     <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
     <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
-    <maven.compiler.source>22</maven.compiler.source>
-    <maven.compiler.target>22</maven.compiler.target>
+    <maven.compiler.release>22</maven.compiler.release>
     <maven.enforcer.java>22</maven.enforcer.java>
     <maven.enforcer.mvn>3.9.0</maven.enforcer.mvn>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -348,9 +347,9 @@
   </ciManagement>
   <profiles>
     <profile>
-      <id>additional-plugins-on-java-21-and-above</id>
+      <id>format-and-license</id>
       <activation>
-        <jdk>[21</jdk>
+        <jdk>[22</jdk>
       </activation>
       <build>
         <plugins>
