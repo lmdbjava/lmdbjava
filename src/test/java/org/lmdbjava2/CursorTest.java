@@ -21,6 +21,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.nio.ByteOrder.BIG_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPFIXED;
@@ -52,7 +53,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava2.Cursor.ClosedException;
 import org.lmdbjava2.Env.AlreadyClosedException;
-import org.lmdbjava2.Txn.NotReadyException;
 import org.lmdbjava2.Txn.ReadOnlyRequiredException;
 
 /** Test {@link Cursor}. */
@@ -200,12 +200,13 @@ public final class CursorTest {
   }
 
   @Test
-  void closedEnvRejectsCloseCall() {
-    assertThatThrownBy(
+  void closeAfterTxnEndedAndEnvClosedIsQuiet() {
+    // LMDB freed the write cursor with its transaction, so closing it touches nothing native
+    assertThatCode(
             () -> {
               doEnvClosedTest(null, Cursor::close);
             })
-        .isInstanceOf(AlreadyClosedException.class);
+        .doesNotThrowAnyException();
   }
 
   @Test
@@ -299,8 +300,8 @@ public final class CursorTest {
   }
 
   @Test
-  void cursorCannotCloseIfTransactionCommitted() {
-    assertThatThrownBy(
+  void cursorClosesQuietlyAfterTransactionCommitted() {
+    assertThatCode(
             () -> {
               final Dbi db =
                   env.createDbi()
@@ -318,7 +319,7 @@ public final class CursorTest {
                 }
               }
             })
-        .isInstanceOf(NotReadyException.class);
+        .doesNotThrowAnyException();
   }
 
   @Test

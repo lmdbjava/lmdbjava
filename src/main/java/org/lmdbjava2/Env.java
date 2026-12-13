@@ -80,7 +80,8 @@ public final class Env implements AutoCloseable {
   // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
   private static final boolean NAMES_END_WITH_NUL = Meta.version().major >= 1;
 
-  private boolean closed;
+  // Volatile so that a close on one thread stops native calls through this Env on another
+  private volatile boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
   private final int maxKeySize;
   private final boolean noSubDir;

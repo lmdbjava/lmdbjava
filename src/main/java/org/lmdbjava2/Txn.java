@@ -37,7 +37,8 @@ import org.lmdbjava2.internal.SlotPool;
  */
 public final class Txn implements AutoCloseable {
 
-  private final SlotPool.Block block;
+  // Null once the transaction has ended and given the block back
+  private SlotPool.Block block;
   private final Txn parent;
   private final long ptr;
   private final boolean readOnly;
@@ -113,7 +114,7 @@ public final class Txn implements AutoCloseable {
       Library.mdb_txn_abort(ptr);
     }
     state = RELEASED;
-    env.slots().give(block);
+    giveBack();
     release();
   }
 
@@ -168,6 +169,9 @@ public final class Txn implements AutoCloseable {
    * @return a segment over the key, valid as values returned by this transaction are
    */
   public MemorySegment key() {
+    if (SHOULD_CHECK) {
+      checkReady();
+    }
     return Library.data(block.key);
   }
 
@@ -204,6 +208,9 @@ public final class Txn implements AutoCloseable {
    * @return a segment over the value, valid as values returned by this transaction are
    */
   public MemorySegment val() {
+    if (SHOULD_CHECK) {
+      checkReady();
+    }
     return Library.data(block.val);
   }
 
@@ -245,6 +252,9 @@ public final class Txn implements AutoCloseable {
 
   private void end() {
     state = DONE;
+    // An ended transaction never uses its slots, so they go back now: a transaction that is
+    // committed or aborted but never closed, or a child ended with its parent, holds nothing
+    giveBack();
     final Txn open = child;
     if (open != null) {
       open.end();
@@ -257,6 +267,13 @@ public final class Txn implements AutoCloseable {
 
   long pointer() {
     return ptr;
+  }
+
+  private void giveBack() {
+    if (block != null) {
+      env.slots().give(block);
+      block = null;
+    }
   }
 
   private void release() {

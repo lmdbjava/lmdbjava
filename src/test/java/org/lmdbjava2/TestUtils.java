@@ -47,7 +47,7 @@ public final class TestUtils {
   public static final String DB_3 = "test-db-3";
 
   /** Database names. */
-  public static final String DB_4 = "test-db-2";
+  public static final String DB_4 = "test-db-4";
 
   /**
    * The arena tests create environments and keys with: automatic, so shared and freed by the GC.

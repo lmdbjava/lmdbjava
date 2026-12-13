@@ -118,13 +118,13 @@ public final class FailurePathsTest {
   }
 
   @Test
-  void closingAWriteCursorAfterCommitGivesItsBlockBack() {
+  void closingAWriteCursorAfterCommitIsQuietAndGivesItsBlockBack() {
     final int warm;
     try (Txn txn = env.txnWrite();
         Cursor cursor = db.openCursor(txn)) {
       txn.commit();
       warm = env.slots().allocated();
-      assertThatThrownBy(cursor::close).isInstanceOf(NotReadyException.class);
+      cursor.close();
     }
     for (int i = 0; i < 100; i++) {
       final Txn txn = env.txnWrite();
@@ -132,7 +132,7 @@ public final class FailurePathsTest {
       cursor.put(bb(i), bb(i));
       txn.commit();
       // The usual try-with-resources order: the cursor closes after the commit
-      assertThatThrownBy(cursor::close).isInstanceOf(NotReadyException.class);
+      cursor.close();
       cursor.close();
       txn.close();
     }
@@ -214,6 +214,43 @@ public final class FailurePathsTest {
       try (Txn txn = other.txnRead()) {
         assertThat(other.slots().allocated()).isEqualTo(1);
       }
+    }
+  }
+
+  @Test
+  void transactionsEndedWithoutCloseGiveTheirBlocksBack() {
+    final int warm = env.slots().allocated();
+    for (int i = 0; i < 200; i++) {
+      final Txn write = env.txnWrite();
+      db.put(write, bb(i), bb(i));
+      write.commit();
+      final Txn read = env.txnRead();
+      read.abort();
+      final Txn parent = env.txnWrite();
+      final Txn child = env.txn(parent);
+      db.put(child, bb(i), bb(i + 1));
+      // Ends the child with it
+      parent.abort();
+      assertThat(child.getState()).isEqualTo(Txn.State.DONE);
+    }
+    // At most a parent and its child at once
+    assertThat(env.slots().allocated()).isLessThanOrEqualTo(Math.max(warm, 2));
+  }
+
+  @Test
+  void anEndedTransactionsSlotsCannotBeRead() {
+    final Txn txn = env.txnWrite();
+    txn.commit();
+    assertThatThrownBy(txn::key).isInstanceOf(NotReadyException.class);
+    assertThatThrownBy(txn::val).isInstanceOf(NotReadyException.class);
+    txn.close();
+  }
+
+  @Test
+  void reserveRefusesMultiple() {
+    try (Txn txn = env.txnWrite()) {
+      assertThatThrownBy(() -> db.reserve(txn, bb(2), 8, MDB_MULTIPLE))
+          .isInstanceOf(IllegalArgumentException.class);
     }
   }
 }

@@ -81,8 +81,8 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * Closes this cursor and gives its slots back. A read-write transaction's cursor must be closed
-   * before the transaction ends. Closing it again does nothing.
+   * Closes this cursor and gives its slots back. A read-write transaction's cursor may be closed
+   * before or after the transaction ends. Closing it again does nothing.
    */
   @Override
   public void close() {
@@ -91,15 +91,22 @@ public final class Cursor implements AutoCloseable {
     }
     // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
     // safe after its transaction or environment has closed
-    if (SHOULD_CHECK && !txn.isReadOnly()) {
-      try {
-        env.checkNotClosed();
-        txn.checkReady();
-      } catch (final RuntimeException e) {
-        // LMDB freed the cursor with its transaction: keep the old exception, not the block
+    if (!txn.isReadOnly()) {
+      if (txn.getState() != Txn.State.READY) {
+        // LMDB freed a write cursor when its transaction committed or aborted, so this cursor has
+        // nothing left to free: closing it after the commit, as try-with-resources does, is fine
         closed = true;
         env.slots().give(block);
-        throw e;
+        return;
+      }
+      if (SHOULD_CHECK) {
+        try {
+          env.checkNotClosed();
+        } catch (final RuntimeException e) {
+          closed = true;
+          env.slots().give(block);
+          throw e;
+        }
       }
     }
     Library.mdb_cursor_close(ptrCursor);
@@ -163,6 +170,7 @@ public final class Cursor implements AutoCloseable {
   public boolean get(final MemorySegment key, final MemorySegment data, final SeekOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
+      requireNonNull(data);
       requireNonNull(op);
       env.checkNotClosed();
       checkNotClosed();

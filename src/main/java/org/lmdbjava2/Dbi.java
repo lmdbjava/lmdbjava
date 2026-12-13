@@ -25,6 +25,7 @@ import static org.lmdbjava2.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava2.Env.SHOULD_CHECK;
 import static org.lmdbjava2.MaskedFlag.isSet;
 import static org.lmdbjava2.MaskedFlag.mask;
+import static org.lmdbjava2.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava2.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava2.PutFlags.MDB_RESERVE;
@@ -403,6 +404,9 @@ public final class Dbi {
     block.val.set(JAVA_LONG, MV_SIZE, size);
     block.val.set(JAVA_LONG, MV_DATA, 0L);
     final int flags = mask(op) | MDB_RESERVE.getMask();
+    if (SHOULD_CHECK && (flags & MDB_MULTIPLE.getMask()) != 0) {
+      throw new IllegalArgumentException("Use Cursor.putMultiple for " + MDB_MULTIPLE);
+    }
     checkRc(Library.mdb_put(txn.pointer(), handle, block.key, block.val, flags));
     Reference.reachabilityFence(key);
     return Library.data(block.val);
