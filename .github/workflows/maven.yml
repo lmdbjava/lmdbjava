@@ -37,6 +37,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest]
         java: [8, 11, 17, 21, 25]
@@ -59,8 +60,8 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
-      - name: Execute verifier
-        run: mvn -B test -Dtest=VerifierTest -DverificationSeconds=10
+      - name: Test
+        run: mvn -B test -DverificationSeconds=10
 
       - name: Upload Surefire reports on test failure
         uses: actions/upload-artifact@v4
@@ -77,15 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04-arm, macos-latest]
-        tests: ["-Dtest=VerifierTest,CursorIterableLongRangeTest -DverificationSeconds=10"]
-        include:
-          - os: ubuntu-latest
-            tests: ""
-          - os: windows-latest
-            tests: ""
-          - os: windows-11-arm
-            tests: ""
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
 
     steps:
       - name: Check out Git repository
@@ -100,7 +93,7 @@ jobs:
 
       - name: Test with LMDB 1.x
         shell: bash
-        run: mvn -B test -Dlmdbjava-native.version=1.0.4-1 ${{ matrix.tests }}
+        run: mvn -B test -Dlmdbjava-native.version=1.0.4-1 -DverificationSeconds=10
 
       - name: Upload Surefire reports on test failure
         uses: actions/upload-artifact@v4
@@ -112,7 +105,7 @@ jobs:
   deploy:
     name: Deploy to Central Portal
     needs: [build, compatibility-checks, lmdb-1-checks]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
     runs-on: ubuntu-latest
 
     steps:
