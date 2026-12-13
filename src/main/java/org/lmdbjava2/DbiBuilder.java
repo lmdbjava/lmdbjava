@@ -105,13 +105,14 @@ public final class DbiBuilder {
      * LMDB calls back to a Java comparator for every comparison, so it sets the order of the
      * database, and {@link CursorIterable} uses the same comparator for range checks.
      *
-     * <p>LMDB keeps one comparator per database in an environment, so every {@link Dbi} opened on
-     * the database in this environment must also be built with this choice. A {@link Dbi} built
-     * with another choice reads with the critical bindings, and if LMDB then calls back to the Java
-     * comparator from a critical call the JVM may crash. Nothing checks this, so no call pays for a
-     * check. The comparator's upcall stub is allocated in the environment's arena when the database
-     * is opened and lives until the arena closes. The comparator gets each key as a segment over
-     * LMDB's memory, valid only during the call.
+     * <p>LMDB keeps one comparator per database in an environment. A {@link Dbi} later opened on
+     * the database in this environment with another choice takes this comparator, and reads through
+     * the normal bindings too, so LMDB never calls back from a critical call. This is checked when
+     * a database is opened, not on each call. A database already open in this environment without a
+     * callback comparator cannot be opened with one until its handle is closed: its {@link Dbi}
+     * objects read through the critical bindings. The comparator's upcall stub is allocated in the
+     * environment's arena when the database is opened and lives until the arena closes. The
+     * comparator gets each key as a segment over LMDB's memory, valid only during the call.
      *
      * <p>The comparator must not throw. It runs as an upcall from inside LMDB, and an exception
      * cannot unwind through LMDB's C frames, so the Foreign Function and Memory API ends the JVM if

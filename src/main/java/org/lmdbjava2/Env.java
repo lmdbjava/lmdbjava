@@ -36,7 +36,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -112,6 +115,11 @@ public final class Env implements AutoCloseable {
   private final EnvFlagSet envFlagSet;
   private final SlotPool slots;
   private final Arena arena;
+  // How each open database was opened, by name (null for the unnamed database): its callback
+  // comparator, or NO_CALLBACK. LMDB keeps one comparator per database, so every Dbi on a database
+  // with a callback comparator must read through the normal bindings. Used only at open and close.
+  private final Map<String, Object> dbiComparators = new HashMap<>();
+  private static final Object NO_CALLBACK = new Object();
 
   private Env(
       final Arena arena,
@@ -467,6 +475,48 @@ public final class Env implements AutoCloseable {
 
   SlotPool slots() {
     return slots;
+  }
+
+  /**
+   * Records how a database is being opened and returns the callback comparator it already has.
+   *
+   * @param name the database name, or null for the unnamed database
+   * @param callback the callback comparator this open sets, or null if it sets none
+   * @return the callback comparator an earlier open set, or null if none did
+   * @throws IllegalStateException if this open sets a callback comparator on a database already
+   *     open without one, whose {@link Dbi} objects read through the critical bindings
+   */
+  Comparator<MemorySegment> registerDbi(
+      final byte[] name, final Comparator<MemorySegment> callback) {
+    final String key = dbiKey(name);
+    synchronized (dbiComparators) {
+      final Object existing = dbiComparators.get(key);
+      if (existing == NO_CALLBACK && callback != null) {
+        throw new IllegalStateException(
+            "Database "
+                + key
+                + " is already open without a callback comparator, so cannot be opened with one:"
+                + " close it first");
+      }
+      if (existing != null && existing != NO_CALLBACK) {
+        @SuppressWarnings("unchecked")
+        final Comparator<MemorySegment> earlier = (Comparator<MemorySegment>) existing;
+        return earlier;
+      }
+      dbiComparators.put(key, callback == null ? NO_CALLBACK : callback);
+      return null;
+    }
+  }
+
+  /** Forgets how a database was opened, once its handle is closed. */
+  void unregisterDbi(final byte[] name) {
+    synchronized (dbiComparators) {
+      dbiComparators.remove(dbiKey(name));
+    }
+  }
+
+  private static String dbiKey(final byte[] name) {
+    return name == null ? null : new String(name, StandardCharsets.ISO_8859_1);
   }
 
   /** The arena callback comparator stubs are allocated in, which outlives this environment. */

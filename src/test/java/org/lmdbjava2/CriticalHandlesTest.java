@@ -16,9 +16,11 @@
 package org.lmdbjava2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava2.GetOp.MDB_SET_RANGE;
+import static org.lmdbjava2.KeyRange.closed;
 import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
@@ -143,5 +145,69 @@ final class CriticalHandlesTest {
         assertThat(getInt(dbi.get(txn, bb(1)))).isEqualTo(1);
       }
     }
+  }
+
+  @Test
+  void laterDbiOnCallbackDatabaseTakesItsComparator() {
+    final Dbi first =
+        env.createDbi()
+            .setDbName("shared")
+            .withCallbackComparator(flags -> recording())
+            .setDbiFlags(MDB_CREATE)
+            .open();
+    for (int k = 1; k <= 20; k++) {
+      first.put(bb(k), bb(k));
+    }
+    final List<Dbi> later =
+        List.of(
+            env.createDbi().setDbName("shared").withDefaultComparator().setDbiFlags().open(),
+            env.createDbi().setDbName("shared").withNativeComparator().setDbiFlags().open(),
+            env.createDbi()
+                .setDbName("shared")
+                .withIteratorComparator(flags -> KeyComparators.getComparator())
+                .setDbiFlags()
+                .open());
+    for (final Dbi dbi : later) {
+      assertThat(dbi.critical()).isFalse();
+      assertThat(dbi.comparator()).isSameAs(first.comparator());
+      try (Txn txn = env.txnRead()) {
+        assertThat(cursorCritical(dbi, txn)).isFalse();
+        calls.set(0);
+        assertThat(getInt(dbi.get(txn, bb(7)))).isEqualTo(7);
+        final List<Integer> keys = new ArrayList<>();
+        try (CursorIterable it = dbi.iterate(txn, closed(bb(3), bb(5)))) {
+          for (final CursorIterable.KeyVal kv : it) {
+            keys.add(getInt(kv.key()));
+          }
+        }
+        assertThat(keys).containsExactly(3, 4, 5);
+        assertThat(calls.get()).isPositive();
+      }
+    }
+  }
+
+  @Test
+  void callbackComparatorRefusedOnDatabaseOpenWithout() {
+    final Dbi plain =
+        env.createDbi().setDbName("plain").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    assertThat(plain.critical()).isTrue();
+    assertThatThrownBy(
+            () ->
+                env.createDbi()
+                    .setDbName("plain")
+                    .withCallbackComparator(flags -> recording())
+                    .setDbiFlags()
+                    .open())
+        .isInstanceOf(IllegalStateException.class);
+
+    // Once the handle is closed, the database can be opened with a callback comparator
+    plain.close();
+    final Dbi callback =
+        env.createDbi()
+            .setDbName("plain")
+            .withCallbackComparator(flags -> recording())
+            .setDbiFlags()
+            .open();
+    assertThat(callback.critical()).isFalse();
   }
 }

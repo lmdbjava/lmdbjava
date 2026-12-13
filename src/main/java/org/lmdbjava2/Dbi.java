@@ -125,13 +125,18 @@ public final class Dbi {
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = listFlags(txn);
-    this.comparator =
+    final Comparator<MemorySegment> own =
         comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    // LMDB keeps one comparator per database. If an earlier Dbi set a callback comparator, this
+    // one takes it, so it never reads through the critical bindings while LMDB calls back.
+    final Comparator<MemorySegment> inherited = env.registerDbi(this.name, nativeCb ? own : null);
+    final boolean callback = nativeCb || inherited != null;
+    this.comparator = inherited != null && !nativeCb ? inherited : own;
     this.defaultKeyOrder =
-        !nativeCb
+        !callback
             && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
             && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
-    this.critical = !nativeCb;
+    this.critical = !callback;
     if (nativeCb) {
       // LMDB calls back to this comparator for the database's order. The stub lives in the
       // environment's arena, as LMDB may call it for as long as the environment is open.
@@ -189,6 +194,7 @@ public final class Dbi {
       env.checkNotClosed();
     }
     Library.mdb_dbi_close(env.pointer(), handle);
+    env.unregisterDbi(name);
   }
 
   /**
@@ -271,6 +277,9 @@ public final class Dbi {
       txn.checkWritesAllowed();
     }
     checkRc(Library.mdb_drop(txn.pointer(), handle, delete ? 1 : 0));
+    if (delete) {
+      env.unregisterDbi(name);
+    }
   }
 
   /**
@@ -289,7 +298,7 @@ public final class Dbi {
     }
     final SlotPool.Block block = txn.block();
     in(block.key, key);
-    // Critical: phase 2 has no callback comparators, so LMDB never calls back into Java here.
+    // Critical unless the database has a callback comparator, as LMDB may then call back here
     final int rc =
         critical
             ? Library.mdb_get_critical(txn.pointer(), handle, block.key, block.val)
@@ -391,17 +400,15 @@ public final class Dbi {
    *
    * <p>The range's keys are compared with this {@link Dbi}'s Java comparator if it has one, or
    * otherwise by LMDB. LMDB keeps one comparator per database, so every {@link Dbi} opened on a
-   * database must use the same comparator setup: if one sets a callback comparator, the others'
-   * range comparisons will not follow the order LMDB uses.
+   * database must use the same comparator setup. A {@link Dbi} opened on a database that another
+   * {@link Dbi} in this environment opened with a callback comparator takes that comparator.
    *
    * @param txn transaction
    * @param range range of keys
    * @return the iterable, which must be closed
    * @throws IllegalArgumentException if the range is a prefix range and this database does not use
    *     LMDB's default key order: it has {@link DbiFlags#MDB_REVERSEKEY} or {@link
-   *     DbiFlags#MDB_INTEGERKEY}, or this {@link Dbi} set a callback comparator. LMDB keeps one
-   *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
-   *     database is not detected, and prefix ranges must not be used on such a database.
+   *     DbiFlags#MDB_INTEGERKEY}, or a callback comparator.
    */
   public CursorIterable iterate(final Txn txn, final KeyRange range) {
     if (SHOULD_CHECK) {
