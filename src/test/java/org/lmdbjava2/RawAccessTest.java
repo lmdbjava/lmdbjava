@@ -332,7 +332,9 @@ final class RawAccessTest {
       assertThat(second).isSameAs(b);
       assertThat(first.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-1);
       assertThat(second.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-3);
+      // A miss through a cursor ends what it found before: the entry is the cursor
       assertThat(dbi.find(txn, bb(9), a)).isNull();
+      assertThat(first.key(BE, 0)).isEqualTo(9);
     }
   }
 

@@ -107,8 +107,13 @@ public final class TutorialTest {
       final MemorySegment val = utf8(arena, "Hello world");
       assertThat(key.byteSize()).isLessThanOrEqualTo(env.getMaxKeySize());
 
-      // Now store it. Dbi.put() internally begins and commits a transaction (Txn).
-      TestUtils.put(db, key, val);
+      // Now store it. Every write goes through a write transaction (Txn), which must be
+      // committed; closing it without a commit rolls it back. Write many entries in one
+      // Txn rather than one Txn each: a commit is the expensive part.
+      try (Txn txn = env.txnWrite()) {
+        db.put(txn, key, val);
+        txn.commit();
+      }
 
       // To fetch any data from LMDB we need a Txn. A Txn is very important in
       // lmdbjava2 because it offers ACID characteristics. Values read through it are
@@ -116,23 +121,26 @@ public final class TutorialTest {
       // Txn is released or the next write. If you need data afterwards, you should
       // copy the bytes to your own memory.
       try (Txn txn = env.txnRead()) {
-        final MemorySegment found = TestUtils.get(db, txn, key);
+        // find returns an Entry, or null if the key is absent. Reading through it creates
+        // nothing; val() gives a segment over the value, in LMDB memory
+        final Entry found = db.find(txn, key);
         assertThat(found).isNotNull();
-
-        // The value found, pointing to LMDB memory
-        final MemorySegment fetchedVal = found;
-        assertThat(fetchedVal.byteSize()).isEqualTo(val.byteSize());
+        assertThat(found.valSize()).isEqualTo(val.byteSize());
+        final MemorySegment fetchedVal = found.val();
 
         // Let's double-check the fetched value is correct
         assertThat(string(fetchedVal)).isEqualTo("Hello world");
       }
 
-      // We can also delete. The simplest way is to let Dbi allocate a new Txn...
-      TestUtils.delete(db, key);
+      // We can also delete, in a write Txn too
+      try (Txn txn = env.txnWrite()) {
+        assertThat(db.delete(txn, key)).isTrue();
+        txn.commit();
+      }
 
       // Now if we try to fetch the deleted row, it won't be present
       try (Txn txn = env.txnRead()) {
-        assertThat(TestUtils.get(db, txn, key)).isNull();
+        assertThat(db.find(txn, key)).isNull();
       }
 
       env.close();
@@ -158,8 +166,7 @@ public final class TutorialTest {
         db.put(txn, key1, val);
 
         // We can read data too, even though this is a write Txn.
-        final MemorySegment found = TestUtils.get(db, txn, key1);
-        assertThat(found).isNotNull();
+        assertThat(db.find(txn, key1)).isNotNull();
 
         // An explicit commit is required, otherwise Txn.close() rolls it back.
         txn.commit();
@@ -169,8 +176,7 @@ public final class TutorialTest {
       final Txn rtx = env.txnRead();
 
       // Our read Txn can fetch key1 without problem, as it existed at Txn creation.
-      MemorySegment found = TestUtils.get(db, rtx, key1);
-      assertThat(found).isNotNull();
+      assertThat(db.find(rtx, key1)).isNotNull();
 
       // Note that our main test thread holds the Txn. Only one Txn per thread is
       // typically permitted (the exception is a read-only Env with MDB_NOTLS).
@@ -189,8 +195,7 @@ public final class TutorialTest {
       es.awaitTermination(10, SECONDS);
 
       // Even though key2 has been committed, our read Txn still can't see it.
-      found = TestUtils.get(db, rtx, key2);
-      assertThat(found).isNull();
+      assertThat(db.find(rtx, key2)).isNull();
 
       // To see key2, we could create a new Txn. But a reset/renew is much faster.
       // Reset/renew is also important to avoid long-lived read Txns, as these
@@ -198,8 +203,7 @@ public final class TutorialTest {
       rtx.reset();
       // ... potentially long operation here ...
       rtx.renew();
-      found = TestUtils.get(db, rtx, key2);
-      assertThat(found).isNotNull();
+      assertThat(db.find(rtx, key2)).isNotNull();
 
       // Don't forget to close the read Txn now we're completely finished. We could
       // have avoided this if we used a try-with-resources block, but we wanted to

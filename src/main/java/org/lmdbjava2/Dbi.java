@@ -330,12 +330,18 @@ public final class Dbi {
    * if (a != null && b != null && a.val(BE_LONG, 0) < b.val(BE_LONG, 0)) { ... }
    * }</pre>
    *
-   * <p>The result is valid as the cursor's current entry is. Its key is <code>key</code>, the
-   * caller's memory, as LMDB does not write the key back.
+   * <p>The entry returned is the cursor itself, so it is valid as the cursor's current entry is:
+   * the next find through the cursor, found or not, or any other move, ends it. Its key is <code>
+   * key</code>, the caller's memory, as LMDB does not write the key back.
+   *
+   * <p>The cursor must have been opened on this {@link Dbi}. When checks are enabled, a cursor on
+   * another database is refused by its handle; LMDB reuses the handle of a closed database, so a
+   * cursor opened before this database's handle was closed and reused is not caught.
    *
    * @param txn transaction
    * @param key key to find
-   * @param cursor a cursor on this database in <code>txn</code>, moved to the key if found
+   * @param cursor a cursor on this database in <code>txn</code>; it is moved to the key, and left
+   *     unpositioned if the key is not found
    * @return <code>cursor</code>, or null if the key is not found
    */
   public Entry find(final Txn txn, final MemorySegment key, final Cursor cursor) {
