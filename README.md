@@ -25,14 +25,14 @@
 
 * [Extremely fast](https://github.com/lmdbjava/benchmarks) across a broad range of benchmarks, data sizes and access patterns
 * Modern, idiomatic Java API (including iterators, key ranges, enums, exceptions etc)
-* Nothing to install (the JAR embeds the latest LMDB libraries for Linux, OS X and Windows)
+* Nothing to install (the JAR embeds LMDB for every [platform](#platforms) listed below)
 * Buffer agnostic (Java `ByteBuffer`, Agrona `DirectBuffer`, Netty `ByteBuf`, your own buffer)
 * 100% stock-standard, officially-released, widely-tested LMDB C code (no extra C/JNI code)
 * Low latency design (allocation-free; buffer pools; optional checks can be easily disabled in production etc)
 * Mature code (commenced in 2016) and used for heavy production workloads (eg > 500 TB of HFT data)
 * Actively maintained and with a "Zero Bug Policy" before every release (see [issues](https://github.com/lmdbjava/lmdbjava/issues))
 * Available from [Maven Central](http://search.maven.org/#search%7Cga%7C1%7Cg%3A%22org.lmdbjava%22%20AND%20a%3A%22lmdbjava%22) and [Central Portal Snapshots](https://central.sonatype.com/repository/maven-snapshots/org/lmdbjava/lmdbjava)
-* [Continuous integration](https://github.com/lmdbjava/lmdbjava/actions) testing on Linux, Windows and macOS with Java 8, 11, 17, 21 and 25
+* [Continuous integration](https://github.com/lmdbjava/lmdbjava/actions) testing on Linux, macOS and Windows with Java 8, 11, 17, 21 and 25 and LMDB 0.9 and 1.x
 
 ### Performance
 
@@ -68,6 +68,18 @@ uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and cannot ope
 | 0.9.1    | 0.9.31        | Yes              | No               | 8            |
 | 0.9.0    | 0.9.29        | Yes              | No               | 8            |
 | 0.8.3    | 0.9.29        | Yes              | No               | 8            |
+
+### Platforms
+
+The JAR embeds LMDB for each platform below. Continuous integration runs the full test suite
+on each tested platform with LMDB 0.9 on the Java versions shown, and with LMDB 1.x on Java 25.
+
+| Platform      |             x86_64 |           aarch64 |
+|---------------|-------------------:|------------------:|
+| Linux (glibc) |  8, 11, 17, 21, 25 | 8, 11, 17, 21, 25 |
+| Linux (musl)  |                 25 |                25 |
+| macOS         | Embedded, untested | 8, 11, 17, 21, 25 |
+| Windows       |  8, 11, 17, 21, 25 |        17, 21, 25 |
 
 ### Support
 
