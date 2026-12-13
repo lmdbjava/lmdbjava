@@ -1,59 +1,100 @@
 # Introduction
 
-LMDB is a fully transactional embedded key-value store that can be concurrently shared between different threads and processes. This page covers many of the issues to be aware of when accessing LMDB from different threads or processes.
+LMDB is a fully transactional embedded key-value store that can be shared between threads and processes. This page covers the issues to be aware of when accessing LMDB from several threads or processes through lmdbjava2.
 
 
 # System Requirements
 
-For LMDB to operate correctly, the file system being used to store the LMDB database must provide proper locking support. This rules out file systems such as NFS.
+For LMDB to operate correctly, the file system holding the database must provide proper locking support. This rules out file systems such as NFS.
 
-Assuming the lockable file system requirement just mentioned is met, different processes may safely open the same LMDB database. It is possible for these different processes to be written in different programming languages, although you will need to pay added attention to the interoperability of the data (refer to the [Keys](keys.md) and [Value Serialisation and Compression](value-serialisation-and-compression.md) pages).
+Provided that requirement is met, different processes may safely open the same LMDB database. They may even be written in different programming languages, although you will need to pay attention to the interoperability of the data (see the [Keys](keys.md) and [Value Serialisation and Compression](value-serialisation-and-compression.md) pages).
 
-It is important that a process does not open a specific LMDB database if it has already opened that database and not closed it. Nothing stops a process from opening as many LMDB databases as it requires.
+A process must not open a given LMDB database again while it still has that database open. Nothing stops a process from opening as many different LMDB databases as it requires.
+
+
+# The Environment's Arena
+
+`Env.create(arena)` takes the `Arena` that holds the native memory the environment keeps for its lifetime. Transactions and cursors may run on any thread, so the arena must be shared: `Arena.ofShared()`, `Arena.global()` or `Arena.ofAuto()`. `open` refuses a confined arena. Close the arena after closing the `Env`.
+
+Keys and values you pass in are your own segments. If a segment is used by another thread, allocate it from an arena that thread may access (a shared, global or automatic arena), not a confined one.
 
 
 # Basic Transactions
 
-Every LMDB operation requires a transaction, which is provided by the `Txn` object in LmdbJava. Transactions are usually obtained from `Env.txnRead()` or `Env.txnWrite()`, with the former being a read-only transaction and the latter being a read-write transaction. There’s also an `Env.txn(Txn, TxnFlags)` method for more specialised cases, but we’ll ignore that in this introductory discussion.
+Every LMDB operation requires a transaction, represented by `Txn`. Transactions usually come from `Env.txnRead()` or `Env.txnWrite()`, the former read-only and the latter read-write. `Env.txn(Txn parent, TxnFlagSet flags)` covers more specialised cases such as nested transactions. Always close a transaction, for example with try-with-resources. A write transaction must be committed with `Txn.commit()`; closing it without a commit rolls it back.
 
-Only a single write transaction is allowed at a time. This means a call to `Env.txnWrite()` (or equivalent in other languages) will block until a transaction is available. It is possible to obtain other read transactions during this time, however those transactions will only see the committed data as existed at the time the read transaction was commenced.
+```java
+try (Txn txn = env.txnWrite()) {
+  db.put(txn, key, val);
+  txn.commit();
+}
 
-Due to the way LMDB uses [MVCC](https://en.wikipedia.org/wiki/Multiversion_concurrency_control), opening a write transaction while there is a concurrent read transaction will cause the database file to grow. Care should therefore be taken to avoid long-lived read transactions, as the extra space can only be recovered by rebuilding the database file (eg `Env.copy(File, CopyFlags.MDB_CP_COMPACT`).
+try (Txn txn = env.txnRead()) {
+  Entry found = db.find(txn, key);
+  if (found != null) {
+    // read found.val(...) here, before the transaction ends
+  }
+}
+```
+
+`Env.read(Consumer<Txn>)`, `Env.readValue(Function<Txn, R>)`, `Env.write(Consumer<Txn>)` and `Env.writeValue(Function<Txn, R>)` run work in a transaction and close it afterwards; the write forms commit unless the work ended the transaction itself. A result returned from `readValue` or `writeValue` must not be a segment from the transaction.
+
+Only one write transaction is allowed at a time, so `Env.txnWrite()` blocks until the current write transaction ends. Read transactions can be started meanwhile, but each sees only the data committed when it began.
+
+Because LMDB uses [MVCC](https://en.wikipedia.org/wiki/Multiversion_concurrency_control), writing while an older read transaction is open stops LMDB reusing the pages that reader can still see, so the database file grows. Avoid long-lived read transactions: the extra space can only be recovered by rebuilding the database file, for example with `Env.copy(path, CopyFlags.MDB_CP_COMPACT)`.
+
+Write many entries in one transaction rather than one transaction each, as the commit is the expensive part.
+
+
+# Results Held by a Transaction
+
+lmdbjava2 avoids creating objects on hot paths by reusing holders, which has consequences for code that keeps several results at once:
+
+* `Dbi.find(txn, key)` returns the transaction's single `Entry` holder, which holds only the latest result. To hold two results at once, find each through its own cursor with `Dbi.find(txn, key, cursor)`.
+* `Dbi.putIfAbsent` returns the same holder when the key exists.
+* `Dbi.reserve` and `Cursor.reserve` return a `Reserved` that is reused by the next reserve.
+* `CursorIterable` returns the same `KeyVal` for every entry, updated as it moves.
+
+Keys and values read from LMDB are valid only until their transaction ends or the next write in it. Using one after that is not checked and may crash the JVM. Copy out any bytes that must outlive the transaction, for example with `Entry.copyVal(byte[], int)`.
 
 
 # Advanced Transactions
 
-By default the LMDB native library use thread-local storage for transactions. This means you must not acquire a `Txn` and pass it to a different thread. If you wish to disable LMDB from using thread-local storage, open the `Env` with `EnvFlags.MDB_NOTLS`. This means you can pass transactions between threads, or a given thread can open multiple, parallel read transactions. 
+By default LMDB ties read transactions to the thread that started them through thread-local storage, so you must not start a read `Txn` on one thread and use it on another. Opening the `Env` with `EnvFlags.MDB_NOTLS` ties LMDB's reader slots to `Txn` objects instead of threads. A thread may then hold several read transactions at once, and a read transaction may be used from different threads provided you synchronise its use.
 
-Read-only transactions offer additional flexibility. In particular read-only `Txn` object allocations can be minimised by using `Txn.release()` and `Txn.renew()`. A related allocation-minimising approach is to reuse read-only cursors by presenting a new, active transaction with`Cursor.renew(Txn)`. 
+```java
+Env env = Env.create(arena)
+    .setMapSize(1, ByteUnit.GIBIBYTES)
+    .setEnvFlags(EnvFlags.MDB_NOTLS)
+    .open(path);
+```
+
+Read-only transactions can be reused to save work. `Txn.reset()` releases a read transaction's snapshot and `Txn.renew()` takes a fresh one, which is cheaper than closing and starting a new transaction. Read-only cursors can likewise be moved to another active read transaction with `Cursor.renew(Txn)`.
 
 
 ## Virtual Threads
 
-Java's Virtual Threads were introduced in Java 21.
-Virtual Threads can be mounted and re-mounted onto different carrier/platform threads, which has implications for their use with LmdbJava.
+Virtual threads can be unmounted from one carrier (platform) thread and remounted on another, which matters for LMDB.
 
-If you wish to use Virtual Threads with read transactions, you will need to use the `EnvFlags.MDB_NOTLS` flag so the read transaction is not tied to the platform thread.
+To use read transactions from virtual threads, open the `Env` with `EnvFlags.MDB_NOTLS`, so a read transaction is not tied to the carrier thread.
 
-LMDB's write transactions are tied to a single OS thread and `EnvFlags.MDB_NOTLS` has no bearing on write transactions.
-For this reason it is not possible to use Virtual Threads with a write transaction as the virtual thread may get re-mounted onto a different platform thread.
-You should instead make use of a single normal thread for the writer or something like `Executors.newSingleThreadExecutor()`.
+LMDB's write transactions are tied to a single OS thread, and `MDB_NOTLS` has no bearing on them. A write transaction must therefore not run on a virtual thread, which might move to a different carrier thread. Use one platform thread for writes instead, such as one from `Executors.newSingleThreadExecutor()`.
 
 
 # Single Application
 
-While LMDB allows concurrent access, often it’s a single Java process that will using an LMDB database. In that case one option is to move all the concurrency control to Java. This provides a few benefits:
+Although LMDB allows concurrent access, often a single Java process is the only user of an LMDB database. In that case one option is to move all concurrency control into Java. This provides a few benefits:
 
-* Limiting the duration a thread will block waiting a write transaction
+* Limiting how long a thread blocks waiting for a write transaction
 * Additional visibility into blocking (eg `jstack`)
-* Blocking write transaction acquisition until all read transactions have concluded
+* Blocking write transactions until all read transactions have concluded
 * Passing transactions between threads
 
-To fully control transactions from Java, open the `Env` with `EnvFlags.MDB_NOLOCK`.
+To control transactions fully from Java, open the `Env` with `EnvFlags.MDB_NOLOCK`. LMDB then does no locking at all: you must ensure there is only one writer, and that no reader is using an old transaction while a writer is active.
 
-In certain cases it may also be feasible to use a single, long-lived transaction. This provides maximum performance while avoiding transactional complexities or MVCC-related file growth. A constructor or `open` method may create a read-write transaction and an `AutoCloseable` method (or other convenient checkpoint) may commit the write transaction and obtain a new one. This obviously means different threads aren’t isolated from each other and data may be lost before the deferred commit, but this is often not an issue where the source data can be reloaded.
+In some cases a single, long-lived write transaction is feasible. This gives maximum performance while avoiding transactional complexity and MVCC-related file growth. An `open` method might start a write transaction, and a `close` method (or another convenient checkpoint) commit it and start a new one. Different threads are then not isolated from each other and data may be lost before the deferred commit, but this is often acceptable when the source data can be reloaded.
 
 
 # Conclusion
 
-The simplest way to use LMDB is to open the `Env` without any special flags and allow it to manage thread-local transactions. Just use the transactions on the same thread as requested them, and be aware that any attempt to start a later write transaction will be blocked until an earlier write transaction is released. If you have more advanced requirements, you can reuse transactions or even switch off LMDB locking if prepared to handle this yourself.
+The simplest way to use LMDB is to open the `Env` with a shared arena and no special flags, and let LMDB manage thread-local transactions. Use each transaction on the thread that started it, keep read transactions short, and remember that a write transaction blocks later write transactions until it ends. If you have more advanced requirements, you can reuse read transactions, use `MDB_NOTLS`, or switch off LMDB locking if you are prepared to handle it yourself.

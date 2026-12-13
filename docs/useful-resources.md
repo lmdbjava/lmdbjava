@@ -1,16 +1,23 @@
-The following may be useful to gain a better understanding of LmdbJava and LMDB.
+The following may be useful to gain a better understanding of lmdbjava2 and LMDB.
 
-# LmdbJava Issues
+# lmdbjava2
 
-The following issues in this repository may provide useful information for working with LmdbJava.
+The package Javadoc of `org.lmdbjava2` explains how to read and write without allocating, and `TutorialTest` under `src/test/java/org/lmdbjava2` walks through the API step by step.
 
-[Buffers, Copying and Reuse](https://github.com/lmdbjava/lmdbjava/issues/81)
+Questions and problems can be raised on the [issue tracker](https://github.com/lmdbjava/lmdbjava/issues).
 
-[How to boost performance](https://github.com/lmdbjava/lmdbjava/issues/119)
+The following issues were raised against the old `org.lmdbjava` library. Their code no longer applies, but the discussion of how LMDB behaves under bulk loads and heavy writes still does:
 
 [Performance Issue of Bulk Load](https://github.com/lmdbjava/lmdbjava/issues/243)
 
 [Write Performance](https://github.com/lmdbjava/lmdbjava/issues/107)
+
+
+# Java Foreign Function and Memory API
+
+[JEP 454: Foreign Function & Memory API](https://openjdk.org/jeps/454)
+
+[`java.lang.foreign` package documentation](https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/lang/foreign/package-summary.html)
 
 
 # LMDB Resources
@@ -26,6 +33,3 @@ The following links provide useful background information about LMDB itself.
 [LMDB command line tools](http://www.lmdb.tech/doc/tools.html)
 
 [LMDB C API](http://www.lmdb.tech/doc/group__mdb.html)
-
-
-

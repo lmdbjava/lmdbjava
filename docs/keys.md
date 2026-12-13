@@ -1,58 +1,122 @@
 # Introduction
 
-LMDB generally has no structural understanding of the data being persisted. They’re just arbitrary arrays of bytes, and it’s up to you to encode them in whatever way you see fit. However because LMDB is an **ordered** key store, there are some important factors to consider when deciding how to structure your keys:
+LMDB generally has no structural understanding of the data being persisted. Keys and values are just arrays of bytes, and it is up to you to encode them as you see fit. However, because LMDB is an **ordered** key store, there are some important factors to consider when deciding how to structure your keys:
 
 1. LMDB needs to "understand" them well enough to store and retrieve them in the intended order
 2. Significant space and performance optimisations occur if keys are inserted in order
-3. Space optimisations occur if using numeric keys with native CPU Endianness and size (64-bit)
+3. Space optimisations occur if using numeric keys with native CPU endianness and size
 
-This page discusses these issues so you are better-placed to design your keys.
+This page discusses these issues so you are better placed to design your keys.
+
+# Keys as Memory Segments
+
+In lmdbjava2 a key is a `java.lang.foreign.MemorySegment`, and LMDB stores exactly `key.byteSize()` bytes. There is no position or limit as with a `ByteBuffer`: the segment's size is the key's size. Segments you pass in must be native segments, such as those allocated from an `Arena`; a heap segment wrapping a `byte[]` is refused with an exception.
+
+When keys vary in size, do not allocate a new segment for each one. Keep one buffer per thread, as large as the largest key, write the key at its start, and pass a slice of exactly the key's length:
+
+```java
+static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+
+// One buffer per thread, from an arena that is freed when the thread is done with it
+MemorySegment keyBuffer = Arena.ofAuto().allocate(env.getMaxKeySize());
+
+byte[] name = "example".getBytes(UTF_8);
+MemorySegment.copy(name, 0, keyBuffer, JAVA_BYTE, 0, name.length);
+MemorySegment key = keyBuffer.asSlice(0, name.length);
+
+Entry found = db.find(txn, key);
+if (found != null) {
+  long count = found.val(BE_LONG, 0);
+}
+```
+
+The JIT removes the slice's allocation when the slice does not escape. Allocate the buffer from an arena that frees it when its thread is finished with it, such as `Arena.ofAuto()` or an arena the thread closes. A buffer from a shared arena that outlives its thread is never freed, so many short-lived threads would leak native memory.
+
+Passing the whole buffer instead of a slice stores a different, longer key padded with whatever follows the key in the buffer.
+
+Keys read back from LMDB can be read without creating a segment through `Entry`: `keySize()`, `key(layout, offset)`, `copyKey(...)` and `keyMismatch(segment)`. `Entry.key()` returns a segment, which is a new object on each call. Either way, a key read from LMDB is valid only while its transaction (and, for a cursor or iterator, its current position) lasts.
 
 # Simple Keys
 
-Every entry in an LMDB database table is identified by its immutable key. A key need only be distinct within the scope of its `Dbi`, meaning different `Dbi`s can have identical keys. Once inserted, a key cannot be changed (of course you can delete the entry and insert a new one with a different key). 
+Every entry in an LMDB database is identified by its immutable key. A key need only be distinct within its `Dbi`, so different `Dbi`s can hold identical keys. Once inserted, a key cannot be changed, although you can delete the entry and insert a new one with a different key.
 
-A key is limited in length, as reported by `Env.getMaxKeySize()`. This key length limit defaults to 511 and is set when the LMDB native library is compiled. All LMDB libraries bundled in the LmdbJava JAR are compiled with default settings, meaning the 511 byte limit applies. You can compile and use your own LMDB library if desired. The LmdbJava `Library` class defines certain system properties that govern which LMDB native library is used.
+A key is limited in length, as reported by `Env.getMaxKeySize()`. The limit defaults to 511 bytes and is set when the LMDB native library is compiled. The libraries in the `org.lmdbjava:native` artifact are compiled with default settings, so the 511 byte limit applies. You can compile and use your own LMDB library if required; the [Deployment](deployment.md) page lists the system properties that select which native library is loaded.
 
-LMDB internally maintains a B+ Tree that reflects the order of your keys. To decide where a key is placed relative to other keys in the `Dbi`, by default LMDB will simply inspect the raw bytes that were presented. For example if you had a small database which used a single byte for a key, the value 'a' would sort before 'b'. Likewise '1' would appear before '2'.
+LMDB internally maintains a B+ Tree that reflects the order of your keys. By default LMDB decides where a key belongs by comparing its raw bytes with those of other keys in the `Dbi`. For example, in a small database using a single byte for a key, 'a' would sort before 'b'. Likewise '1' would appear before '2'.
 
-Most keys are more complex. Let's say you were using short strings as your key. For simple details like a name, "Catrina" would appear before "Sally". However "11" would appear **before** "2", which is probably undesirable. To resolve that you’d need to zero-pad the strings, so "02" would be a better choice so it appears before "11". Let’s ignore if you need negative values (one technique is to add a fixed offset to every number so the smallest-expected negative value is stored as "0", or more likely zero-padded like "00000000").
+Most keys are more complex. Say you used short strings as keys. For simple details like a name, "Catrina" would appear before "Sally". However "11" would appear **before** "2", which is probably undesirable. To resolve that you would need to zero-pad the strings, so "02" sorts before "11". Negative numbers need further work (one technique is to add a fixed offset to every number so the smallest expected negative value is stored as "0", or more likely a zero-padded "00000000").
 
-It is usually highly undesirable to encode numbers as decimal strings, zero-padded or otherwise. After all, the support for negative values is very error-prone, and once you reach "99999999", you are now equal to the 8 byte storage cost of a 64-bit binary number. A 64-bit binary number can store 18,446,744,073,709,552,000 different values (and with proper support for negative values as well).
+It is usually undesirable to encode numbers as decimal strings, zero-padded or otherwise. Support for negative values is error-prone, and once you reach "99999999" you are already at the 8 byte storage cost of a 64-bit binary number, which can hold 18,446,744,073,709,551,616 different values (with proper support for negative values as well).
 
 # Numeric Keys
 
-For space efficiency we should always encode numeric keys in binary form. But to encode a number into a binary form, we need to consider which [Endianness](https://en.wikipedia.org/wiki/Endianness) to use. If Little Endian is used to encode a key in the default LMDB configuration, larger numbers will be sorted in the incorrect order.
+For space efficiency, encode numeric keys in binary form. To do so you must choose an [endianness](https://en.wikipedia.org/wiki/Endianness). If a key is encoded little-endian in the default LMDB configuration, larger numbers will sort in the wrong order.
 
-There are four ways to resolve this Endianness issue:
+There are four ways to resolve this:
 
 1. Never use multi-byte numbers
-2. Explicitly encode numbers using Big Endian
-3. Advise LMDB you are using native integers
+2. Explicitly encode numbers big-endian
+3. Tell LMDB you are using native integers
 4. Use a custom comparator
 
-Avoiding the use of multi-byte numeric keys is unrealistic in the majority of cases. Nevertheless it is mentioned for completeness.
+Avoiding multi-byte numeric keys is unrealistic in most cases, but is mentioned for completeness.
 
-Explicitly encoding numbers using Big Endian is easy. Most buffers allow you to nominate the byte order at a buffer level (eg `ByteBuffer.order(..)`) or method level (eg `MutableDirectBuffer.putInt(int, int, ByteOrder)`). Once the number has been encoded, the buffer’s bytes will reflect an order that LMDB will correctly sort in its default configuration.
+Encoding numbers big-endian is easy with a `ValueLayout` that sets the byte order. Once the number has been written, the segment's bytes sort correctly under LMDB's default comparator:
 
-LMDB has special support for "native integers". These must be the same length as `size_t` and the same byte order as the CPU. In practical terms that means a Java `long`, as LmdbJava only supports 64-bit machines. You can therefore encode a `long` directly into an LMDB key using your machine’s native byte order (which is most likely Little Endian). To use this approach, create the `Dbi` with `DbiFlags.MDB_INTEGERKEY`. Note the resulting database can only be used on a machine of the same Endianness. However the resulting database will be more space efficient, as the keys are fixed-length.
+```java
+static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
-Finally, you can use a custom comparator. These are specified when using `Env.openDbi(String, Comparator)`. The custom comparator will be invoked whenever LMDB needs to determine where to place the key relative to other keys in the `Dbi`. You can therefore decode the presented keys in whatever manner you wish and control the resulting order. Be aware that there is an overhead for LMDB to call from C back into Java to invoke the `Comparator`.
+MemorySegment key = arena.allocate(Long.BYTES);
+key.set(BE_LONG, 0, 42L);
+db.put(txn, key, val);
+```
+
+The same layout reads the number back without allocating, through `Entry.key(BE_LONG, 0)`. Note that big-endian two's complement sorts negative numbers after positive ones; flip the sign bit (`value ^ Long.MIN_VALUE`) when writing and reading if you need signed order.
+
+LMDB also has special support for "native integers". These must all be the same size, either an unsigned `int` or a `size_t` (8 bytes, as lmdbjava2 supports only 64-bit platforms), and in the CPU's byte order. Create the `Dbi` with `DbiFlags.MDB_INTEGERKEY` and write the keys with a native-order layout such as `ValueLayout.JAVA_LONG_UNALIGNED`:
+
+```java
+Dbi db = env.createDbi()
+    .setDbName("by-id")
+    .withDefaultComparator()
+    .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+    .open();
+
+MemorySegment key = arena.allocate(Long.BYTES);
+key.set(JAVA_LONG_UNALIGNED, 0, 1_000L);
+db.put(txn, key, val);
+```
+
+A database created this way can only be used on a machine of the same endianness, but LMDB compares its fixed-length keys as numbers, which benefits both ordered and unordered puts.
+
+Finally, you can use a custom comparator, chosen when the `Dbi` is opened with `DbiBuilder`:
+
+```java
+Dbi db = env.createDbi()
+    .setDbName("custom")
+    .withCallbackComparator(flags -> (a, b) -> /* compare a and b */ 0)
+    .setDbiFlags(MDB_CREATE)
+    .open();
+```
+
+LMDB then calls the Java `Comparator<MemorySegment>` every time it compares two keys, so you can decode the keys however you wish. Be aware of the costs: each comparison is an upcall from C into Java, and a database with a callback comparator reads through the normal native bindings rather than the faster critical ones. The comparator must not throw, as an exception cannot unwind through LMDB's C frames and the JVM will end. The unnamed database cannot have a callback comparator. `KeyComparators` offers Java comparators that match LMDB's own ordering, should you need them elsewhere.
+
+`DbiBuilder` also offers `withDefaultComparator()`, `withNativeComparator()` and `withIteratorComparator(...)`, which leave the order to LMDB and differ only in how `CursorIterable` checks range keys. See their Javadoc for details.
 
 # Multi-Part Keys
 
-Let’s imagine we needed to capture details about a series of web sites. The simplest key would consist of the web address string component and a "last refresh" timestamp component. Given we’ve already discussed numbers at some length above, we’ll encode the timestamp component as a Big Endian representation of the number of milliseconds since the epoch.
+Imagine we need to capture details about a series of web sites. The simplest key would consist of the web address string and a "last refresh" timestamp. Given the discussion of numbers above, we will encode the timestamp as a big-endian count of milliseconds since the epoch.
 
-Because our key consists of two components, we need to decide how to separate them. It’s typical to either use a separator character (eg a pipe, comma etc) or record each component at a fixed offset. In our example a fixed offset would be problematic, as you would need to either put the web address string first and decide up-front the maximum length of any possible web address, or put the timestamp first and lose the ability to efficiently iterate the refresh times of a specific web address. A separator would be better in this case, assuming the usual workload is to iterate by web address (not timestamp).
+Because the key has two components, we need to decide how to separate them. It is typical either to use a separator character (eg a pipe or comma) or to place each component at a fixed offset. A fixed offset is awkward here: you would either put the web address first and decide up front the maximum length of any web address, or put the timestamp first and lose the ability to efficiently iterate the refresh times of one web address. A separator is better in this case, assuming the usual workload iterates by web address (not timestamp). A `KeyRange.prefix(...)` range then iterates every key that starts with a given web address and separator.
 
-Another alternative would be to model the data differently. We could maintain a "web address" `Dbi` which is keyed on the web address string component and the value reflects a UUID or some other convenient `long` identifier for that web address. Then the "visits by address" `Dbi` uses a fixed offsets key consisting of the `long` "web address" ID (first 8 bytes) then the visit timestamp (last 8 bytes). Maintaining these multi-`Dbi` relationships is safe, as `Txn`s (transactions) are atomic. By using a key in this manner you can quickly seek to the first visit to a web address and move the cursor forward, or even to the last visit (by setting the ID correctly but using `Long.MAX_VALUE` for the timestamp then iterating backwards). The downside is the first seek to obtain the `long` ID for a given web address. The benefit is having shorter, fixed-length keys in the larger "web address" table.
+An alternative is to model the data differently. A "web address" `Dbi` could be keyed on the web address, with a value holding a convenient `long` identifier for that address. A "visits by address" `Dbi` would then use a fixed-offset key of the `long` identifier (first 8 bytes) followed by the visit timestamp (last 8 bytes). Maintaining such multi-`Dbi` relationships is safe, as `Txn`s are atomic. With such a key you can quickly seek to the first visit to a web address and move the cursor forward, or to the last visit (by using the identifier with `Long.MAX_VALUE` as the timestamp and iterating backwards). The downside is the first lookup to obtain the identifier for a web address. The benefit is shorter, fixed-length keys in the larger table.
 
-If you required the ability to review which sites were refreshed over a particular period, you could extend the alternative approach to also include a "visits by time" `Dbi`. Here you’d have a fixed-offsets key consisting of visit timestamp (first 8 bytes) and web address ID (last 8 bytes). The value would be the same as in the "visits by address" `Dbi`, meaning there’s no need to perform another seek for the value. If conserving space was more important than retrieval speed, you could instead model "visits by time" to have the visit timestamp as the key and the value could be the "web address" IDs visited in that millisecond.
+If you need to review which sites were refreshed over a period, you could add a "visits by time" `Dbi` keyed on the visit timestamp (first 8 bytes) and web address identifier (last 8 bytes). Its value would be the same as in "visits by address", so no further lookup is needed for the value. If space matters more than retrieval speed, "visits by time" could instead be keyed on the timestamp alone, with a value listing the web address identifiers visited in that millisecond.
 
 # Conclusion
 
-LMDB offers you substantial flexibility in how you structure your keys. However you need to be aware of the key length limit, Endianness when encoding multi-byte numbers, and decide how to separate components of multi-part keys.  Each `Dbi` accepts `DbiFlags` which can optimise for native integer keys (along with many other settings such as allowing duplicate keys etc) and you can also specify a custom `Comparator` if required.
+LMDB offers substantial flexibility in how you structure your keys. You need to be aware of the key length limit and endianness when encoding multi-byte numbers, and decide how to separate the components of multi-part keys. Each `Dbi` accepts `DbiFlags`, which can optimise for native integer keys (along with other settings such as allowing duplicate keys), and you can supply a custom comparator if required.
 
-Deciding how to structure your keys (and `Dbi`s) is much easier if you know the expected access patterns. It’s optimal to seek to a given key and then move a `Cursor` forward (or backwards) from there without needing to fetch records from other `Dbi`s. Ideally you would also use keys that permit you to insert the data into LMDB in that same order, as this significantly improves insertion speed and disk space consumption. 
+Deciding how to structure your keys (and `Dbi`s) is much easier if you know the expected access patterns. It is optimal to seek to a key and then move a `Cursor` forward or backward from there without fetching records from other `Dbi`s. Ideally your keys also let you insert data in that same order, as this significantly improves insertion speed and disk space consumption.
 
-Of course these are "ideal" situations and application requirements often prevent them. Just bear in mind that one of the most compelling features of LMDB is its ability to efficiently iterate forward or backwards, and key design is the way you achieve that.
+These are ideal situations, and application requirements often prevent them. Bear in mind that one of LMDB's most compelling features is its ability to iterate efficiently forward or backward, and key design is how you achieve that.

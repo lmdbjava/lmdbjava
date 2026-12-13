@@ -1,14 +1,13 @@
-# LmdbJava Documentation
+# lmdbjava2 Documentation
 
-These pages aim to assist the community - and in particular new users - better understand LmdbJava and how to use it. Most pages are discussion in nature, as code-level documentation is maintained in JavaDocs or Java source code to facilitate tooling and CI verification. Improvements are welcome as pull requests.
+These pages help new users understand LMDB and how to use it from Java through lmdbjava2. lmdbjava2 binds LMDB with Java's Foreign Function and Memory API and passes keys and values as `java.lang.foreign.MemorySegment`s. Most pages are discussion; code-level documentation is kept in the Javadoc and in `TutorialTest`, where tooling and CI can check it. Improvements are welcome as pull requests.
 
 * [Is LMDB A Good Fit?](is-lmdb-a-good-fit.md)
-* [Buffers](buffers.md)
 * [Keys](keys.md)
 * [Value Serialisation and Compression](value-serialisation-and-compression.md)
 * [Concurrency](concurrency.md)
 * [Storage Efficiency](storage-efficiency.md)
 * [Deployment](deployment.md)
 * [Useful Resources](useful-resources.md)
-* [Change Log](changelog.md)
-* [Release Notes 0.10.0](release-notes-0.10.0.md)
+
+A guide to migrating from the `org.lmdbjava` library will follow.

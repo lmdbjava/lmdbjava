@@ -1,8 +1,8 @@
-# Introduction 
+# Introduction
 
 There are numerous persistence options available to applications, ranging from simply writing out a serialised data structure right through to using globally distributed cloud databases. With so many alternatives, it can be challenging to narrow them down into a reasonable subset for hands-on evaluation.
 
-This page seeks to assist you understand what LMDB is, situations where it's a good fit, and situations where it's not such a good fit. It also suggests some other persistence options you might wish to consider.
+This page aims to help you understand what LMDB is, situations where it's a good fit, and situations where it's not such a good fit. It also suggests some other persistence options you might wish to consider.
 
 # What is LMDB?
 
@@ -12,7 +12,7 @@ An LMDB environment is usually represented on disk by a single data file and, wh
 
 An application can concurrently open as many LMDB environments as it requires, and an LMDB environment can be shared between different threads of the same application. Other applications (processes) on the same host can concurrently open and work with the same LMDB file.
 
-LMDB has minimal awareness of the data types being stored. There is no schema or equivalent, as LMDB works with arbitrary arrays of user-defined bytes. This means developers have considerable flexibility and control in how they encode data, although LMDB does provide some optional optimisations such as custom comparators and native ordered long keys.
+LMDB has minimal awareness of the data types being stored. There is no schema or equivalent, as LMDB works with arbitrary arrays of user-defined bytes. In lmdbjava2 these bytes are passed and returned as `MemorySegment`s. This means developers have considerable flexibility and control in how they encode data, although LMDB does provide some optional optimisations such as custom comparators and native ordered long keys.
 
 # When is LMDB a good fit?
 
@@ -29,7 +29,7 @@ LMDB provides such systems **highly efficient** and **operationally simple** key
 
 As mentioned earlier, each LMDB environment consists of a single file, plus a lock file at runtime. These files accurately reflect the isolated, atomically committed transactions made by the application, even in unexpected situations such as a crash. There are no runtime configuration settings that can be tuned, no maintenance procedures, and no recovery procedures after a crash. This makes it exceptionally easy to operate LMDB in 24x365 production settings, as there's nothing to do except provide it a file system.
 
-Because LMDB is an embedded database, it provides applications with direct access to the underlying data. Most other databases need to serialise data to and from an inter-process communication mechanism. Furthermore, because LMDB is implemented as a B+ Tree memory mapped file, it offers very fast access to both keys and bidirectional sorted cursors. As LMDB only uses a single pair of files at runtime, it's also efficient from a file handle perspective. It also completes all of its operations in the same control flow as the application thread which calls it, meaning there are no other threads with associated resource consumption and latency costs.
+Because LMDB is an embedded database, it provides applications with direct access to the underlying data. In lmdbjava2 a value read in a transaction is a segment over LMDB's memory map, or is read field by field through an `Entry`, with no copy. Most other databases need to serialise data to and from an inter-process communication mechanism. Furthermore, because LMDB is implemented as a B+ Tree memory mapped file, it offers very fast access to both keys and bidirectional sorted cursors. As LMDB only uses a single pair of files at runtime, it's also efficient from a file handle perspective. It also completes all of its operations in the same control flow as the application thread which calls it, meaning there are no other threads with associated resource consumption and latency costs.
 
 # When is LMDB not such a good fit?
 
@@ -60,7 +60,7 @@ There are many open source databases which can be embedded in Java applications.
 
 If you need a feature-rich SQL server but prefer the simplifications of an embedded store, [H2 Database](https://h2database.com), [HSQLDB](http://hsqldb.org/) and [Apache Derby](https://db.apache.org/derby/) are good options. They don't offer the high performance or effort-free operational characteristics of LMDB (especially if you're storing large quantities of data), but they will allow you to use familiar SQL and easily migrate to a network-accessible deployment or other SQL database if required.
 
-For a pure Java embedded key-value store (ie you cannot call a native library, even if it's transparently bundled within the JAR like we provide with LmdbJava), [MapDB](http://www.mapdb.org/), [Xodus](https://github.com/JetBrains/xodus), and [Chronicle Map](https://github.com/OpenHFT/Chronicle-Map) are several options. They offer different feature sets and trade-offs (eg replication support, indexes, support or otherwise for ordered key iteration etc).
+For a pure Java embedded key-value store (ie you cannot call a native library, even one bundled in a JAR as lmdbjava2 does through the `org.lmdbjava:native` dependency), [MapDB](http://www.mapdb.org/), [Xodus](https://github.com/JetBrains/xodus), and [Chronicle Map](https://github.com/OpenHFT/Chronicle-Map) are several options. They offer different feature sets and trade-offs (eg replication support, indexes, support or otherwise for ordered key iteration etc).
 
 Should you need an embedded key-value database that generally completes writes more quickly than LMDB, the [LSM](https://en.wikipedia.org/wiki/Log-structured_merge-tree) family of stores are an option. These include projects like [LevelDB](https://github.com/google/leveldb) and [RocksDB](https://rocksdb.org/), both of which offer inbuilt compression. The downside of the LSM pattern is that it requires many files to store the data and in turn more operational complexity, tuning, file handles and compaction threads at runtime. They're also slower for most read and cursor iteration use cases, plus result in more disk I/O due to log compaction.
 
@@ -72,4 +72,4 @@ Data that adheres to a triple format (subject - predicate - object) is often bet
 
 We hope you have a better sense of where LMDB fits into the persistence landscape. It is extremely well suited to situations which require a highly efficient and operationally simple key-value store. Nevertheless, LMDB is a key-value store - not a high level database - and as such we've tried to objectively highlight specific situations where you might be better served by other approaches. 
 
-Please see our [other pages](README.md) for more more high-level information about how to use LmdbJava. You're also welcome to ask a question on the [issue tracker](https://github.com/lmdbjava/lmdbjava/issues) if you have any queries.
+Please see our [other pages](README.md) for more information about how to use lmdbjava2. You're also welcome to ask a question on the [issue tracker](https://github.com/lmdbjava/lmdbjava/issues) if you have any queries.

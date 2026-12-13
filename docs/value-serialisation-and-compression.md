@@ -1,6 +1,6 @@
 # Introduction
 
-Every "entry" stored in LMDB consists of a key and a value. 
+Every "entry" stored in LMDB consists of a key and a value.
 
 The [Keys](keys.md) page discusses key-specific considerations such as maximum length, Endianness, multi-part composition and custom comparators. It’s generally necessary to encode keys in a relatively manual manner given their importance. While it may be possible to encode a key in a careful, space-efficient manner (eg using smaller numeric fields, maintaining separate lookup tables etc), it is usually infeasible to use general-purpose compression algorithms on keys. This is because keys are typically quite short (limiting the frequency of duplicate bytes), and the result of compression would render key ordering meaningless.
 
@@ -8,15 +8,36 @@ Values are an entirely different matter. They are mutable, they do not have any 
 
 ## Serialisation
 
-Because LMDB does not require structural understanding of the values it is storing, you are free to encode values in whatever way you prefer. 
+Because LMDB does not require structural understanding of the values it is storing, you are free to encode values in whatever way you prefer.
 
-For simple situations you can just write a string or number directly into the value buffer and store that. For more complex situations you probably want a way to conveniently distinguish fields, handle repetition, and still be able to read old values after their structure has evolved. 
+For simple situations you can write a string or number directly into the value and store that. For more complex situations you probably want a way to distinguish fields, handle repetition, and still read old values after their structure has evolved.
 
 The pragmatic way to achieve this is through a mainstream serialisation format, and there are countless options available for Java. You probably have experience with many, with popular formats currently including JSON, XML and Protocol Buffers. Major differentiators include serialisation and deserialisation speed, size of the resulting serialised message, whether a schema is required (or even supported), compatibility with other languages, what effort is required to bind the serialised data to Java types, and whether any related tooling easily integrates into your broader build ecosystem (eg does it require a native program to be installed on every machine).
 
-From an LMDB perspective it makes no difference which serialisation format that you use, but given that many LmdbJava applications are focused on low latency, it would be remiss to not mention that most Java serialisation libraries are **not** designed for low latency applications. In particular there are considerable object allocation and subsequent garbage collection (GC) costs to use most libraries. If evaluating libraries, be sure to run a benchmark that is reasonably representative of your workload so that the impact of allocation and deallocation is clear. A good place to start is the [JVM Serializers Wiki](https://github.com/eishay/jvm-serializers/wiki).
+From an LMDB perspective it makes no difference which serialisation format that you use, but given that many LMDB applications are focused on low latency, it would be remiss to not mention that most Java serialisation libraries are **not** designed for low latency applications. In particular there are considerable object allocation and subsequent garbage collection (GC) costs to use most libraries. If evaluating libraries, be sure to run a benchmark that is reasonably representative of your workload so that the impact of allocation and deallocation is clear. A good place to start is the [JVM Serializers Wiki](https://github.com/eishay/jvm-serializers/wiki).
 
-For a specific recommendation, [Simple Binary Encoding](https://github.com/real-logic/simple-binary-encoding) (SBE) is heavily used in applications by one of the current LmdbJava maintainers. SBE uses an XML file to define long-term evolvable message schemas, and resulting messages generally reflect the way an aligned C `struct` would be laid out in memory. This means deserialisation is effectively free, as there’s no intermediate format to decode. Its tooling is all Java-based, meaning it works fine from Maven or Gradle without native dependencies. A key differentiator is that it uses the flyweight pattern for message encoding and decoding, meaning there are no additional allocation and GC costs for each decoded message. The downsides include the relatively limited number of languages it officially supports (currently Java, C++, C# and Go), the encoded messages use fixed-length offsets (so there’s a lot of empty - but easily compressible - bytes in most messages), and messages must be laid out and interacted with in a stream-friendly manner (ie repeating elements at the end of a message). Nevertheless it’s an exceptionally low latency, production-grade option.
+For a specific recommendation, [Simple Binary Encoding](https://github.com/real-logic/simple-binary-encoding) (SBE) is a good fit for LMDB. SBE uses an XML file to define long-term evolvable message schemas, and resulting messages generally reflect the way an aligned C `struct` would be laid out in memory. This means deserialisation is effectively free, as there’s no intermediate format to decode. Its tooling is all Java-based, meaning it works fine from Maven or Gradle without native dependencies. A key differentiator is that it uses the flyweight pattern for message encoding and decoding, meaning there are no additional allocation and GC costs for each decoded message. The downsides include the relatively limited number of languages it officially supports (currently Java, C++, C# and Go), the encoded messages use fixed-length offsets (so there’s a lot of empty - but easily compressible - bytes in most messages), and messages must be laid out and interacted with in a stream-friendly manner (ie repeating elements at the end of a message). Nevertheless it’s an exceptionally low latency, production-grade option. SBE's flyweights work on an Agrona buffer rather than a `MemorySegment`; such a buffer can wrap the `ByteBuffer` from `MemorySegment.asByteBuffer()`, at the cost of creating objects for each value.
+
+## Writing and Reading Values in lmdbjava2
+
+A value is a `MemorySegment`, and LMDB stores exactly `val.byteSize()` bytes. You can build the value in a segment of your own and pass it to `Dbi.put` or `Cursor.put`, but this means writing the bytes twice: once into your segment and once when LMDB copies them into its memory map.
+
+`Dbi.reserve` and `Cursor.reserve` avoid the first copy. They reserve space of a given size in the memory map and return a `Reserved` to fill in place, before the transaction's next write:
+
+```java
+static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+
+try (Txn txn = env.txnWrite()) {
+  db.reserve(txn, key, 16).set(BE_LONG, 0, id).set(BE_LONG, 8, count);
+  txn.commit();
+}
+```
+
+`Reserved.set(layout, offset, value)` writes a field and `Reserved.copyFrom(...)` copies bytes from a segment or array; `Reserved.segment()` returns the space as a segment when a serialiser needs one. The same `Reserved` is returned by every reserve through a transaction (or cursor), so fill it before the next write. A serialiser that writes into a `MemorySegment` or a `ByteBuffer` (from `segment().asByteBuffer()`) can encode straight into LMDB's memory this way, as long as the encoded size is known up front.
+
+`Dbi.putIfAbsent(txn, key, val)` stores a value only if the key is absent, and otherwise returns the existing entry, in one search of the tree. In a database opened with `MDB_DUPSORT` and `MDB_DUPFIXED`, `Cursor.putMultiple(key, vals, elementSize, count)` stores many fixed-size values of one key in a single call, from one segment holding them end to end.
+
+Values are read the same way as keys. `Entry.val(layout, offset)`, `valSize()`, `copyVal(...)` and `valMismatch(segment)` read without creating anything, while `Entry.val()` returns a segment over the value (a new object on each call). Where values are laid out at fixed offsets, as with SBE, you can also read the fields straight through `Entry` with no object created at all. A value read from LMDB is valid only until its transaction ends or the next write in it, so copy out any bytes you need afterwards.
 
 ## Compression
 
@@ -43,7 +64,7 @@ For a specific recommendation, [LZ4](https://lz4.github.io/lz4/) is generally a 
 
 Another option may be to consider using [dictionary based compression](https://facebook.github.io/zstd/#small-data), as supported by ZStandard ([zstd-jni](https://github.com/luben/zstd-jni)).
 If the values being compressed have a reasonable degree of similarity, then creating a dictionary from a sample set of values means that values can be (de)compressed more quickly and with a higher ratio than without a dictionary.
-This approach works particularly well for small values, which is the likely use case for LmdbJava.
+This approach works particularly well for small values, which are typical of LMDB workloads.
 
 
 ## Conclusion
