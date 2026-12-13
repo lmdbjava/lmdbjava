@@ -27,6 +27,7 @@ import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /**
  * Applies random operations to a database and to a sorted map that models it, and checks every read
  * against the model. Keys and values cross the API only through {@link #in(byte[])} and {@link
- * #out(MemorySegment)}. Range iteration checks wait for KeyRange in phase 3.
+ * #out(MemorySegment)}.
  */
 final class DbiModelTest {
 
@@ -133,8 +134,9 @@ final class DbiModelTest {
         model = before;
       }
       try (Txn txn = env.txnRead()) {
-        assertThat(entries(txn)).as("after txn %d", t).isEqualTo(modelEntries());
+        assertThat(entries(txn, KeyRange.all())).as("after txn %d", t).isEqualTo(modelEntries());
         assertThat(dbi.stat(txn).entries).isEqualTo(modelEntries().size());
+        checkRange(txn, "read " + t);
         checkReturnedKeysAsInput(txn);
       }
     }
@@ -167,8 +169,7 @@ final class DbiModelTest {
         checkGet(txn, key, at);
         break;
       case 6:
-        // The old test iterated a random KeyRange here; ranges come in phase 3
-        assertThat(entries(txn)).as(at).isEqualTo(modelEntries());
+        checkRange(txn, at);
         break;
       case 7:
         walk(txn, key, at);
@@ -272,21 +273,65 @@ final class DbiModelTest {
   }
 
   /** Reads each key the database returns back in as the key of a lookup, without copying it. */
+  /** Iterates a random range and compares it with the model's entries in that range. */
+  private void checkRange(final Txn txn, final String at) {
+    final KeyRangeType type = KeyRangeType.values()[random.nextInt(KeyRangeType.values().length)];
+    final byte[] start = key();
+    final byte[] stop = key();
+    final KeyRange range =
+        new KeyRange(
+            type,
+            type.isStartKeyRequired() ? in(start) : null,
+            type.isStopKeyRequired() ? in(stop) : null);
+    final List<byte[][]> expected = new ArrayList<>();
+    for (final byte[][] entry : modelEntries()) {
+      if (within(type, entry[0], start, stop)) {
+        expected.add(entry);
+      }
+    }
+    if (!type.isDirectionForward()) {
+      Collections.reverse(expected);
+    }
+    assertThat(entries(txn, range)).as("%s %s", at, type).isEqualTo(expected);
+  }
+
+  private static boolean within(
+      final KeyRangeType type, final byte[] key, final byte[] start, final byte[] stop) {
+    if (type.isPrefix()) {
+      return key.length >= start.length
+          && compareUnsigned(Arrays.copyOf(key, start.length), start) == 0;
+    }
+    final boolean forward = type.isDirectionForward();
+    if (type.isStartKeyRequired()) {
+      final int c = forward ? ORDER.compare(key, start) : ORDER.compare(start, key);
+      if (c < 0 || c == 0 && !type.isStartKeyInclusive()) {
+        return false;
+      }
+    }
+    if (type.isStopKeyRequired()) {
+      final int c = forward ? ORDER.compare(key, stop) : ORDER.compare(stop, key);
+      if (c > 0 || c == 0 && !type.isStopKeyInclusive()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Reads each key the database returns back in as the key of a lookup, without copying it. */
   private void checkReturnedKeysAsInput(final Txn txn) {
-    try (Cursor cursor = dbi.openCursor(txn)) {
-      for (boolean found = cursor.first(); found; found = cursor.next()) {
-        final byte[] key = out(cursor.key());
-        assertThat(out(dbi.get(txn, cursor.key()))).isEqualTo(model.get(key).first());
+    try (CursorIterable iterable = dbi.iterate(txn)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        final byte[] key = out(kv.key());
+        assertThat(out(dbi.get(txn, kv.key()))).isEqualTo(model.get(key).first());
       }
     }
   }
 
-  /** Every entry in key order, by a cursor walk; KeyRange iteration comes in phase 3. */
-  private List<byte[][]> entries(final Txn txn) {
+  private List<byte[][]> entries(final Txn txn, final KeyRange range) {
     final List<byte[][]> result = new ArrayList<>();
-    try (Cursor cursor = dbi.openCursor(txn)) {
-      for (boolean found = cursor.first(); found; found = cursor.next()) {
-        result.add(new byte[][] {out(cursor.key()), out(cursor.val())});
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        result.add(new byte[][] {out(kv.key()), out(kv.val())});
       }
     }
     return new ByteArrays(result);

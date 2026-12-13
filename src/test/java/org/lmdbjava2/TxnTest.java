@@ -22,9 +22,11 @@ import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava2.EnvFlags.MDB_RDONLY_ENV;
+import static org.lmdbjava2.KeyRange.closed;
 import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.DB_1;
 import static org.lmdbjava2.TestUtils.bb;
+import static org.lmdbjava2.TestUtils.getString;
 import static org.lmdbjava2.Txn.State.DONE;
 import static org.lmdbjava2.Txn.State.READY;
 import static org.lmdbjava2.Txn.State.RELEASED;
@@ -33,6 +35,8 @@ import static org.lmdbjava2.TxnFlags.MDB_RDONLY_TXN;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +78,30 @@ public final class TxnTest {
   void afterEach() {
     env.close();
     tempDir.cleanup();
+  }
+
+  @Test
+  void rangeSearch() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+
+    db.put(bb("cherry"), bb(1));
+    db.put(bb("strawberry"), bb(3));
+    db.put(bb("pineapple"), bb(2));
+
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment start = bb("a");
+      final MemorySegment end = bb("z");
+
+      final List<String> keysFound = new ArrayList<>();
+      try (CursorIterable ckr = db.iterate(txn, closed(start, end))) {
+        for (final CursorIterable.KeyVal kv : ckr) {
+          keysFound.add(getString(kv.key()));
+        }
+      }
+
+      assertThat(keysFound.size()).isEqualTo(3);
+    }
   }
 
   @Test

@@ -21,14 +21,19 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.nCopies;
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.util.stream.Collectors.toList;
+import static java.util.stream.IntStream.range;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava2.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava2.DbiFlags.MDB_REVERSEKEY;
 import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.GetOp.MDB_SET_KEY;
+import static org.lmdbjava2.KeyRange.atMost;
 import static org.lmdbjava2.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava2.TestUtils.ARENA;
@@ -40,11 +45,21 @@ import static org.lmdbjava2.TestUtils.nameKey;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava2.CursorIterable.KeyVal;
 import org.lmdbjava2.Dbi.DbFullException;
 import org.lmdbjava2.Env.AlreadyClosedException;
 import org.lmdbjava2.Env.MapFullException;
@@ -158,6 +173,109 @@ public final class DbiTest {
               }
             })
         .isInstanceOf(NullPointerException.class);
+  }
+
+  @Test
+  void constructorArgsNullNativeCallbackComparator() {
+    assertThatThrownBy(
+            () -> {
+              try (Txn txn = env.txnWrite()) {
+                new Dbi(
+                    env,
+                    txn,
+                    "foo".getBytes(Env.DEFAULT_NAME_CHARSET),
+                    null,
+                    true,
+                    DbiFlagSet.EMPTY);
+              }
+            })
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("A callback comparator needs a comparator factory");
+  }
+
+  @Test
+  void customComparator() {
+    final Comparator<MemorySegment> reverseOrder =
+        (o1, o2) -> {
+          final int lexical = KeyComparators.getComparator().compare(o1, o2);
+          if (lexical == 0) {
+            return 0;
+          }
+          return lexical * -1;
+        };
+    final Dbi db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withCallbackComparator(ignored -> reverseOrder)
+            .setDbiFlags(MDB_CREATE)
+            .open();
+    try (Txn txn = env.txnWrite()) {
+      assertThat(db.put(txn, bb(2), bb(3))).isTrue();
+      assertThat(db.put(txn, bb(4), bb(6))).isTrue();
+      assertThat(db.put(txn, bb(6), bb(7))).isTrue();
+      assertThat(db.put(txn, bb(8), bb(7))).isTrue();
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead();
+        CursorIterable ci = db.iterate(txn, atMost(bb(4)))) {
+      final Iterator<KeyVal> iter = ci.iterator();
+      assertThat(getInt(iter.next().key())).isEqualTo(8);
+      assertThat(getInt(iter.next().key())).isEqualTo(6);
+      assertThat(getInt(iter.next().key())).isEqualTo(4);
+    }
+  }
+
+  @Test
+  void dbiWithComparatorThreadSafety() {
+    final DbiFlagSet flags = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
+    final Comparator<MemorySegment> comparator = KeyComparators.getComparator();
+    final Dbi db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withCallbackComparator(ignored -> comparator)
+            .setDbiFlags(flags)
+            .open();
+
+    final List<Integer> keys = range(0, 1_000).boxed().collect(toList());
+
+    final ExecutorService pool = Executors.newCachedThreadPool();
+    final AtomicBoolean proceed = new AtomicBoolean(true);
+    final Future<?> reader =
+        pool.submit(
+            () -> {
+              while (proceed.get()) {
+                try (Txn txn = env.txnRead()) {
+                  db.get(txn, bb(50));
+                }
+              }
+            });
+
+    for (final Integer key : keys) {
+      try (Txn txn = env.txnWrite()) {
+        db.put(txn, bb(key), bb(3));
+        txn.commit();
+      }
+    }
+
+    try (Txn txn = env.txnRead();
+        CursorIterable ci = db.iterate(txn)) {
+      final Iterator<KeyVal> iter = ci.iterator();
+      final List<Integer> result = new ArrayList<>();
+      while (iter.hasNext()) {
+        result.add(getInt(iter.next().key()));
+      }
+
+      assertThat(result).contains(keys.toArray(new Integer[0]));
+    }
+
+    proceed.set(false);
+    try {
+      reader.get(1, SECONDS);
+      pool.shutdown();
+      pool.awaitTermination(1, SECONDS);
+    } catch (ExecutionException | InterruptedException | TimeoutException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   @Test
@@ -567,6 +685,15 @@ public final class DbiTest {
                   (db, txn) -> {
                     db.put(txn, bb(5), bb(50));
                   });
+            })
+        .isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void closedEnvRejectsIterateCall() {
+    assertThatThrownBy(
+            () -> {
+              doEnvClosedTest(null, Dbi::iterate);
             })
         .isInstanceOf(AlreadyClosedException.class);
   }

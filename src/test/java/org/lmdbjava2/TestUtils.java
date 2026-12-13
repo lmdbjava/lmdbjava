@@ -153,6 +153,22 @@ public final class TestUtils {
     return seg == null ? null : seg.toArray(JAVA_BYTE);
   }
 
+  /**
+   * Opens a database with the default comparator, as the old tests' deprecated <code>
+   * Env.openDbi(name, flags...)</code> did.
+   */
+  static Dbi openDbi(final Env env, final String name, final DbiFlags... flags) {
+    return env.createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open();
+  }
+
+  /**
+   * Signed bytes, then length, as <code>ByteBuffer.compareTo</code> orders: the old tests' signed
+   * comparator.
+   */
+  static int compareSigned(final MemorySegment a, final MemorySegment b) {
+    return java.util.Arrays.compare(a.toArray(JAVA_BYTE), b.toArray(JAVA_BYTE));
+  }
+
   static int parseInt(final String str) {
     Objects.requireNonNull(str);
     final String trimmed = str.trim();

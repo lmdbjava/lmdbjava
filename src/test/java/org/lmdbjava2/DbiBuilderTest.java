@@ -21,10 +21,15 @@ import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
+import static org.lmdbjava2.TestUtils.getString;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,6 +116,49 @@ class DbiBuilderTest {
 
     assertPutAndGet(dbi);
     assertThat(env.getDbiNames()).hasSize(1);
+  }
+
+  @Test
+  public void callback() {
+    final Comparator<MemorySegment> lexical = KeyComparators.getComparator();
+    // Compare on key length, falling back to default
+    final Comparator<MemorySegment> comparator =
+        (o1, o2) -> {
+          final int res = Long.compare(o1.byteSize(), o2.byteSize());
+          if (res == 0) {
+            return lexical.compare(o1, o2);
+          } else {
+            return res;
+          }
+        };
+
+    final Dbi dbi =
+        env.createDbi()
+            .setDbName("foo")
+            .withCallbackComparator(ignored -> comparator)
+            .addDbiFlags(DbiFlags.MDB_CREATE)
+            .open();
+
+    TestUtils.doWithWriteTxn(
+        env,
+        txn -> {
+          dbi.put(txn, bb("fox"), bb("val_1"));
+          dbi.put(txn, bb("rabbit"), bb("val_2"));
+          dbi.put(txn, bb("deer"), bb("val_3"));
+          dbi.put(txn, bb("badger"), bb("val_4"));
+          txn.commit();
+        });
+
+    final List<String> keys = new ArrayList<>();
+    TestUtils.doWithReadTxn(
+        env,
+        txn -> {
+          try (CursorIterable cursorIterable = dbi.iterate(txn)) {
+            final Iterator<CursorIterable.KeyVal> iterator = cursorIterable.iterator();
+            iterator.forEachRemaining(keyVal -> keys.add(getString(keyVal.key())));
+          }
+        });
+    assertThat(keys).containsExactly("fox", "deer", "badger", "rabbit");
   }
 
   @Test

@@ -16,11 +16,15 @@
 package org.lmdbjava2;
 
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava2.DbiFlags.MDB_INTEGERKEY;
+import static org.lmdbjava2.DbiFlags.MDB_REVERSEKEY;
 import static org.lmdbjava2.GetOp.MDB_SET;
 import static org.lmdbjava2.SeekOp.MDB_FIRST;
 import static org.lmdbjava2.SeekOp.MDB_LAST;
@@ -28,12 +32,18 @@ import static org.lmdbjava2.SeekOp.MDB_PREV;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava2.CursorIterable.KeyVal;
 
 /**
  * Welcome to lmdbjava2!
@@ -43,13 +53,12 @@ import org.junit.jupiter.api.Test;
  *
  * <p>lmdbjava2 calls LMDB through the Foreign Function and Memory API, so start the JVM with <code>
  * --enable-native-access=ALL-UNNAMED</code> (or your module's name) to avoid a warning.
- *
- * <p>The tutorials on iterators, the Verifier and long or reversed keys, which iterate with <code>
- * CursorIterable</code> and <code>KeyRange</code>, come in phase 3.
  */
 public final class TutorialTest {
 
   private static final String DB_NAME = "my DB";
+  private static final ValueLayout.OfInt BE_INT =
+      JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
 
   private TempDir tempDir;
 
@@ -274,6 +283,65 @@ public final class TutorialTest {
     }
   }
 
+  /**
+   * In this fourth tutorial we'll take a quick look at the iterators. These are a more Java
+   * idiomatic form of using the Cursors we looked at in tutorial 3.
+   */
+  @Test
+  void tutorial4() {
+    final Path dir = tempDir.createTempDir();
+    try (Arena arena = Arena.ofShared()) {
+      final Env env = createSimpleEnv(arena, dir);
+      final Dbi db =
+          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+
+      try (Txn txn = env.txnWrite()) {
+        // Insert some data. Big-endian ints sort as numbers, as LMDB compares keys byte by byte.
+        final MemorySegment val = arena.allocate(700);
+        val.set(BE_INT, 0, 100);
+        db.put(txn, beInt(arena, 1), val);
+        db.put(txn, beInt(arena, 2), val);
+
+        // Each iterable uses a cursor and must be closed when finished. Iterate
+        // forward in terms of key ordering starting with the first key.
+        try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+          for (final KeyVal kv : ci) {
+            assertThat(kv.key()).isNotNull();
+            assertThat(kv.val()).isNotNull();
+          }
+        }
+
+        // Iterate backward in terms of key ordering starting with the last key.
+        try (CursorIterable ci = db.iterate(txn, KeyRange.allBackward())) {
+          for (final KeyVal kv : ci) {
+            assertThat(kv.key()).isNotNull();
+            assertThat(kv.val()).isNotNull();
+          }
+        }
+
+        // There are many ways to control the desired key range via KeyRange, such
+        // as arbitrary start and stop values, direction etc. We've adopted Guava's
+        // terminology for our range classes (see KeyRangeType for further details).
+        final KeyRange range = KeyRange.atLeastBackward(beInt(arena, 1));
+        try (CursorIterable ci = db.iterate(txn, range)) {
+          for (final KeyVal kv : ci) {
+            assertThat(kv.key()).isNotNull();
+            assertThat(kv.val()).isNotNull();
+          }
+        }
+
+        // Dbi.stream and Dbi.forEach iterate the same way. A stream holds a cursor, so it
+        // must be closed too; forEach closes its own.
+        try (Stream<KeyVal> stream = db.stream(txn)) {
+          assertThat(stream.count()).isEqualTo(2);
+        }
+        db.forEach(txn, (k, v) -> assertThat(k.byteSize()).isEqualTo(Integer.BYTES));
+      }
+
+      env.close();
+    }
+  }
+
   /** In this fifth tutorial we'll explore multiple values sharing a single key. */
   @Test
   void tutorial5() {
@@ -324,6 +392,32 @@ public final class TutorialTest {
   }
 
   /**
+   * Next up we'll show you how to easily check your platform (operating system and Java version) is
+   * working properly with lmdbjava2 and the embedded LMDB native library.
+   */
+  @Test
+  void tutorial6() {
+    final Path dir = tempDir.createTempDir();
+    try (Arena arena = Arena.ofShared()) {
+      // Note we need to specify the Verifier's DBI_COUNT for the Env.
+      final Env env =
+          Env.create(arena)
+              .setMapSize(10, ByteUnit.MEBIBYTES)
+              .setMaxDbs(Verifier.DBI_COUNT)
+              .open(dir);
+
+      // Create a Verifier (it's a Callable<Long> for those needing full control).
+      final Verifier v = new Verifier(env);
+
+      // We now run the verifier for 3 seconds; it raises an exception on failure.
+      // The method returns the number of entries it successfully verified.
+      v.runFor(3, SECONDS);
+
+      env.close();
+    }
+  }
+
+  /**
    * In place of the old Agrona tutorial: storing part of a larger segment. A segment has no
    * position or limit, so a slice says exactly which bytes LMDB stores.
    */
@@ -367,6 +461,95 @@ public final class TutorialTest {
     }
   }
 
+  /**
+   * In this tutorial we'll look at using MDB_INTEGERKEY, which tells LMDB the keys are native order
+   * integers so it can compare them as numbers. Here, longs; it also applies to int keys.
+   */
+  @Test
+  void tutorial8() {
+    final Path dir = tempDir.createTempDir();
+    try (Arena arena = Arena.ofShared()) {
+      final Env env = createSimpleEnv(arena, dir);
+
+      // This time we're going to tell the Dbi that all the keys are integers.
+      // MDB_INTEGERKEY applies to both int and long keys.
+      // LMDB can make optimisations for better performance.
+      final Dbi db =
+          env.createDbi()
+              .setDbName(DB_NAME)
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+              .open();
+
+      try (Txn txn = env.txnWrite()) {
+        // MDB_INTEGERKEY requires that the keys are written and read in native order, which
+        // JAVA_LONG_UNALIGNED uses. Store the keys in non-natural order.
+        for (final long k : new long[] {42L, 1L, Long.MAX_VALUE, 1_000L}) {
+          final MemorySegment key = arena.allocate(Long.BYTES);
+          key.set(JAVA_LONG_UNALIGNED, 0, k);
+          db.put(txn, key, utf8(arena, "val-" + k));
+        }
+
+        // Get all the keys
+        final List<Long> keys = new ArrayList<>();
+        try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+          for (final KeyVal kv : ci) {
+            assertThat(kv.key()).isNotNull();
+            assertThat(kv.val()).isNotNull();
+            keys.add(kv.key().get(JAVA_LONG_UNALIGNED, 0));
+          }
+        }
+
+        assertThat(keys).containsExactly(1L, 42L, 1_000L, Long.MAX_VALUE);
+
+        txn.commit();
+      }
+      env.close();
+    }
+  }
+
+  /** In this tutorial we'll look storing the data in reverse order */
+  @Test
+  void tutorial9() {
+    final Path dir = tempDir.createTempDir();
+    try (Arena arena = Arena.ofShared()) {
+      final Env env = createSimpleEnv(arena, dir);
+
+      final Dbi db =
+          env.createDbi()
+              .setDbName(DB_NAME)
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
+              .open();
+
+      try (Txn txn = env.txnWrite()) {
+        // MDB_REVERSEKEY compares keys from their last byte to their first.
+        db.put(txn, utf8(arena, "tac"), utf8(arena, "CAT"));
+        db.put(txn, utf8(arena, "god"), utf8(arena, "DOG"));
+        db.put(txn, utf8(arena, "esroh"), utf8(arena, "HORSE"));
+        db.put(txn, utf8(arena, "tnahpele"), utf8(arena, "ELEPHANT"));
+
+        // Get all the keys
+        final List<String> keys = new ArrayList<>();
+        final List<String> values = new ArrayList<>();
+        try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+          for (final KeyVal kv : ci) {
+            assertThat(kv.key()).isNotNull();
+            assertThat(kv.val()).isNotNull();
+            keys.add(string(kv.key()));
+            values.add(string(kv.val()));
+          }
+        }
+
+        assertThat(keys).containsExactly("tac", "god", "tnahpele", "esroh");
+        assertThat(values).containsExactly("CAT", "DOG", "ELEPHANT", "HORSE");
+
+        txn.commit();
+      }
+      env.close();
+    }
+  }
+
   // You've finished! There are lots of other neat things we could show you (eg
   // how to speed up inserts by appending them in key order, using integer
   // or reverse ordered keys, using Env.DISABLE_CHECKS_PROP etc), but you now
@@ -384,6 +567,13 @@ public final class TutorialTest {
     final byte[] bytes = s.getBytes(UTF_8);
     final MemorySegment segment = arena.allocate(bytes.length);
     MemorySegment.copy(bytes, 0, segment, JAVA_BYTE, 0, bytes.length);
+    return segment;
+  }
+
+  /** A big-endian int, which sorts as a number when LMDB compares keys byte by byte. */
+  private static MemorySegment beInt(final Arena arena, final int value) {
+    final MemorySegment segment = arena.allocate(Integer.BYTES);
+    segment.set(BE_INT, 0, value);
     return segment;
   }
 
