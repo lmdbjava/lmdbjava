@@ -31,6 +31,7 @@ import jnr.ffi.Memory;
 import jnr.ffi.Pointer;
 import jnr.ffi.Struct;
 import jnr.ffi.annotations.Delegate;
+import jnr.ffi.annotations.Encoding;
 import jnr.ffi.annotations.IgnoreError;
 import jnr.ffi.annotations.In;
 import jnr.ffi.annotations.Out;
@@ -377,6 +378,7 @@ final class Library {
     int mdb_stat(@intptr_t long txn, int dbi, @Out MDB_stat stat);
 
     @IgnoreError
+    @Encoding("UTF-8")
     String mdb_strerror(int err);
 
     @IgnoreError
@@ -406,6 +408,7 @@ final class Library {
     void mdb_txn_reset(@intptr_t long txn);
 
     @IgnoreError
+    @Encoding("UTF-8")
     String mdb_version(@Out Pointer majorSlot, @Out Pointer minorSlot, @Out Pointer patchSlot);
   }
 }
