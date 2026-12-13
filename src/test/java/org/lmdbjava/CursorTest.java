@@ -80,14 +80,29 @@ public final class CursorTest {
   }
 
   @Test
-  void readOnlyCursorClosesAfterEnvClosed() {
+  void cursorRejectsCloseAfterEnvClosed() {
+    final Cursor cursor = positionedReadOnlyCursor();
+    env.close();
+    assertThatThrownBy(cursor::close).isInstanceOf(AlreadyClosedException.class);
+  }
+
+  @Test
+  void readOnlyCursorClosedAfterItsTxn() {
+    final Cursor cursor = positionedReadOnlyCursor();
+    assertThatThrownBy(cursor::close)
+        .isExactlyInstanceOf(LmdbException.class)
+        .hasMessageContaining("before its Txn commits or aborts");
+  }
+
+  private Cursor positionedReadOnlyCursor() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
     final Txn txn = env.txnRead();
     final Cursor cursor = db.openCursor(txn);
+    assertThat(cursor.first()).isTrue();
     txn.close();
-    env.close();
-    cursor.close();
+    return cursor;
   }
 
   @Test
@@ -539,10 +554,9 @@ public final class CursorTest {
 
     try (Txn txn = env.txnRead()) {
       c.renew(txn);
+      c.close();
       txn.commit();
     }
-
-    c.close();
   }
 
   @Test
