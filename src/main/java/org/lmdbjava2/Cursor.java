@@ -49,12 +49,19 @@ import org.lmdbjava2.internal.SlotPool;
 public final class Cursor implements AutoCloseable {
 
   private boolean closed;
+  private final boolean critical;
   private final SlotPool.Block block;
   private final long ptrCursor;
   private Txn txn;
   private final Env env;
 
-  private Cursor(final long ptr, final Txn txn, final Env env, final SlotPool.Block block) {
+  private Cursor(
+      final long ptr,
+      final Txn txn,
+      final Env env,
+      final SlotPool.Block block,
+      final boolean critical) {
+    this.critical = critical;
     this.ptrCursor = ptr;
     this.txn = txn;
     this.env = env;
@@ -69,7 +76,7 @@ public final class Cursor implements AutoCloseable {
    * @param env environment
    * @return the cursor
    */
-  static Cursor open(final Txn txn, final int dbi, final Env env) {
+  static Cursor open(final Txn txn, final int dbi, final Env env, final boolean critical) {
     requireNonNull(txn);
     final SlotPool.Block block = env.slots().take();
     final int rc = Library.mdb_cursor_open(txn.pointer(), dbi, block.out);
@@ -77,7 +84,7 @@ public final class Cursor implements AutoCloseable {
       env.slots().give(block);
       checkRc(rc);
     }
-    return new Cursor(block.out.get(JAVA_LONG, 0), txn, env, block);
+    return new Cursor(block.out.get(JAVA_LONG, 0), txn, env, block, critical);
   }
 
   /**
@@ -213,10 +220,27 @@ public final class Cursor implements AutoCloseable {
     return true;
   }
 
-  // Critical: phase 2 has no callback comparators, so LMDB never calls back into Java here.
-  // Phase 3 must use the normal handle for a database with a callback comparator.
+  // Critical unless the database has a callback comparator: a critical call must not call back
+  // into Java
   private int cursorGet(final int op) {
-    return Library.mdb_cursor_get_critical(ptrCursor, block.key, block.val, op);
+    return critical
+        ? Library.mdb_cursor_get_critical(ptrCursor, block.key, block.val, op)
+        : Library.mdb_cursor_get(ptrCursor, block.key, block.val, op);
+  }
+
+  /** Whether this cursor's reads use the critical bindings. */
+  boolean critical() {
+    return critical;
+  }
+
+  /** The address of the current key in the memory map, as LMDB last returned it. */
+  long keyAddress() {
+    return block.key.get(JAVA_LONG, MV_DATA);
+  }
+
+  /** The key slot, for <code>mdb_cmp</code> against the current key. */
+  MemorySegment keySlot() {
+    return block.key;
   }
 
   /**

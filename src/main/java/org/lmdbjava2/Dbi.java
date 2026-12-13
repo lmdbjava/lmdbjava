@@ -36,11 +36,18 @@ import static org.lmdbjava2.internal.Library.MV_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+import org.lmdbjava2.DbiBuilder.ComparatorFactory;
 import org.lmdbjava2.internal.Library;
 import org.lmdbjava2.internal.SlotPool;
 
@@ -52,13 +59,47 @@ import org.lmdbjava2.internal.SlotPool;
  */
 public final class Dbi {
 
+  private static final MethodHandle COMPARE_CALLBACK;
+
+  static {
+    try {
+      COMPARE_CALLBACK =
+          MethodHandles.lookup()
+              .findStatic(
+                  Dbi.class,
+                  "compareCallback",
+                  MethodType.methodType(
+                      int.class, Comparator.class, MemorySegment.class, MemorySegment.class));
+    } catch (final ReflectiveOperationException e) {
+      throw new ExceptionInInitializerError(e);
+    }
+  }
+
   private final Env env;
   private final byte[] name;
   private final int handle;
   private final DbiFlagSet dbiFlagSet;
+  private final Comparator<MemorySegment> comparator;
+  // Whether LMDB orders keys as unsigned bytes, which prefix ranges need
+  private final boolean defaultKeyOrder;
+  // False when LMDB calls back to a Java comparator: a critical call must not call back into Java
+  private final boolean critical;
 
   Dbi(final Env env, final Txn txn, final byte[] name, final DbiFlagSet dbiFlagSet) {
+    this(env, txn, name, null, false, dbiFlagSet);
+  }
+
+  Dbi(
+      final Env env,
+      final Txn txn,
+      final byte[] name,
+      final ComparatorFactory comparatorFactory,
+      final boolean nativeCb,
+      final DbiFlagSet dbiFlagSet) {
     if (SHOULD_CHECK) {
+      if (nativeCb && comparatorFactory == null) {
+        throw new IllegalArgumentException("A callback comparator needs a comparator factory");
+      }
       requireNonNull(env);
       requireNonNull(txn);
       requireNonNull(dbiFlagSet);
@@ -81,6 +122,45 @@ public final class Dbi {
       checkRc(Library.mdb_dbi_open(txn.pointer(), cname, dbiFlagSet.getMask(), dbiSlot));
     }
     handle = dbiSlot.get(JAVA_INT, 0);
+    // An existing database keeps the flags it was created with, whatever flags were requested,
+    // so its comparator must be chosen from the flags LMDB stored
+    final List<DbiFlags> storedFlags = listFlags(txn);
+    this.comparator =
+        comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    this.defaultKeyOrder =
+        !nativeCb
+            && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
+            && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+    this.critical = !nativeCb;
+    if (nativeCb) {
+      // LMDB calls back to this comparator for the database's order. The stub lives in the
+      // environment's arena, as LMDB may call it for as long as the environment is open.
+      final MemorySegment stub =
+          Library.upcall(
+              MethodHandles.insertArguments(COMPARE_CALLBACK, 0, comparator),
+              Library.MDB_CMP_FUNC,
+              env.arena());
+      checkRc(Library.mdb_set_compare(txn.pointer(), handle, stub));
+    }
+  }
+
+  /**
+   * Called by LMDB, through an upcall stub, to compare two keys of a database with a callback
+   * comparator. It must not throw: see {@link DbiBuilder.Stage2#withCallbackComparator}.
+   */
+  private static int compareCallback(
+      final Comparator<MemorySegment> comparator, final MemorySegment a, final MemorySegment b) {
+    return comparator.compare(Library.data(a), Library.data(b));
+  }
+
+  /** Whether reads may use the critical bindings: false with a callback comparator. */
+  boolean critical() {
+    return critical;
+  }
+
+  /** The Java comparator for range checks, or null to compare with <code>mdb_cmp</code>. */
+  Comparator<MemorySegment> comparator() {
+    return comparator;
   }
 
   private void checkTxn(final Txn txn) {
@@ -210,8 +290,10 @@ public final class Dbi {
     final SlotPool.Block block = txn.block();
     in(block.key, key);
     // Critical: phase 2 has no callback comparators, so LMDB never calls back into Java here.
-    // Phase 3 must use the normal handle for a database with a callback comparator.
-    final int rc = Library.mdb_get_critical(txn.pointer(), handle, block.key, block.val);
+    final int rc =
+        critical
+            ? Library.mdb_get_critical(txn.pointer(), handle, block.key, block.val)
+            : Library.mdb_get(txn.pointer(), handle, block.key, block.val);
     Reference.reachabilityFence(key);
     if (rc == MDB_NOTFOUND) {
       return null;
@@ -295,7 +377,121 @@ public final class Dbi {
   }
 
   /**
-   * Opens a cursor, which must be closed before its transaction ends unless it is read-only.
+   * Iterates the database from the first entry forwards.
+   *
+   * @param txn transaction
+   * @return the iterable, which must be closed
+   */
+  public CursorIterable iterate(final Txn txn) {
+    return iterate(txn, KeyRange.all());
+  }
+
+  /**
+   * Iterates the database over a {@link KeyRange}.
+   *
+   * <p>The range's keys are compared with this {@link Dbi}'s Java comparator if it has one, or
+   * otherwise by LMDB. LMDB keeps one comparator per database, so every {@link Dbi} opened on a
+   * database must use the same comparator setup: if one sets a callback comparator, the others'
+   * range comparisons will not follow the order LMDB uses.
+   *
+   * @param txn transaction
+   * @param range range of keys
+   * @return the iterable, which must be closed
+   * @throws IllegalArgumentException if the range is a prefix range and this database does not use
+   *     LMDB's default key order: it has {@link DbiFlags#MDB_REVERSEKEY} or {@link
+   *     DbiFlags#MDB_INTEGERKEY}, or this {@link Dbi} set a callback comparator. LMDB keeps one
+   *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
+   *     database is not detected, and prefix ranges must not be used on such a database.
+   */
+  public CursorIterable iterate(final Txn txn, final KeyRange range) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      requireNonNull(range);
+      env.checkNotClosed();
+      checkTxn(txn);
+    }
+    if (!defaultKeyOrder && range.getType().isPrefix()) {
+      throw new IllegalArgumentException(
+          "Prefix ranges need LMDB's default key order, so are not supported for databases with "
+              + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");
+    }
+    return new CursorIterable(txn, this, range, comparator);
+  }
+
+  /**
+   * Passes every entry, forwards, to a consumer. See {@link #forEach(Txn, KeyRange,
+   * EntryConsumer)}.
+   *
+   * @param txn transaction
+   * @param entryConsumer receives each key and value
+   */
+  public void forEach(final Txn txn, final EntryConsumer entryConsumer) {
+    forEach(txn, KeyRange.all(), entryConsumer);
+  }
+
+  /**
+   * Passes each entry within a {@link KeyRange}, in the range's order, to a consumer.
+   *
+   * <p>This iterates as {@link #iterate(Txn, KeyRange)} does, but opens and closes the cursor
+   * itself, so there is nothing to close. The key and value passed to the consumer point into the
+   * memory map and are only valid during that call; copy them if they are needed afterwards. If the
+   * consumer throws, iteration stops and the exception propagates.
+   *
+   * @param txn transaction
+   * @param range range of keys
+   * @param entryConsumer receives each key and value
+   */
+  public void forEach(final Txn txn, final KeyRange range, final EntryConsumer entryConsumer) {
+    requireNonNull(entryConsumer);
+    try (CursorIterable iterable = iterate(txn, range)) {
+      for (final CursorIterable.KeyVal entry : iterable) {
+        entryConsumer.accept(entry.key(), entry.val());
+      }
+    }
+  }
+
+  /**
+   * Streams every entry, forwards. See {@link #stream(Txn, KeyRange)}.
+   *
+   * @param txn transaction
+   * @return a stream that must be closed
+   */
+  public Stream<CursorIterable.KeyVal> stream(final Txn txn) {
+    return stream(txn, KeyRange.all());
+  }
+
+  /**
+   * Streams the entries within a {@link KeyRange}, in the range's order.
+   *
+   * <p>The stream iterates as {@link #iterate(Txn, KeyRange)} does and holds a cursor open, so it
+   * must be closed, ideally with try-with-resources. It is valid only within <code>txn</code>.
+   *
+   * <p>Every element is the same {@link CursorIterable.KeyVal} holder, whose key and value change
+   * as the stream advances, so copy any key or value needed beyond the current element. In
+   * particular, map each holder to a copy before any operation that keeps elements, such as {@link
+   * Stream#sorted()} or {@link Stream#collect}. For the same reason, do not call {@link
+   * Stream#parallel()}: the stream never splits, but a parallel stream still buffers elements for
+   * operations such as {@link Stream#skip} and {@link Stream#limit}, which then all see the same
+   * holder. It is <code>ORDERED</code> but not <code>SORTED</code>.
+   *
+   * @param txn transaction
+   * @param range range of keys
+   * @return a stream that must be closed
+   */
+  public Stream<CursorIterable.KeyVal> stream(final Txn txn, final KeyRange range) {
+    final CursorIterable iterable = iterate(txn, range);
+    try {
+      return StreamSupport.stream(new CursorSpliterator(iterable.iterator()), false)
+          .onClose(iterable::close);
+    } catch (final RuntimeException | Error e) {
+      iterable.close();
+      throw e;
+    }
+  }
+
+  /**
+   * Opens a cursor. A read-write transaction's cursor may be closed before or after the transaction
+   * ends.
    *
    * @param txn transaction
    * @return the cursor
@@ -306,7 +502,7 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    return Cursor.open(txn, handle, env);
+    return Cursor.open(txn, handle, env, critical);
   }
 
   /**

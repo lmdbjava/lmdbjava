@@ -73,6 +73,27 @@ public final class Env implements AutoCloseable {
   /** Default {@link Charset} for database names. */
   public static final Charset DEFAULT_NAME_CHARSET = StandardCharsets.UTF_8;
 
+  /**
+   * Java system property for how many entries of a {@link CursorIterable} range with a stop key are
+   * compared with that key, in a read-only transaction, before the rest of the range is ended by
+   * key address instead. In a read-only transaction LMDB keeps each key at a fixed address, so the
+   * end of a long range is found once, by a second cursor, and each entry is then recognised by its
+   * key's address rather than compared.
+   *
+   * <ul>
+   *   <li>Not set: 32.
+   *   <li>0: off for every range, whatever a range sets; a deployment-time off switch.
+   *   <li>N &gt; 0: the default for every range. A range can set its own value, including 0 for
+   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
+   * </ul>
+   *
+   * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
+   * IllegalArgumentException} that names this property, whatever the native library version. Ending
+   * by address is used only with LMDB 0.9.x and 1.x, whose read-only transactions keep keys at
+   * fixed addresses, so it is off with any other native library version.
+   */
+  public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
+
   /** Whether optional checks are enabled. */
   public static final boolean SHOULD_CHECK = !getBoolean(DISABLE_CHECKS_PROP);
 
@@ -90,8 +111,10 @@ public final class Env implements AutoCloseable {
   private final Path path;
   private final EnvFlagSet envFlagSet;
   private final SlotPool slots;
+  private final Arena arena;
 
   private Env(
+      final Arena arena,
       final SlotPool slots,
       final long ptr,
       final boolean readOnly,
@@ -105,6 +128,7 @@ public final class Env implements AutoCloseable {
     this.path = path;
     this.envFlagSet = envFlagSet;
     this.slots = slots;
+    this.arena = arena;
   }
 
   /**
@@ -170,7 +194,7 @@ public final class Env implements AutoCloseable {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it
     try (Txn readTxn = txnRead()) {
-      try (Cursor cursor = Cursor.open(readTxn, MAIN_DBI, this)) {
+      try (Cursor cursor = Cursor.open(readTxn, MAIN_DBI, this, true)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
@@ -445,6 +469,11 @@ public final class Env implements AutoCloseable {
     return slots;
   }
 
+  /** The arena callback comparator stubs are allocated in, which outlives this environment. */
+  Arena arena() {
+    return arena;
+  }
+
   long pointer() {
     return ptr;
   }
@@ -555,7 +584,7 @@ public final class Env implements AutoCloseable {
           final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
           final MemorySegment cpath = temp.allocateFrom(path.toAbsolutePath().toString());
           checkRc(Library.mdb_env_open(ptr, cpath, flags.getMask(), mode));
-          return new Env(slots, ptr, readOnly, noSubDir, path, flags);
+          return new Env(arena, slots, ptr, readOnly, noSubDir, path, flags);
         } catch (final RuntimeException | Error e) {
           Library.mdb_env_close(ptr);
           throw e;
