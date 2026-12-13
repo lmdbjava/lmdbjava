@@ -41,7 +41,7 @@ import org.lmdbjava2.internal.SlotPool;
  * <p>A transaction borrows a block of native slots from its environment's pool while it is open,
  * and gives it back in {@link #close()}. Always close a transaction, as with try-with-resources.
  */
-public final class Txn implements AutoCloseable, Entry {
+public final class Txn implements AutoCloseable {
 
   // Null once the transaction has ended and given the block back
   private SlotPool.Block block;
@@ -55,6 +55,7 @@ public final class Txn implements AutoCloseable, Entry {
   // Names of databases first opened in this transaction, as Env.registerDbi recorded them: LMDB
   // closes their handles if this transaction aborts or resets. Null until a database is opened.
   private List<String> openedDbis;
+  private Found found;
 
   Txn(final Env env, final Txn parent, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -89,6 +90,10 @@ public final class Txn implements AutoCloseable, Entry {
     }
     this.block = taken;
     ptr = block.out.get(JAVA_LONG, 0);
+    // The block held another transaction's or cursor's slots: clear them, so a read before any call
+    // through this transaction sees nothing rather than a dead address
+    clear(block.key);
+    clear(block.val);
     if (parent != null) {
       parent.child = this;
     }
@@ -240,216 +245,6 @@ public final class Txn implements AutoCloseable, Entry {
     return Library.data(block.val);
   }
 
-  /**
-   * Returns the size of the key slot's current key, without creating a segment.
-   *
-   * @return size in bytes
-   */
-  @Override
-  public long keySize() {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return block.key.get(JAVA_LONG, MV_SIZE);
-  }
-
-  /**
-   * Reads a byte from the key slot's current key, without creating a segment.
-   *
-   * @param layout layout of the byte
-   * @param offset offset in the key
-   * @return the byte
-   */
-  @Override
-  public byte key(final ValueLayout.OfByte layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a short from the key slot's current key, without creating a segment.
-   *
-   * @param layout layout of the short
-   * @param offset offset in the key
-   * @return the short
-   */
-  @Override
-  public short key(final ValueLayout.OfShort layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a int from the key slot's current key, without creating a segment.
-   *
-   * @param layout layout of the int
-   * @param offset offset in the key
-   * @return the int
-   */
-  @Override
-  public int key(final ValueLayout.OfInt layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a long from the key slot's current key, without creating a segment.
-   *
-   * @param layout layout of the long
-   * @param offset offset in the key
-   * @return the long
-   */
-  @Override
-  public long key(final ValueLayout.OfLong layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Copies the key slot's current key, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  @Override
-  public void copyKey(final MemorySegment dst, final long dstOffset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Copies the key slot's current key, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  @Override
-  public void copyKey(final byte[] dst, final int dstOffset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Returns the size of the value slot's current value, without creating a segment.
-   *
-   * @return size in bytes
-   */
-  @Override
-  public long valSize() {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return block.val.get(JAVA_LONG, MV_SIZE);
-  }
-
-  /**
-   * Reads a byte from the value slot's current value, without creating a segment.
-   *
-   * @param layout layout of the byte
-   * @param offset offset in the value
-   * @return the byte
-   */
-  @Override
-  public byte val(final ValueLayout.OfByte layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a short from the value slot's current value, without creating a segment.
-   *
-   * @param layout layout of the short
-   * @param offset offset in the value
-   * @return the short
-   */
-  @Override
-  public short val(final ValueLayout.OfShort layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a int from the value slot's current value, without creating a segment.
-   *
-   * @param layout layout of the int
-   * @param offset offset in the value
-   * @return the int
-   */
-  @Override
-  public int val(final ValueLayout.OfInt layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Reads a long from the value slot's current value, without creating a segment.
-   *
-   * @param layout layout of the long
-   * @param offset offset in the value
-   * @return the long
-   */
-  @Override
-  public long val(final ValueLayout.OfLong layout, final long offset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    return Raw.get(
-        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
-  }
-
-  /**
-   * Copies the value slot's current value, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  @Override
-  public void copyVal(final MemorySegment dst, final long dstOffset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
-  /**
-   * Copies the value slot's current value, without creating a segment for it.
-   *
-   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
-   * @param dstOffset offset in the destination
-   */
-  @Override
-  public void copyVal(final byte[] dst, final int dstOffset) {
-    if (SHOULD_CHECK) {
-      checkReady();
-    }
-    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
-  }
-
   void checkReadOnly() {
     if (!readOnly) {
       throw new ReadOnlyRequiredException();
@@ -526,6 +321,21 @@ public final class Txn implements AutoCloseable, Entry {
       env.unregisterDbiKeys(openedDbis);
       openedDbis = null;
     }
+  }
+
+  private static void clear(final MemorySegment val) {
+    val.set(JAVA_LONG, MV_SIZE, 0L);
+    val.set(JAVA_LONG, MV_DATA, 0L);
+  }
+
+  /** The holder {@link Dbi#find} returns, created on first use. */
+  Found found() {
+    Found f = found;
+    if (f == null) {
+      f = new Found(this);
+      found = f;
+    }
+    return f;
   }
 
   private void giveBack() {
@@ -658,5 +468,124 @@ public final class Txn implements AutoCloseable, Entry {
     DONE,
     RESET,
     RELEASED
+  }
+
+  /**
+   * What {@link Dbi#find} found: it reads this transaction's slots, so it holds the result until
+   * the next call through the transaction. The key is the caller's, as LMDB does not write it back.
+   */
+  static final class Found implements Entry {
+
+    private final Txn txn;
+
+    Found(final Txn txn) {
+      this.txn = txn;
+    }
+
+    private MemorySegment keySlot() {
+      if (SHOULD_CHECK) {
+        txn.checkReady();
+      }
+      return txn.block.key;
+    }
+
+    private MemorySegment valSlot() {
+      if (SHOULD_CHECK) {
+        txn.checkReady();
+      }
+      return txn.block.val;
+    }
+
+    @Override
+    public MemorySegment key() {
+      return Library.data(keySlot());
+    }
+
+    @Override
+    public MemorySegment val() {
+      return Library.data(valSlot());
+    }
+
+    @Override
+    public long keySize() {
+      return keySlot().get(JAVA_LONG, MV_SIZE);
+    }
+
+    @Override
+    public long valSize() {
+      return valSlot().get(JAVA_LONG, MV_SIZE);
+    }
+
+    @Override
+    public byte key(final ValueLayout.OfByte layout, final long offset) {
+      final MemorySegment slot = keySlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public short key(final ValueLayout.OfShort layout, final long offset) {
+      final MemorySegment slot = keySlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public int key(final ValueLayout.OfInt layout, final long offset) {
+      final MemorySegment slot = keySlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public long key(final ValueLayout.OfLong layout, final long offset) {
+      final MemorySegment slot = keySlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public byte val(final ValueLayout.OfByte layout, final long offset) {
+      final MemorySegment slot = valSlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public short val(final ValueLayout.OfShort layout, final long offset) {
+      final MemorySegment slot = valSlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public int val(final ValueLayout.OfInt layout, final long offset) {
+      final MemorySegment slot = valSlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public long val(final ValueLayout.OfLong layout, final long offset) {
+      final MemorySegment slot = valSlot();
+      return Raw.get(layout, slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), offset);
+    }
+
+    @Override
+    public void copyKey(final MemorySegment dst, final long dstOffset) {
+      final MemorySegment slot = keySlot();
+      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+    }
+
+    @Override
+    public void copyKey(final byte[] dst, final int dstOffset) {
+      final MemorySegment slot = keySlot();
+      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+    }
+
+    @Override
+    public void copyVal(final MemorySegment dst, final long dstOffset) {
+      final MemorySegment slot = valSlot();
+      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+    }
+
+    @Override
+    public void copyVal(final byte[] dst, final int dstOffset) {
+      final MemorySegment slot = valSlot();
+      Raw.copy(slot.get(JAVA_LONG, MV_DATA), slot.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+    }
   }
 }

@@ -305,20 +305,24 @@ public final class Dbi {
    * @return the value, in the memory map, or null if the key is not found
    */
   public MemorySegment get(final Txn txn, final MemorySegment key) {
-    return find(txn, key) ? Library.data(txn.block().val) : null;
+    return find(txn, key) == null ? null : Library.data(txn.block().val);
   }
 
   /**
    * Finds a key's value, or its first value in a <code>MDB_DUPSORT</code> database, without
-   * creating a segment: the transaction holds the result, read through it as an {@link Entry}, as
-   * in <code>if (db.find(txn, key)) sum += txn.val(JAVA_LONG_UNALIGNED, 0);</code>. It holds it
-   * until the next call through the transaction.
+   * creating a segment, as in <code>if ((e = db.find(txn, key)) != null) sum += e.val(BE_LONG, 0);
+   * </code>.
    *
-   * @param txn transaction, which holds the key and value found
+   * <p>The {@link Entry} returned is the same holder for every call through the transaction, and
+   * reads the transaction's slots: it holds this result until the next call through the
+   * transaction. Its key is <code>key</code>, the caller's memory, as LMDB does not write the key
+   * back.
+   *
+   * @param txn transaction
    * @param key key to find
-   * @return true if the key is found
+   * @return the entry found, or null if the key is not found
    */
-  public boolean find(final Txn txn, final MemorySegment key) {
+  public Entry find(final Txn txn, final MemorySegment key) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -334,10 +338,10 @@ public final class Dbi {
             : Library.mdb_get(txn.pointer(), handle, block.key, block.val);
     Reference.reachabilityFence(key);
     if (rc == MDB_NOTFOUND) {
-      return false;
+      return null;
     }
     checkRc(rc);
-    return true;
+    return txn.found();
   }
 
   /**
@@ -646,8 +650,7 @@ public final class Dbi {
   }
 
   /**
-   * Returns statistics about this database. It overwrites the transaction's value slot, so {@link
-   * Txn#val()} no longer returns the last value read.
+   * Returns statistics about this database.
    *
    * @param txn transaction
    * @return the statistics
@@ -658,10 +661,18 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    // The transaction's block holds the MDB_stat after its key, in place of its values
-    final MemorySegment stat = txn.block().stat;
-    checkRc(Library.mdb_stat(txn.pointer(), handle, stat));
-    return Env.stat(stat);
+    // The transaction's block holds the MDB_stat after its key, over its value slot, which is put
+    // back after: a value read before, such as one Dbi.find found, stays readable
+    final SlotPool.Block block = txn.block();
+    final long size = block.val.get(JAVA_LONG, MV_SIZE);
+    final long data = block.val.get(JAVA_LONG, MV_DATA);
+    try {
+      checkRc(Library.mdb_stat(txn.pointer(), handle, block.stat));
+      return Env.stat(block.stat);
+    } finally {
+      block.val.set(JAVA_LONG, MV_SIZE, size);
+      block.val.set(JAVA_LONG, MV_DATA, data);
+    }
   }
 
   /**

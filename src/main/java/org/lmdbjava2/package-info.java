@@ -28,30 +28,32 @@
  * a benchmark {@code Blackhole} or {@link java.lang.foreign.MemorySegment#asByteBuffer()}.
  *
  * <p>In hot loops, read through {@link org.lmdbjava2.Entry} instead. A {@link
- * org.lmdbjava2.Cursor}, each entry of a {@link org.lmdbjava2.CursorIterable} and a {@link
- * org.lmdbjava2.Txn} are entries, and their reads create nothing:
+ * org.lmdbjava2.Cursor}, each entry of a {@link org.lmdbjava2.CursorIterable} and what {@link
+ * org.lmdbjava2.Dbi#find} finds are entries, and their reads create nothing:
  *
  * <pre>{@code
  * static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
  *
- * // A scan
+ * // A scan, keeping a copy of the last value
+ * long sum = 0;
+ * byte[] last = null;
  * try (CursorIterable it = db.iterate(txn)) {
  *   for (CursorIterable.KeyVal kv : it) {
  *     sum += kv.val(BE_LONG, 0);
+ *     last = new byte[(int) kv.valSize()];
+ *     kv.copyVal(last, 0); // bytes that must outlive the entry
  *   }
  * }
  *
  * // A callback, which may not be inlined
+ * LongAdder total = new LongAdder();
  * db.forEach(txn, e -> total.add(e.val(BE_LONG, 0)));
  *
- * // A lookup: the transaction holds what it found
- * if (db.find(txn, key)) {
- *   sum += txn.val(BE_LONG, 0);
+ * // A lookup
+ * Entry found = db.find(txn, key);
+ * if (found != null) {
+ *   sum += found.val(BE_LONG, 0);
  * }
- *
- * // Bytes that must outlive the entry
- * byte[] copy = new byte[(int) kv.valSize()];
- * kv.copyVal(copy, 0);
  * }</pre>
  *
  * <p>Use segments where the Foreign Function and Memory API is wanted, as for {@link

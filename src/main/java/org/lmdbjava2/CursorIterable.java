@@ -402,8 +402,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private long valAddress;
     private long valSize;
 
-    /** Creates an empty holder. */
-    public KeyVal() {}
+    KeyVal() {}
 
     /**
      * Returns the key, in the memory map. Each call creates a segment, which the JIT removes only

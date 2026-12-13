@@ -124,18 +124,66 @@ final class RawAccessTest {
   }
 
   @Test
-  void findLeavesResultInTxn() {
+  void findReturnsEntry() {
     try (Txn txn = env.txnRead()) {
-      assertThat(dbi.find(txn, bb(2))).isTrue();
-      assertThat(txn.keySize()).isEqualTo(4);
-      assertThat(txn.key(BE, 0)).isEqualTo(2);
-      assertThat(txn.valSize()).isEqualTo(12);
-      assertThat(txn.val(JAVA_LONG_UNALIGNED, 0)).isEqualTo(2_000_000_000_000L);
-      assertThat(txn.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-2);
+      final Entry e = dbi.find(txn, bb(2));
+      assertThat(e).isNotNull();
+      assertThat(e.keySize()).isEqualTo(4);
+      assertThat(e.key(BE, 0)).isEqualTo(2);
+      assertThat(e.valSize()).isEqualTo(12);
+      assertThat(e.val(JAVA_LONG_UNALIGNED, 0)).isEqualTo(2_000_000_000_000L);
+      assertThat(e.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-2);
       final byte[] val = new byte[12];
-      txn.copyVal(val, 0);
+      e.copyVal(val, 0);
+      assertThat(dbi.find(txn, bb(4))).isNull();
+      // The same holder for every call through the transaction
+      assertThat(dbi.find(txn, bb(3))).isSameAs(e);
+      assertThat(e.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-3);
       assertThat(MemorySegment.ofArray(val).mismatch(dbi.get(txn, bb(2)))).isEqualTo(-1);
-      assertThat(dbi.find(txn, bb(4))).isFalse();
+    }
+  }
+
+  @Test
+  void findKeyIsCallersKey() {
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment key = bb(2);
+      assertThat(dbi.find(txn, key).key().address()).isEqualTo(key.address());
+    }
+  }
+
+  @Test
+  void newTxnReadsNothingBeforeACall() {
+    try (Txn txn = env.txnRead()) {
+      assertThat(dbi.find(txn, bb(2))).isNotNull();
+    }
+    // The next transaction takes the same block back from the pool
+    try (Txn txn = env.txnRead()) {
+      assertThat(txn.key().byteSize()).isZero();
+      assertThat(txn.val().byteSize()).isZero();
+    }
+  }
+
+  @Test
+  void statKeepsFoundValue() {
+    try (Txn txn = env.txnRead()) {
+      final Entry e = dbi.find(txn, bb(2));
+      assertThat(dbi.stat(txn).entries).isEqualTo(3);
+      assertThat(e.valSize()).isEqualTo(12);
+      assertThat(e.val(JAVA_INT_UNALIGNED, 8)).isEqualTo(-2);
+      assertThat(getInt(txn.key())).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void closedCursorRefusesReadsWhenChecking() {
+    try (Txn txn = env.txnRead()) {
+      final Cursor c = dbi.openCursor(txn);
+      assertThat(c.first()).isTrue();
+      c.close();
+      if (Env.SHOULD_CHECK) {
+        assertThatThrownBy(c::keySize).isInstanceOf(Cursor.ClosedException.class);
+        assertThatThrownBy(() -> c.val(BE, 0)).isInstanceOf(Cursor.ClosedException.class);
+      }
     }
   }
 
@@ -155,21 +203,12 @@ final class RawAccessTest {
         CursorIterable it = dbi.iterate(txn)) {
       assertThat(c.first()).isTrue();
       final CursorIterable.KeyVal kv = it.iterator().next();
-      assertThat(dbi.find(txn, bb(1))).isTrue();
-      for (final Entry e : new Entry[] {c, kv, txn}) {
+      final Entry found = dbi.find(txn, bb(1));
+      for (final Entry e : new Entry[] {c, kv, found}) {
         assertThat(e.key(BE, 0)).isEqualTo(1);
         assertThat(e.val(JAVA_LONG_UNALIGNED, 0)).isEqualTo(1_000_000_000_000L);
         assertThat(e.val().byteSize()).isEqualTo(e.valSize());
       }
-    }
-  }
-
-  @Test
-  void statLeavesKeyAlone() {
-    try (Txn txn = env.txnRead()) {
-      assertThat(dbi.get(txn, bb(2))).isNotNull();
-      assertThat(dbi.stat(txn).entries).isEqualTo(3);
-      assertThat(getInt(txn.key())).isEqualTo(2);
     }
   }
 }

@@ -19,21 +19,29 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
 /**
- * A key and value that LMDB returned, read where they lie in LMDB's memory: the current entry of a
- * {@link Cursor}, an entry of a {@link CursorIterable}, or the result of {@link Dbi#find(Txn,
- * MemorySegment)} in a {@link Txn}.
+ * A key and value, read where they lie: the current entry of a {@link Cursor}, an entry of a {@link
+ * CursorIterable}, or what {@link Dbi#find(Txn, MemorySegment)} found.
  *
  * <p>{@link #key()} and {@link #val()} return segments, which work with the whole Foreign Function
  * and Memory API but are new objects on each call. The other methods read the key or value without
  * creating anything, so prefer them in hot loops: see the package documentation on reading without
  * allocation.
  *
- * <p>What is read is valid as the entry's source documents: until the cursor or iterator moves, the
- * next call through the transaction, or the transaction ends, and in a write transaction until the
- * next write. A read beyond that may crash the JVM. The offset of a read is checked against the key
- * or value's size only when {@link Env#SHOULD_CHECK} is true.
+ * <p>Values, and keys that LMDB returns, lie in its memory map. A key is the caller's own memory
+ * where LMDB only reads it: after {@link Dbi#find}, and after a cursor's {@link GetOp#MDB_SET}, put
+ * or reserve. What is read is valid only for as long as its source documents:
+ *
+ * <ul>
+ *   <li>a cursor: until it moves, is closed or renewed, or its transaction ends;
+ *   <li>a {@link CursorIterable} entry: until the iterator moves on;
+ *   <li>what {@link Dbi#find} found: until the next call through the transaction, or its end.
+ * </ul>
+ *
+ * <p>In a write transaction any write also ends it. A read beyond that may crash the JVM. The
+ * offset of a read is checked against the key or value's size, and a cursor or transaction that has
+ * ended, only when {@link Env#SHOULD_CHECK} is true.
  */
-public sealed interface Entry permits Cursor, CursorIterable.KeyVal, Txn {
+public sealed interface Entry permits Cursor, CursorIterable.KeyVal, Txn.Found {
 
   /**
    * Returns the key as a segment over LMDB's memory, a new object on each call.

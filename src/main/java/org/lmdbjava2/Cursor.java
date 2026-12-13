@@ -495,6 +495,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return size in bytes
    */
   public long keySize() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return block.key.get(JAVA_LONG, MV_SIZE);
   }
 
@@ -506,6 +509,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the byte
    */
   public byte key(final ValueLayout.OfByte layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -519,6 +525,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the short
    */
   public short key(final ValueLayout.OfShort layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -532,6 +541,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the int
    */
   public int key(final ValueLayout.OfInt layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -545,6 +557,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the long
    */
   public long key(final ValueLayout.OfLong layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -556,6 +571,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @param dstOffset offset in the destination
    */
   public void copyKey(final MemorySegment dst, final long dstOffset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
@@ -566,6 +584,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @param dstOffset offset in the destination
    */
   public void copyKey(final byte[] dst, final int dstOffset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
@@ -575,6 +596,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return size in bytes
    */
   public long valSize() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return block.val.get(JAVA_LONG, MV_SIZE);
   }
 
@@ -586,6 +610,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the byte
    */
   public byte val(final ValueLayout.OfByte layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -600,6 +627,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the short
    */
   public short val(final ValueLayout.OfShort layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -613,6 +643,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the int
    */
   public int val(final ValueLayout.OfInt layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -627,6 +660,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @return the long
    */
   public long val(final ValueLayout.OfLong layout, final long offset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Raw.get(
         layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
   }
@@ -638,6 +674,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @param dstOffset offset in the destination
    */
   public void copyVal(final MemorySegment dst, final long dstOffset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
@@ -648,6 +687,9 @@ public final class Cursor implements AutoCloseable, Entry {
    * @param dstOffset offset in the destination
    */
   public void copyVal(final byte[] dst, final int dstOffset) {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
