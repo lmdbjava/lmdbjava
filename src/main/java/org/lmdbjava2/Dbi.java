@@ -30,7 +30,6 @@ import static org.lmdbjava2.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava2.PutFlags.MDB_RESERVE;
 import static org.lmdbjava2.ResultCodeMapper.checkRc;
-import static org.lmdbjava2.internal.Library.MDB_STAT;
 import static org.lmdbjava2.internal.Library.MV_DATA;
 import static org.lmdbjava2.internal.Library.MV_SIZE;
 
@@ -632,7 +631,8 @@ public final class Dbi {
   }
 
   /**
-   * Returns statistics about this database.
+   * Returns statistics about this database. It overwrites the transaction's value slot, so {@link
+   * Txn#val()} no longer returns the last value read.
    *
    * @param txn transaction
    * @return the statistics
@@ -643,11 +643,10 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    try (Arena temp = Arena.ofConfined()) {
-      final MemorySegment stat = temp.allocate(MDB_STAT);
-      checkRc(Library.mdb_stat(txn.pointer(), handle, stat));
-      return Env.stat(stat);
-    }
+    // The transaction's block holds the MDB_stat after its key, in place of its values
+    final MemorySegment stat = txn.block().stat;
+    checkRc(Library.mdb_stat(txn.pointer(), handle, stat));
+    return Env.stat(stat);
   }
 
   /**

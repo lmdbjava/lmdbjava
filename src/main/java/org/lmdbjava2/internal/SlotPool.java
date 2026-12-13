@@ -135,6 +135,9 @@ public final class SlotPool {
     /** An 8-byte out slot. */
     public final MemorySegment out;
 
+    /** Room for an <code>MDB_stat</code>, over {@link #vals} and {@link #out}. */
+    public final MemorySegment stat;
+
     final int index;
     int next;
 
@@ -144,6 +147,7 @@ public final class SlotPool {
       this.val = segment.asSlice(valBytes, valBytes);
       this.vals = segment.asSlice(valBytes, valBytes * 2);
       this.out = segment.asSlice(valBytes * 3, 8);
+      this.stat = segment.asSlice(valBytes, Library.MDB_STAT.byteSize());
       this.index = index;
     }
   }

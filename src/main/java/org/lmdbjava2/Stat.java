@@ -15,7 +15,7 @@
  */
 package org.lmdbjava2;
 
-/** Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(org.lmdbjava.Txn)}. */
+/** Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(Txn)}. */
 public final class Stat {
 
   /** Number of internal (non-leaf) pages. */

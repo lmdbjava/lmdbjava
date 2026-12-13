@@ -35,8 +35,10 @@ import static org.lmdbjava2.internal.Library.MV_DATA;
 import static org.lmdbjava2.internal.Library.MV_SIZE;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.lang.ref.Reference;
 import org.lmdbjava2.internal.Library;
+import org.lmdbjava2.internal.Raw;
 import org.lmdbjava2.internal.SlotPool;
 
 /**
@@ -238,13 +240,20 @@ public final class Cursor implements AutoCloseable {
     return block.key.get(JAVA_LONG, MV_DATA);
   }
 
+  /** The value slot, for {@link CursorIterable.KeyVal}. */
+  MemorySegment valSlot() {
+    return block.val;
+  }
+
   /** The key slot, for <code>mdb_cmp</code> against the current key. */
   MemorySegment keySlot() {
     return block.key;
   }
 
   /**
-   * Returns the current key.
+   * Returns the current key. Each call creates a segment, which the JIT removes only if it does not
+   * escape: in a hot loop, {@link #keySize()}, {@link #key(ValueLayout.OfInt, long)} and the like
+   * read the key without one.
    *
    * @return the key, in the memory map
    */
@@ -470,12 +479,176 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * Returns the current value.
+   * Returns the current value. Each call creates a segment, which the JIT removes only if it does
+   * not escape: in a hot loop, {@link #valSize()}, {@link #val(ValueLayout.OfInt, long)} and the
+   * like read the value without one.
    *
    * @return the value, in the memory map
    */
   public MemorySegment val() {
     return Library.data(block.val);
+  }
+
+  /**
+   * Returns the size of the current key, without creating a segment.
+   *
+   * @return size in bytes
+   */
+  public long keySize() {
+    return block.key.get(JAVA_LONG, MV_SIZE);
+  }
+
+  /**
+   * Reads a byte from the current key, without creating a segment.
+   *
+   * @param layout layout of the byte
+   * @param offset offset in the key
+   * @return the byte
+   */
+  public byte key(final ValueLayout.OfByte layout, final long offset) {
+    return Raw.get(
+        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a short from the current key, without creating a segment. The layout gives the byte order
+   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
+   *
+   * @param layout layout of the short
+   * @param offset offset in the key
+   * @return the short
+   */
+  public short key(final ValueLayout.OfShort layout, final long offset) {
+    return Raw.get(
+        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a int from the current key, without creating a segment. The layout gives the byte order
+   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
+   *
+   * @param layout layout of the int
+   * @param offset offset in the key
+   * @return the int
+   */
+  public int key(final ValueLayout.OfInt layout, final long offset) {
+    return Raw.get(
+        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a long from the current key, without creating a segment. The layout gives the byte order
+   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
+   *
+   * @param layout layout of the long
+   * @param offset offset in the key
+   * @return the long
+   */
+  public long key(final ValueLayout.OfLong layout, final long offset) {
+    return Raw.get(
+        layout, block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Copies the current key into a segment, without creating one for it.
+   *
+   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
+   * @param dstOffset offset in the destination
+   */
+  public void copyKey(final MemorySegment dst, final long dstOffset) {
+    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+  }
+
+  /**
+   * Copies the current key into an array, without creating a segment for it.
+   *
+   * @param dst destination, with room for {@link #keySize()} bytes from <code>dstOffset</code>
+   * @param dstOffset offset in the destination
+   */
+  public void copyKey(final byte[] dst, final int dstOffset) {
+    Raw.copy(block.key.get(JAVA_LONG, MV_DATA), block.key.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+  }
+
+  /**
+   * Returns the size of the current value, without creating a segment.
+   *
+   * @return size in bytes
+   */
+  public long valSize() {
+    return block.val.get(JAVA_LONG, MV_SIZE);
+  }
+
+  /**
+   * Reads a byte from the current value, without creating a segment.
+   *
+   * @param layout layout of the byte
+   * @param offset offset in the value
+   * @return the byte
+   */
+  public byte val(final ValueLayout.OfByte layout, final long offset) {
+    return Raw.get(
+        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a short from the current value, without creating a segment. The layout gives the byte
+   * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
+   * aligned.
+   *
+   * @param layout layout of the short
+   * @param offset offset in the value
+   * @return the short
+   */
+  public short val(final ValueLayout.OfShort layout, final long offset) {
+    return Raw.get(
+        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a int from the current value, without creating a segment. The layout gives the byte order
+   * and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be aligned.
+   *
+   * @param layout layout of the int
+   * @param offset offset in the value
+   * @return the int
+   */
+  public int val(final ValueLayout.OfInt layout, final long offset) {
+    return Raw.get(
+        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Reads a long from the current value, without creating a segment. The layout gives the byte
+   * order and alignment: use an <code>_UNALIGNED</code> layout unless the address is known to be
+   * aligned.
+   *
+   * @param layout layout of the long
+   * @param offset offset in the value
+   * @return the long
+   */
+  public long val(final ValueLayout.OfLong layout, final long offset) {
+    return Raw.get(
+        layout, block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), offset);
+  }
+
+  /**
+   * Copies the current value into a segment, without creating one for it.
+   *
+   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
+   * @param dstOffset offset in the destination
+   */
+  public void copyVal(final MemorySegment dst, final long dstOffset) {
+    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
+  }
+
+  /**
+   * Copies the current value into an array, without creating a segment for it.
+   *
+   * @param dst destination, with room for {@link #valSize()} bytes from <code>dstOffset</code>
+   * @param dstOffset offset in the destination
+   */
+  public void copyVal(final byte[] dst, final int dstOffset) {
+    Raw.copy(block.val.get(JAVA_LONG, MV_DATA), block.val.get(JAVA_LONG, MV_SIZE), dst, dstOffset);
   }
 
   private void checkNotClosed() {
