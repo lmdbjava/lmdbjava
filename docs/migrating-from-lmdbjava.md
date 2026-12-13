@@ -18,22 +18,22 @@ This page is for code written against `org.lmdbjava:lmdbjava`, the library in pa
 </dependency>
 ```
 
-lmdbjava2 depends only on `org.lmdbjava:native`, which provides LMDB itself. jnr-ffi, jnr-constants and their dependencies go. If you used the Agrona or Netty buffer proxies, those libraries are no longer needed by LMDB, though your own code may still use them.
+lmdbjava2 depends only on `org.lmdbjava:native`, which provides LMDB itself. jnr-ffi, jnr-constants and their dependencies go. If you used the Agrona or Netty buffer proxies, those libraries are no longer needed by lmdbjava2, though your own code may still use them.
 
 **JVM options.** Remove `--add-opens java.base/java.nio=ALL-UNNAMED`, `--add-opens java.base/sun.nio.ch=ALL-UNNAMED` and any `--sun-misc-unsafe-memory-access` setting added for LmdbJava: lmdbjava2 does not use `sun.misc.Unsafe` or JDK internals. Add `--enable-native-access=ALL-UNNAMED`, or name your module. Without it, Java prints a warning when lmdbjava2 first calls LMDB; later Java releases are expected to refuse the call instead.
 
-**System properties keep their names.** `lmdbjava.disable.checks`, `lmdbjava.native.lib`, `lmdbjava.embedded.lib` and `lmdbjava.extract.dir` mean what they did, so deployment settings carry over. See [Deployment](deployment.md).
+**System properties keep their names.** `lmdbjava.disable.checks`, `lmdbjava.native.lib`, `lmdbjava.embedded.lib`, `lmdbjava.extract.dir` and `lmdbjava.range.address.threshold` mean what they did, so deployment settings carry over. `lmdbjava.disable.unsafe` has no effect, as there is no `Unsafe` to disable. See [Deployment](deployment.md).
 
 **Both libraries can be on one classpath** while you port, as their packages differ. Do not open the same environment from both in one process: LMDB does not allow an environment to be opened twice in a process.
 
 ## Your data files stay as they are
 
-Both libraries call the same LMDB, so an environment written by LmdbJava opens in lmdbjava2 unchanged, and the reverse. Nothing about the file format changes; the LMDB version does, if you move from 0.9 to 1.x, as the [README](../README.md#lmdb-versions) explains.
+Both libraries call the same LMDB, so an environment written by LmdbJava opens in lmdbjava2 unchanged, and the reverse. Both use LMDB 0.9 by default; switching either to LMDB 1.x changes the file format, as the [README](../README.md#lmdb-versions) explains.
 
 What you must keep is the encoding of your keys and values, and that is where a port can go wrong without failing:
 
 * **Byte order.** A direct `ByteBuffer` is big-endian unless you called `order(...)`. Agrona's `UnsafeBuffer` reads and writes in the machine's native order (little-endian on x86 and ARM) unless you passed a `ByteOrder`. Java's `ValueLayout.JAVA_LONG` and friends are native order. Read and write each field in the order your old code used, by naming it: `JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN)`.
-* **Alignment.** LMDB aligns keys and values only to 2 bytes, and `JAVA_LONG`, `JAVA_INT` and the other aligned layouts throw `IllegalArgumentException` when read at a misaligned address. Use the `_UNALIGNED` layouts for anything read from LMDB. `JAVA_SHORT_UNALIGNED` and `JAVA_BYTE` are safe everywhere.
+* **Alignment.** LMDB aligns keys only to 2 bytes, and a value directly follows its key, so it can be at any address. `JAVA_LONG`, `JAVA_INT` and the other aligned layouts throw `IllegalArgumentException` when read at a misaligned address. Use the `_UNALIGNED` layouts for anything read from LMDB. `JAVA_SHORT_UNALIGNED` and `JAVA_BYTE` are safe everywhere.
 * **String keys.** `Arena.allocateFrom(String)` adds a terminating zero byte, so `arena.allocateFrom("apples")` is a 7-byte key, and it will not find the 6-byte key LmdbJava stored for `"apples"`. Use `arena.allocateFrom(JAVA_BYTE, s.getBytes(UTF_8))`, or copy the bytes into a buffer you reuse.
 
 A convenient pattern is to declare the layouts your data uses once:
@@ -58,18 +58,19 @@ static final ValueLayout.OfShort BE_SHORT = JAVA_SHORT_UNALIGNED.withOrder(BIG_E
 | `buffer.getLong(offset)` on a returned value | `entry.val(BE_LONG, offset)` |
 | `cursor.key()`, `cursor.val()` returning a buffer | `cursor.key(layout, offset)` and `cursor.val(layout, offset)`; `key()` and `val()` still return a segment |
 | `kv.key()`, `kv.val()` in a `CursorIterable` loop | The same methods, or `kv.val(layout, offset)` |
-| `dbi.stream(txn)`, `dbi.stream(txn, range)` | `for (KeyVal kv : dbi.iterate(txn, range))` or `dbi.forEach(txn, range, e -> ...)` |
+| `dbi.stream(txn)`, `dbi.stream(txn, range)` | A loop over `dbi.iterate(txn, range)` in try-with-resources, or `dbi.forEach(txn, range, e -> ...)` |
 | `EntryConsumer<T>.accept(T key, T val)` | `EntryConsumer.accept(Entry entry)` |
 | `dbi.put(key, val)`, `dbi.delete(key)` (each in its own transaction) | Removed: open a write `Txn`, `put` or `delete` in it, and commit |
 | `dbi.reserve(txn, key, size)` returning a `ByteBuffer` to fill | `dbi.reserve(txn, key, size)` returning a `Reserved`: `.set(BE_LONG, 0, v).set(BE_INT, 8, n)` |
 | `cursor.putMultiple(key, vals, count, MDB_MULTIPLE)` | `cursor.putMultiple(key, vals, elementSize, count)`, which returns how many were stored |
-| Put flags as varargs: `put(txn, k, v, MDB_NOOVERWRITE, MDB_APPEND)` | One flag passes as itself, `put(txn, k, v, MDB_APPEND)`; several as `PutFlagSet.of(MDB_NOOVERWRITE, MDB_APPEND)` |
+| `dbi.put(txn, key, val, MDB_NOOVERWRITE)`, then `txn.val()` for the value already there | `dbi.putIfAbsent(txn, key, val)`, which returns the existing value as an `Entry`, or null if it stored `val` |
+| Put flags as varargs (deprecated in LmdbJava): `put(txn, k, v, MDB_NOOVERWRITE, MDB_APPEND)` | A flag set, as LmdbJava also accepts. One flag passes as itself, `put(txn, k, v, MDB_APPEND)`; several as `PutFlagSet.of(MDB_NOOVERWRITE, MDB_APPEND)` |
 | `env.txn(parent, TxnFlags...)` | `env.txn(parent)`, `env.txn(parent, TxnFlagSet)` |
 | `env.copy(File, CopyFlags...)` | `env.copy(Path)`, `env.copy(Path, CopyFlagSet)` |
 | `ComparatorFactory<T>` returning `Comparator<T>` | `ComparatorFactory` returning `Comparator<MemorySegment>` |
 | Exceptions such as `Dbi.KeyExistsException`, `Env.MapFullException` | The same names in `org.lmdbjava2` |
 
-New, with no LmdbJava equivalent: `dbi.putIfAbsent(txn, key, val)`, which stores a value or returns the one already there in a single search; `dbi.find(txn, key, cursor)`, to hold several lookup results at once; and the `Entry` methods that copy or compare part of a key or value in place: `copyKey`, `copyVal`, `keyMismatch` and `valMismatch`.
+New, with no LmdbJava equivalent: `dbi.find(txn, key, cursor)`, to hold several lookup results at once; and the `Entry` methods that copy or compare part of a key or value in place: `copyKey`, `copyVal`, `keyMismatch` and `valMismatch`.
 
 ## Step by step
 
@@ -134,7 +135,7 @@ Where existing code already holds a direct `ByteBuffer`, `MemorySegment.ofBuffer
 
 ### Reading
 
-`Dbi.get` returned a buffer the library reused for each `get` in the transaction. `Dbi.find` returns an `Entry` that the transaction reuses in the same way: it holds the result until the next `find` through that transaction. Read fields from it directly:
+`Dbi.get` returned a buffer that the transaction pointed elsewhere on its next call. `Dbi.find` returns an `Entry` that the transaction reuses in the same way: it holds the result until the next call through that transaction (`find`, `put`, `delete`, `reserve` or `putIfAbsent`), or until the transaction ends. Read fields from it directly:
 
 ```java
 // LmdbJava
@@ -151,6 +152,8 @@ if (e != null) {
 ```
 
 `e.val(layout, offset)` creates nothing. `e.val()` returns a `MemorySegment` over the value, which is fine where you want the rest of the FFM API, such as slicing or `asByteBuffer()`, but it is a new object each call, and the JIT removes it only when it does not escape.
+
+The offset is checked against the value's size only when checks are enabled. With `lmdbjava.disable.checks=true`, reading past the end of a value reads whatever lies after it, where a `ByteBuffer` would have thrown; the same goes for writing through `Reserved`. Run your tests with checks enabled.
 
 To keep one result while finding another, find each through its own cursor: `db.find(txn, keyA, cursorA)` and `db.find(txn, keyB, cursorB)` stay valid together.
 
@@ -198,7 +201,7 @@ out.putLong(0, id).putLong(8, count);
 db.reserve(txn, key, 16).set(BE_LONG, 0, id).set(BE_LONG, 8, count);
 ```
 
-`Reserved.copyFrom` copies bytes or a segment into it, and `segment()` returns the reserved space as a segment. The holder is reused by the next reserve, so fill it before reserving again.
+`Reserved.copyFrom` copies bytes or a segment into it, and `segment()` returns the reserved space as a segment. Fill it before the transaction's next write, which may move it; the next reserve also reuses the holder.
 
 A read-modify-write is best done on the cursor that found the value, so LMDB rewrites it where it lies:
 
@@ -209,7 +212,7 @@ if (c.get(key, MDB_SET_KEY)) {
 }
 ```
 
-`putMultiple` takes the element size and count instead of a buffer and a count, implies `MDB_MULTIPLE`, and returns how many values LMDB stored:
+`putMultiple` takes the element size as well as the values and their count (LmdbJava worked it out by dividing the buffer's size by the count), implies `MDB_MULTIPLE`, and returns how many values LMDB stored:
 
 ```java
 cursor.putMultiple(categoryKey, ids, Long.BYTES, count);
@@ -217,7 +220,7 @@ cursor.putMultiple(categoryKey, ids, Long.BYTES, count);
 
 ### Flags and null
 
-Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads are gone. Pass `PutFlagSet.EMPTY` for no flags: `null` is refused with `NullPointerException` when checks are enabled.
+Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads of `put`, `delete`, `reserve`, `putMultiple`, `txn` and `copy` are gone; the builders keep theirs. Pass the empty set, such as `PutFlagSet.EMPTY`, for no flags: outside the builders, `null` flags are refused with `NullPointerException` when checks are enabled.
 
 ## What not to do
 
