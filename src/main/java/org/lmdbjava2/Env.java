@@ -478,8 +478,11 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Records how a database is being opened and returns the callback comparator it already has.
+   * Records how a database is being opened and returns the callback comparator it already has. An
+   * entry this open adds is recorded in <code>txn</code>, which removes it if it aborts, as LMDB
+   * then closes the handle.
    *
+   * @param txn the transaction opening the database
    * @param name the database name, or null for the unnamed database
    * @param callback the callback comparator this open sets, or null if it sets none
    * @return the callback comparator an earlier open set, or null if none did
@@ -487,31 +490,52 @@ public final class Env implements AutoCloseable {
    *     open without one, whose {@link Dbi} objects read through the critical bindings
    */
   Comparator<MemorySegment> registerDbi(
-      final byte[] name, final Comparator<MemorySegment> callback) {
+      final Txn txn, final byte[] name, final Comparator<MemorySegment> callback) {
     final String key = dbiKey(name);
     synchronized (dbiComparators) {
       final Object existing = dbiComparators.get(key);
-      if (existing == NO_CALLBACK && callback != null) {
-        throw new IllegalStateException(
-            "Database "
-                + key
-                + " is already open without a callback comparator, so cannot be opened with one:"
-                + " close it first");
+      if (existing == null) {
+        dbiComparators.put(key, callback == null ? NO_CALLBACK : callback);
+        txn.openedDbi(key);
+        return null;
       }
-      if (existing != null && existing != NO_CALLBACK) {
-        @SuppressWarnings("unchecked")
-        final Comparator<MemorySegment> earlier = (Comparator<MemorySegment>) existing;
-        return earlier;
+      if (existing == NO_CALLBACK) {
+        if (callback != null) {
+          throw new IllegalStateException(
+              "Database "
+                  + key
+                  + " is already open without a callback comparator, so cannot be opened with"
+                  + " one: close it first");
+        }
+        return null;
       }
-      dbiComparators.put(key, callback == null ? NO_CALLBACK : callback);
-      return null;
+      if (callback != null) {
+        // LMDB now calls this comparator, so later opens take it
+        dbiComparators.put(key, callback);
+      }
+      @SuppressWarnings("unchecked")
+      final Comparator<MemorySegment> earlier = (Comparator<MemorySegment>) existing;
+      return earlier;
     }
   }
 
   /** Forgets how a database was opened, once its handle is closed. */
   void unregisterDbi(final byte[] name) {
+    unregisterDbiKey(dbiKey(name));
+  }
+
+  /** Forgets how databases were opened by a transaction that LMDB closed their handles with. */
+  void unregisterDbiKeys(final List<String> keys) {
     synchronized (dbiComparators) {
-      dbiComparators.remove(dbiKey(name));
+      for (final String key : keys) {
+        dbiComparators.remove(key);
+      }
+    }
+  }
+
+  private void unregisterDbiKey(final String key) {
+    synchronized (dbiComparators) {
+      dbiComparators.remove(key);
     }
   }
 

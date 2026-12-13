@@ -210,4 +210,109 @@ final class CriticalHandlesTest {
             .open();
     assertThat(callback.critical()).isFalse();
   }
+
+  @Test
+  void callbackComparatorRefusedOnUnnamedDatabase() {
+    assertThatThrownBy(
+            () ->
+                env.createDbi().withoutDbName().withCallbackComparator(flags -> recording()).open())
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void callbackOpenInAbortedTxnIsForgotten() {
+    try (Txn txn = env.txnWrite()) {
+      final Dbi dbi =
+          env.createDbi()
+              .setDbName("aborted")
+              .withCallbackComparator(flags -> recording())
+              .setDbiFlags(MDB_CREATE)
+              .setTxn(txn)
+              .open();
+      assertThat(dbi.critical()).isFalse();
+      txn.abort();
+    }
+    final Dbi later =
+        env.createDbi().setDbName("aborted").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    assertThat(later.critical()).isTrue();
+  }
+
+  @Test
+  void plainOpenInAbortedTxnDoesNotRefuseCallback() {
+    try (Txn txn = env.txnWrite()) {
+      env.createDbi()
+          .setDbName("plainAborted")
+          .withDefaultComparator()
+          .setDbiFlags(MDB_CREATE)
+          .setTxn(txn)
+          .open();
+      // closed without commit
+    }
+    final Dbi callback =
+        env.createDbi()
+            .setDbName("plainAborted")
+            .withCallbackComparator(flags -> recording())
+            .setDbiFlags(MDB_CREATE)
+            .open();
+    assertThat(callback.critical()).isFalse();
+  }
+
+  @Test
+  void openInCommittedChildIsForgottenWhenParentAborts() {
+    try (Txn parent = env.txnWrite()) {
+      try (Txn child = env.txn(parent)) {
+        env.createDbi()
+            .setDbName("child")
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE)
+            .setTxn(child)
+            .open();
+        child.commit();
+      }
+      parent.abort();
+    }
+    final Dbi callback =
+        env.createDbi()
+            .setDbName("child")
+            .withCallbackComparator(flags -> recording())
+            .setDbiFlags(MDB_CREATE)
+            .open();
+    assertThat(callback.critical()).isFalse();
+  }
+
+  @Test
+  void openInCommittedTxnIsKept() {
+    try (Txn txn = env.txnWrite()) {
+      env.createDbi()
+          .setDbName("kept")
+          .withCallbackComparator(flags -> recording())
+          .setDbiFlags(MDB_CREATE)
+          .setTxn(txn)
+          .open();
+      txn.commit();
+    }
+    final Dbi later =
+        env.createDbi().setDbName("kept").withDefaultComparator().setDbiFlags().open();
+    assertThat(later.critical()).isFalse();
+  }
+
+  @Test
+  void heapRangeKeyGivesSlotBack() {
+    final Dbi dbi =
+        env.createDbi().setDbName("heap").withNativeComparator().setDbiFlags(MDB_CREATE).open();
+    dbi.put(bb(1), bb(1));
+    try (Txn txn = env.txnRead()) {
+      // The first call allocates the blocks the cursor and range use, which later calls reuse
+      assertThatThrownBy(
+              () -> dbi.iterate(txn, KeyRange.atMost(MemorySegment.ofArray(new byte[] {5}))))
+          .isInstanceOf(IllegalArgumentException.class);
+      final int before = env.slots().allocated();
+      for (int i = 0; i < 20; i++) {
+        assertThatThrownBy(
+                () -> dbi.iterate(txn, KeyRange.atMost(MemorySegment.ofArray(new byte[] {5}))))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
+      assertThat(env.slots().allocated()).isEqualTo(before);
+    }
+  }
 }

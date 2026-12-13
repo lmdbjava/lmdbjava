@@ -25,6 +25,8 @@ import static org.lmdbjava2.Txn.State.RESET;
 import static org.lmdbjava2.TxnFlags.MDB_RDONLY_TXN;
 
 import java.lang.foreign.MemorySegment;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.lmdbjava2.internal.Library;
 import org.lmdbjava2.internal.SlotPool;
@@ -46,6 +48,9 @@ public final class Txn implements AutoCloseable {
   private Txn child;
   private State state;
   private TxnCounter.Stripe stripe;
+  // Names of databases first opened in this transaction, as Env.registerDbi recorded them: LMDB
+  // closes their handles if this transaction aborts or resets. Null until a database is opened.
+  private List<String> openedDbis;
 
   Txn(final Env env, final Txn parent, final TxnFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -94,6 +99,7 @@ public final class Txn implements AutoCloseable {
     checkReady();
     end();
     Library.mdb_txn_abort(ptr);
+    forgetOpenedDbis();
     release();
   }
 
@@ -112,6 +118,7 @@ public final class Txn implements AutoCloseable {
     if (state == READY || state == RESET) {
       end();
       Library.mdb_txn_abort(ptr);
+      forgetOpenedDbis();
     }
     state = RELEASED;
     giveBack();
@@ -126,7 +133,20 @@ public final class Txn implements AutoCloseable {
     checkReady();
     end();
     try {
-      checkRc(Library.mdb_txn_commit(ptr));
+      final int rc = Library.mdb_txn_commit(ptr);
+      if (rc != 0) {
+        // A failed commit aborts, so LMDB closes the handles opened here
+        forgetOpenedDbis();
+      } else if (openedDbis != null) {
+        if (parent == null) {
+          openedDbis = null;
+        } else {
+          // A child's handles become its parent's, and close if the parent aborts
+          parent.openedDbis(openedDbis);
+          openedDbis = null;
+        }
+      }
+      checkRc(rc);
     } finally {
       release();
     }
@@ -198,6 +218,8 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     state = RESET;
+    // LMDB closes handles opened in a read-only transaction when it resets
+    forgetOpenedDbis();
     Library.mdb_txn_reset(ptr);
   }
 
@@ -258,6 +280,7 @@ public final class Txn implements AutoCloseable {
     final Txn open = child;
     if (open != null) {
       open.end();
+      open.forgetOpenedDbis();
       open.release();
     }
     if (parent != null && parent.child == this) {
@@ -267,6 +290,28 @@ public final class Txn implements AutoCloseable {
 
   long pointer() {
     return ptr;
+  }
+
+  /** Records that a database was first opened in this transaction. */
+  void openedDbi(final String key) {
+    if (openedDbis == null) {
+      openedDbis = new ArrayList<>(2);
+    }
+    openedDbis.add(key);
+  }
+
+  private void openedDbis(final List<String> keys) {
+    if (openedDbis == null) {
+      openedDbis = new ArrayList<>(keys.size());
+    }
+    openedDbis.addAll(keys);
+  }
+
+  private void forgetOpenedDbis() {
+    if (openedDbis != null) {
+      env.unregisterDbiKeys(openedDbis);
+      openedDbis = null;
+    }
   }
 
   private void giveBack() {

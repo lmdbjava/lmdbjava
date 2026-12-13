@@ -110,7 +110,9 @@ public final class DbiBuilder {
      * the normal bindings too, so LMDB never calls back from a critical call. This is checked when
      * a database is opened, not on each call. A database already open in this environment without a
      * callback comparator cannot be opened with one until its handle is closed: its {@link Dbi}
-     * objects read through the critical bindings. The comparator's upcall stub is allocated in the
+     * objects read through the critical bindings. The unnamed database cannot have a callback
+     * comparator: LMDB looks up every named database in it, so a critical read of any named
+     * database could call the comparator. The comparator's upcall stub is allocated in the
      * environment's arena when the database is opened and lives until the arena closes. The
      * comparator gets each key as a segment over LMDB's memory, valid only during the call.
      *

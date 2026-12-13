@@ -486,9 +486,14 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       this.cursorKey = cursor.keySlot();
       this.range = range;
       this.block = env.slots().take();
-      // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      this.startKey = range.getType().isPrefix() ? null : val(block.key, range.getStart());
-      this.stopKey = val(block.val, range.getStop());
+      try {
+        // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
+        this.startKey = range.getType().isPrefix() ? null : val(block.key, range.getStart());
+        this.stopKey = val(block.val, range.getStop());
+      } catch (final RuntimeException | Error e) {
+        env.slots().give(block);
+        throw e;
+      }
     }
 
     private static MemorySegment val(final MemorySegment slot, final MemorySegment key) {

@@ -107,6 +107,12 @@ public final class Dbi {
       txn.checkEnv(env);
       checkNoNul(name);
     }
+    if (nativeCb && name == null) {
+      // LMDB looks up every named database in the unnamed one, so a critical read of any named
+      // database could call this comparator. Checked always, as the JVM would crash.
+      throw new IllegalArgumentException(
+          "A callback comparator cannot be set on the unnamed database");
+    }
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
     this.dbiFlagSet = dbiFlagSet;
@@ -129,7 +135,8 @@ public final class Dbi {
         comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
     // LMDB keeps one comparator per database. If an earlier Dbi set a callback comparator, this
     // one takes it, so it never reads through the critical bindings while LMDB calls back.
-    final Comparator<MemorySegment> inherited = env.registerDbi(this.name, nativeCb ? own : null);
+    final Comparator<MemorySegment> inherited =
+        env.registerDbi(txn, this.name, nativeCb ? own : null);
     final boolean callback = nativeCb || inherited != null;
     this.comparator = inherited != null && !nativeCb ? inherited : own;
     this.defaultKeyOrder =
@@ -140,12 +147,21 @@ public final class Dbi {
     if (nativeCb) {
       // LMDB calls back to this comparator for the database's order. The stub lives in the
       // environment's arena, as LMDB may call it for as long as the environment is open.
-      final MemorySegment stub =
-          Library.upcall(
-              MethodHandles.insertArguments(COMPARE_CALLBACK, 0, comparator),
-              Library.MDB_CMP_FUNC,
-              env.arena());
-      checkRc(Library.mdb_set_compare(txn.pointer(), handle, stub));
+      try {
+        final MemorySegment stub =
+            Library.upcall(
+                MethodHandles.insertArguments(COMPARE_CALLBACK, 0, comparator),
+                Library.MDB_CMP_FUNC,
+                env.arena());
+        checkRc(Library.mdb_set_compare(txn.pointer(), handle, stub));
+      } catch (final RuntimeException | Error e) {
+        // LMDB does not call this comparator, so later opens must not take it. If an earlier
+        // callback comparator was already set, LMDB still calls that one, so its entry stays.
+        if (inherited == null) {
+          env.unregisterDbi(this.name);
+        }
+        throw e;
+      }
     }
   }
 
