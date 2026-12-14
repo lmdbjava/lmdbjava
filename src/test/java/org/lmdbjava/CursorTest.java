@@ -497,20 +497,21 @@ public final class CursorTest {
   }
 
   @Test
-  void putMultipleWithoutMdbMultipleFlag() {
+  void putMultipleWithoutFlags() {
     final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
+    final MemorySegment values = Arena.ofAuto().allocate(Integer.BYTES * 3);
+    for (int i = 0; i < 3; i++) {
+      values.set(INT_BE, i * Integer.BYTES, i + 1);
+    }
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
+      c.putMultiple(bb(100), values, 3);
+      assertThat(c.count()).isEqualTo(3L);
     }
   }
 

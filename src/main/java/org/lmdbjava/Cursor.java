@@ -331,7 +331,7 @@ public final class Cursor implements AutoCloseable {
    * @param elements number of elements contained in the passed value buffer
    */
   public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
-    putMultiple(key, val, elements, PutFlagSet.EMPTY);
+    putMultiple(key, val, elements, MDB_MULTIPLE);
   }
 
   /**
