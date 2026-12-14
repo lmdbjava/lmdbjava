@@ -24,6 +24,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -65,6 +66,12 @@ public final class ByteArrayProxyFallbackTest {
           Arrays.asList(
               "--add-opens", "java.base/java.nio=ALL-UNNAMED",
               "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED"));
+    }
+    // The coverage agent, if any, so the child's run of the fallback counts towards coverage
+    for (final String arg : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
+      if (arg.startsWith("-javaagent:") && arg.contains("jacoco")) {
+        cmd.add(arg);
+      }
     }
     cmd.add(option);
     cmd.add("-cp");
