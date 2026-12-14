@@ -171,6 +171,177 @@ final class CursorIterableLongRangeTest {
     }
   }
 
+  /**
+   * Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
+   * in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
+   * prefix covers 123 keys, each two-byte prefix 41: past the default threshold.
+   */
+  private static List<byte[]> prefixKeys() {
+    final List<byte[]> keys = new ArrayList<>();
+    for (final int a : new int[] {0x00, 0x01, 0xFE, 0xFF}) {
+      for (final int b : new int[] {0x00, 0x7F, 0xFF}) {
+        for (int c = 0; c <= 40; c++) {
+          keys.add(new byte[] {(byte) a, (byte) b, (byte) c});
+        }
+      }
+    }
+    return keys;
+  }
+
+  private static final byte[][] PREFIXES = {
+    {},
+    {0x00},
+    {0x01},
+    {0x02},
+    {(byte) 0x80},
+    {(byte) 0xFE},
+    {(byte) 0xFF},
+    {0x00, 0x7F},
+    {0x01, (byte) 0xFF},
+    {(byte) 0xFE, (byte) 0xFF},
+    {(byte) 0xFF, 0x00},
+    {(byte) 0xFF, (byte) 0xFF},
+    {(byte) 0xFF, (byte) 0xFF, 40},
+    {0x01, 0x7F, 5},
+    {0x01, 0x7F, 5, 0}
+  };
+
+  private static boolean startsWith(final byte[] key, final byte[] prefix) {
+    if (key.length < prefix.length) {
+      return false;
+    }
+    for (int i = 0; i < prefix.length; i++) {
+      if (key[i] != prefix[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String hex(final byte[] bytes) {
+    final StringBuilder sb = new StringBuilder();
+    for (final byte b : bytes) {
+      sb.append(String.format("%02x", b & 0xFF));
+    }
+    return sb.toString();
+  }
+
+  private static List<String> expectedWithPrefix(
+      final List<byte[]> keys, final byte[] prefix, final boolean forward, final boolean dupsort) {
+    final List<String> result = new ArrayList<>();
+    for (final byte[] k : keys) {
+      if (startsWith(k, prefix)) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          result.add(hex(k) + ":" + d);
+        }
+      }
+    }
+    if (!forward) {
+      Collections.reverse(result);
+    }
+    return result;
+  }
+
+  private static List<String> actualWithPrefix(
+      final Dbi<byte[]> dbi, final Txn<byte[]> txn, final KeyRange<byte[]> range) {
+    final List<String> result = new ArrayList<>();
+    try (CursorIterable<byte[]> iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal<byte[]> kv : iterable) {
+        result.add(hex(kv.key()) + ":" + kv.val()[0]);
+      }
+    }
+    return result;
+  }
+
+  private static Dbi<byte[]> prefixDbi(
+      final Env<byte[]> env, final boolean dupsort, final boolean nativeComparator) {
+    final DbiBuilder.Stage2<byte[]> named = env.createDbi().setDbName("db");
+    final DbiBuilder.Stage3<byte[]> compared =
+        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+    final Dbi<byte[]> dbi =
+        (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
+            .open();
+    try (Txn<byte[]> txn = env.txnWrite()) {
+      for (final byte[] k : prefixKeys()) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          dbi.put(txn, k, new byte[] {(byte) d});
+        }
+      }
+      txn.commit();
+    }
+    return dbi;
+  }
+
+  @ParameterizedTest(name = "dupsort={0}, native={1}")
+  @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+  void matchesEveryEntryWithThePrefix(final boolean dupsort, final boolean nativeComparator) {
+    try (Env<byte[]> env =
+        Env.create(PROXY_BA)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<byte[]> dbi = prefixDbi(env, dupsort, nativeComparator);
+      final List<byte[]> keys = prefixKeys();
+      for (final boolean readOnly : new boolean[] {true, false}) {
+        try (Txn<byte[]> txn = readOnly ? env.txnRead() : env.txnWrite()) {
+          for (final boolean forward : new boolean[] {true, false}) {
+            final KeyRangeType type =
+                forward ? KeyRangeType.FORWARD_PREFIX : KeyRangeType.BACKWARD_PREFIX;
+            for (final byte[] prefix : PREFIXES) {
+              // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
+              for (final int threshold : new int[] {-1, 1, 0}) {
+                final KeyRange<byte[]> range = new KeyRange<>(type, prefix, null, threshold);
+                assertThat(actualWithPrefix(dbi, txn, range))
+                    .as(
+                        "%s %s %s threshold %d",
+                        readOnly ? "read" : "write", type, hex(prefix), threshold)
+                    .containsExactlyElementsOf(expectedWithPrefix(keys, prefix, forward, dupsort));
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void endsPrefixRangesByAddress() throws ReflectiveOperationException {
+    assumeAddressEnding();
+    try (Env<byte[]> env =
+        Env.create(PROXY_BA)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<byte[]> dbi = prefixDbi(env, false, false);
+      try (Txn<byte[]> txn = env.txnRead()) {
+        for (final KeyRangeType type :
+            new KeyRangeType[] {KeyRangeType.FORWARD_PREFIX, KeyRangeType.BACKWARD_PREFIX}) {
+          try (CursorIterable<byte[]> iterable =
+              dbi.iterate(txn, new KeyRange<>(type, new byte[] {0x01}, null, 1))) {
+            final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, threshold 1", type).isNotNull();
+          }
+          // Every key has the empty prefix, so there is no end to find
+          try (CursorIterable<byte[]> iterable =
+              dbi.iterate(txn, new KeyRange<>(type, new byte[0], null, 1))) {
+            final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, empty prefix", type).isNull();
+          }
+        }
+      }
+      try (Txn<byte[]> txn = env.txnWrite()) {
+        try (CursorIterable<byte[]> iterable =
+            dbi.iterate(
+                txn, new KeyRange<>(KeyRangeType.FORWARD_PREFIX, new byte[] {1}, null, 1))) {
+          iterable.iterator().next();
+          assertThat(field(iterable, "stopCursor")).as("write transaction").isNull();
+        }
+      }
+    }
+  }
+
   @Test
   void endsRangesByAddressByDefault() {
     // Fails, rather than skipping the tests below, if ending by address is quietly turned off for

@@ -204,9 +204,10 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
     // Comparisons left before the stop is found by address; 0 if it never is, because the property
-    // or the range's own threshold is 0, the transaction can write or the range has no stop key
+    // or the range's own threshold is 0, the transaction can write or the range has no end: no
+    // stop key, or an empty prefix, which every key has
     private int comparisonsLeft =
-        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && type.isStopKeyRequired()
+        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && hasEnd()
             ? range.getAddressThreshold() < 0 ? ADDRESS_THRESHOLD : range.getAddressThreshold()
             : 0;
     // Key address of the first entry the stop test rejects, or 0 if there is none; set with
@@ -335,6 +336,26 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private long findStopAddress() {
       final Cursor<T> c = dbi.openCursor(txn);
       final long address;
+      try {
+        final boolean found = prefixRange ? seekPrefixStop(c) : seekStop(c);
+        address = found ? c.keyVal().keyAddress() : 0;
+      } catch (final RuntimeException | Error e) {
+        c.close();
+        throw e;
+      } catch (final Exception e) {
+        c.close();
+        throw new IllegalStateException(e);
+      }
+      stopCursor = c;
+      return address;
+    }
+
+    /**
+     * Moves {@code c} to the first entry, in iteration order, that the stop key rejects.
+     *
+     * @return false if there is none
+     */
+    private boolean seekStop(final Cursor<T> c) throws Exception {
       try (RangeComparator cmp = rangeComparator(c)) {
         // Start at the first key >= stop, or the last key going backward if there is none, then
         // step over every key that the stop test still accepts. This is the same test as
@@ -348,16 +369,41 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         while (found && stopAccepts(cmp.compareToStopKey())) {
           found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
         }
-        address = found ? c.keyVal().keyAddress() : 0;
-      } catch (final RuntimeException | Error e) {
-        c.close();
-        throw e;
-      } catch (final Exception e) {
-        c.close();
-        throw new IllegalStateException(e);
+        return found;
       }
-      stopCursor = c;
-      return address;
+    }
+
+    /**
+     * Moves {@code c} to the first entry, in iteration order, whose key does not start with the
+     * prefix.
+     *
+     * @return false if there is none
+     */
+    private boolean seekPrefixStop(final Cursor<T> c) {
+      final T prefix = range.getStart();
+      boolean found;
+      if (forward) {
+        // Every key with the prefix sorts before its successor. With no successor (every byte is
+        // 0xFF), no key after the prefix's keys can lack it.
+        final T successor = proxy.prefixSuccessor(prefix);
+        found = successor != null && c.get(successor, MDB_SET_RANGE);
+      } else {
+        // The prefix sorts at or before every key that starts with it, so the key before the first
+        // key at or after the prefix is the last one before them all.
+        found = c.get(prefix, MDB_SET_RANGE) ? c.prev() : c.last();
+      }
+      // In LMDB's default key order the cursor is now past the prefix's keys. Step over any that
+      // still have it, with the test withinStopByComparison() uses, so the range ends exactly where
+      // comparing every key would end it. Duplicates share a key address, so keys are stepped.
+      while (found && proxy.containsPrefix(c.key(), prefix)) {
+        found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+      }
+      return found;
+    }
+
+    /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
+    private boolean hasEnd() {
+      return type.isStopKeyRequired() || prefixRange && !proxy.isEmpty(range.getStart());
     }
 
     /** Whether a key that compares to the stop key as {@code c} is within the range. */
