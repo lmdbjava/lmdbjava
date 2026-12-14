@@ -203,7 +203,11 @@ public final class Txn implements AutoCloseable {
     state = READY;
   }
 
-  /** Resets a read-only transaction, releasing its snapshot until {@link #renew()}. */
+  /**
+   * Resets a read-only transaction, releasing its snapshot until {@link #renew()}. Its cursors must
+   * not be used again until each is renewed with {@link Cursor#renew(Txn)}, though they may be
+   * closed.
+   */
   public void reset() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();

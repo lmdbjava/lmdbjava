@@ -272,14 +272,16 @@ public final class TutorialTest {
       c.renew(tx2);
       c.seek(MDB_FIRST);
 
-      // As usual with read Txns, we can reset and renew them. The Cursor does
-      // not need any special handling if we do this.
+      // As usual with read Txns, we can reset and renew them. LMDB requires
+      // the Cursor to be renewed too before it is used again.
       tx2.reset();
       // ... potentially long operation here ...
       tx2.renew();
+      c.renew(tx2);
       c.seek(MDB_LAST);
 
-      // A read-only Cursor gives its memory back to the Env when closed.
+      // A read-only Cursor gives its memory back to the Env when closed. Close
+      // it before its Txn, as LMDB 1.x requires.
       c.close();
       tx2.close();
       env.close();
