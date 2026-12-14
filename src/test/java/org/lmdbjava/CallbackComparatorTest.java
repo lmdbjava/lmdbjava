@@ -70,6 +70,31 @@ public final class CallbackComparatorTest {
   }
 
   @Test
+  void callbackKeysAreReadOnly() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setMaxDbs(1)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final List<Boolean> readOnly = new ArrayList<>();
+      final Dbi db =
+          open(
+              env,
+              "db",
+              (a, b) -> {
+                readOnly.add(a.isReadOnly() && b.isReadOnly());
+                return NATURAL.compare(a, b);
+              });
+      for (int i = 0; i < 10; i++) {
+        db.put(bb(i), bb(i));
+      }
+      assertThat(readOnly).isNotEmpty().containsOnly(true);
+    }
+  }
+
+  @Test
   void getDbiNamesKeepsUnnamedCallback() {
     try (TempDir tempDir = new TempDir();
         Env env =

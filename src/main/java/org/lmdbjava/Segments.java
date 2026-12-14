@@ -82,9 +82,15 @@ final class Segments {
     val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
+  /**
+   * The segment an {@code MDB_val} points at, read-only and not tied to a transaction, for the keys
+   * LMDB passes to a callback comparator.
+   *
+   * @param val the {@code MDB_val}
+   * @return the segment
+   */
   static MemorySegment out(final MemorySegment val) {
-    return MemorySegment.ofAddress(val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA))
-        .reinterpret(val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE));
+    return out(val, null);
   }
 
   /**
