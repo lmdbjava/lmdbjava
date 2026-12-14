@@ -345,13 +345,13 @@ public final class ByteBufferProxy {
     @Override
     protected Pointer in(final ByteBuffer buffer, final Pointer ptr) {
       ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, address(buffer));
-      ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, buffer.remaining());
+      ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, buffer.remaining());
       return null;
     }
 
     @Override
     protected Pointer in(final ByteBuffer buffer, final int size, final Pointer ptr) {
-      ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, size);
+      ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, size);
       ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, address(buffer));
       return null;
     }
@@ -360,7 +360,7 @@ public final class ByteBufferProxy {
     protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
       final long ptrAddr = ptr.address();
       final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-      final int size = bufferSize(ptr.getLong(STRUCT_FIELD_OFFSET_SIZE));
+      final int size = bufferSize(ptr.getAddress(STRUCT_FIELD_OFFSET_SIZE));
       try {
         ADDRESS_FIELD.set(buffer, addr);
         CAPACITY_FIELD.set(buffer, size);

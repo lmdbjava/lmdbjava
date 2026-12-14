@@ -16,9 +16,11 @@
 package org.lmdbjava;
 
 import static java.lang.Integer.MAX_VALUE;
+import static java.lang.System.getProperty;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.lmdbjava.Cursor.FullException.MDB_CURSOR_FULL;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
@@ -122,12 +124,22 @@ public final class ResultCodeMapperTest {
 
   @Test
   void checkErrUnmappedLmdbResultCode() {
+    // LMDB 0.9 does not know this code, and on Windows describes unknown codes from a stack buffer
+    // that is gone once the call returns
+    assumeFalse(
+        getProperty("os.name").startsWith("Windows") && Meta.version().major == 0,
+        "LMDB 0.9 on Windows");
     final int dbisBusy = -30_773;
     assertThatThrownBy(() -> checkRc(dbisBusy))
         .isExactlyInstanceOf(LmdbNativeException.class)
         .hasMessageContaining(LIB.mdb_strerror(dbisBusy))
         .extracting(ex -> ((LmdbNativeException) ex).getResultCode())
         .isEqualTo(dbisBusy);
+  }
+
+  @Test
+  void nativeMessageIsNotAFormat() {
+    assertThat(new LmdbNativeException(-1, "100% busy")).hasMessage("100% busy (-1)");
   }
 
   @Test

@@ -30,6 +30,8 @@ import static org.lmdbjava.SeekOp.MDB_FIRST;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.SeekOp.MDB_PREV;
+import static org.lmdbjava.Txn.State.DONE;
+import static org.lmdbjava.Txn.State.RELEASED;
 
 import jnr.ffi.Pointer;
 
@@ -38,9 +40,10 @@ import jnr.ffi.Pointer;
  *
  * <p>A cursor belongs to a {@link Txn}. LMDB frees a read-write transaction's cursors when it
  * commits or aborts, so {@link #close()} is optional for them, but if called it must be before the
- * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
- * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
- * cursor, for example with try-with-resources, is good practice.
+ * transaction ends. A read-only transaction's cursors must always be closed, before the {@link Env}
+ * closes and before the transaction commits or aborts, and may be moved to another read-only
+ * transaction with {@link #renew(Txn)}. Closing every cursor, for example with try-with-resources,
+ * is good practice.
  *
  * @param <T> buffer type
  */
@@ -52,31 +55,37 @@ public final class Cursor<T> implements AutoCloseable {
   private Txn<T> txn;
   private final Env<T> env;
 
-  Cursor(final long ptr, final Txn<T> txn, final Env<T> env) {
+  Cursor(final long ptr, final Txn<T> txn, final Env<T> env, final KeyVal<T> kv) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
-    this.kv = txn.newKeyVal();
+    this.kv = kv;
     this.env = env;
   }
 
   /**
    * Close a cursor handle.
    *
-   * <p>The cursor handle will be freed and must not be used again after this call. Its transaction
-   * must still be live if it is a write-transaction. A read-only cursor may be closed after its
-   * transaction or {@link Env} has closed.
+   * <p>The cursor handle will be freed and must not be used again after this call. Its {@link Env}
+   * must still be open, and its transaction must still be live if it is a write-transaction. A
+   * read-only cursor must be closed before its transaction commits or aborts, though it may be
+   * closed while the transaction is reset (ITS#10791).
    */
   @Override
   public void close() {
     if (closed) {
       return;
     }
-    // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
-    // safe after its transaction or environment has closed
-    if (SHOULD_CHECK && !txn.isReadOnly()) {
-      env.checkNotClosed();
-      txn.checkReady();
+    // LMDB requires every cursor to be closed before its Env
+    env.checkNotClosed();
+    if (!txn.isReadOnly()) {
+      if (SHOULD_CHECK) {
+        txn.checkReady();
+      }
+    } else if (txn.getState() == DONE || txn.getState() == RELEASED) {
+      // LMDB frees a read-only transaction when it commits or aborts, and LMDB 1.x then reads it
+      throw new LmdbException(
+          "A read-only Cursor must be closed before its Txn commits or aborts (ITS#10791)");
     }
     LIB.mdb_cursor_close(ptrCursor);
     closed = true;

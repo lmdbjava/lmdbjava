@@ -1,0 +1,29 @@
+name: Save Maven repository
+description: >
+  Saves the Maven repository even when the job fails, so a retry resumes rather than downloading everything again.
+  A failed job saves under a partial key, as cache keys cannot be overwritten.
+inputs:
+  hit:
+    description: The restore action's hit output
+    required: true
+  key:
+    description: The restore action's key output
+    required: true
+  status:
+    description: The job status
+    required: true
+runs:
+  using: composite
+  steps:
+    # Removes Maven's records of failed downloads, which would stop a retry fetching them, and unfinished downloads
+    - if: inputs.hit != 'true'
+      shell: bash
+      run: |
+        [ -d ~/.m2/repository ] || exit 0
+        [ "$RUNNER_OS" = Windows ] || sudo chown -R "$(id -u):$(id -g)" ~/.m2/repository
+        find ~/.m2/repository \( -name '*.lastUpdated' -o -name resolver-status.properties -o -name '*.part' -o -name '*.tmp' \) -delete
+    - if: inputs.hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository
+        key: ${{ inputs.status == 'success' && inputs.key || format('{0}-partial-{1}-{2}', inputs.key, github.run_id, github.run_attempt) }}
