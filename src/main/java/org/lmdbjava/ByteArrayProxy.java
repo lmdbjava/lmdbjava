@@ -175,7 +175,7 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
       UnsafeCopy.in(buffer, addr, ptr.address());
     } else {
       copy.put(0, buffer, 0, length);
-      ptr.putLong(STRUCT_FIELD_OFFSET_SIZE, length);
+      ptr.putAddress(STRUCT_FIELD_OFFSET_SIZE, length);
       ptr.putAddress(STRUCT_FIELD_OFFSET_DATA, addr);
     }
     return copy;
@@ -218,7 +218,7 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
       return UnsafeCopy.out(ptr.address());
     }
     final long addr = ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
-    final int size = bufferSize(ptr.getLong(STRUCT_FIELD_OFFSET_SIZE));
+    final int size = bufferSize(ptr.getAddress(STRUCT_FIELD_OFFSET_SIZE));
     final Pointer pointer = MEM_MGR.newPointer(addr, size);
     final byte[] bytes = new byte[size];
     pointer.get(0, bytes, 0, size);

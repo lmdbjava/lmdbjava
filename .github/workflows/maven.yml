@@ -21,15 +21,28 @@ jobs:
       with:
         distribution: zulu
         java-version: 25
-        cache: maven
+
+    - name: Restore Maven repository
+      id: maven-cache
+      uses: ./.github/actions/maven-cache-restore
+      with:
+        kind: verify
 
     - name: Build with Maven
-      run: mvn -B verify -DgcRecordWrites=1000
+      run: mvn -B -C -gs .github/maven-settings.xml verify -DgcRecordWrites=1000
 
     - name: Upload code coverage to Codecov
       uses: codecov/codecov-action@v5
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_ORG_TOKEN }}
+
+    - name: Save Maven repository
+      if: always() && steps.maven-cache.outputs.key
+      uses: ./.github/actions/maven-cache-save
+      with:
+        hit: ${{ steps.maven-cache.outputs.hit }}
+        key: ${{ steps.maven-cache.outputs.key }}
+        status: ${{ job.status }}
 
   compatibility-checks:
     name: Java ${{ matrix.java }} on ${{ matrix.os }} Compatibility
@@ -37,6 +50,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest]
         java: [8, 11, 17, 21, 25]
@@ -57,10 +71,15 @@ jobs:
         with:
           distribution: zulu
           java-version: ${{ matrix.java }}
-          cache: maven
 
-      - name: Execute verifier
-        run: mvn -B test -Dtest=VerifierTest -DverificationSeconds=10
+      - name: Restore Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache-restore
+        with:
+          kind: test
+
+      - name: Test
+        run: mvn -B -C -gs .github/maven-settings.xml test -DverificationSeconds=10
 
       - name: Upload Surefire reports on test failure
         uses: actions/upload-artifact@v4
@@ -68,6 +87,14 @@ jobs:
         with:
           name: surefire-test-log
           path: target/surefire-reports
+
+      - name: Save Maven repository
+        if: always() && steps.maven-cache.outputs.key
+        uses: ./.github/actions/maven-cache-save
+        with:
+          hit: ${{ steps.maven-cache.outputs.hit }}
+          key: ${{ steps.maven-cache.outputs.key }}
+          status: ${{ job.status }}
 
   lmdb-1-checks:
     name: LMDB 1.x on ${{ matrix.os }}
@@ -77,11 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
-        tests: ["-Dtest=VerifierTest -DverificationSeconds=10"]
-        include:
-          - os: ubuntu-latest
-            tests: ""
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
 
     steps:
       - name: Check out Git repository
@@ -92,11 +115,16 @@ jobs:
         with:
           distribution: zulu
           java-version: 25
-          cache: maven
+
+      - name: Restore Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache-restore
+        with:
+          kind: lmdb1
 
       - name: Test with LMDB 1.x
         shell: bash
-        run: mvn -B test -Dlmdbjava-native.version=1.0.4-1 ${{ matrix.tests }}
+        run: mvn -B -C -gs .github/maven-settings.xml test -Dlmdbjava-native.version=1.0.4-1 -DverificationSeconds=10
 
       - name: Upload Surefire reports on test failure
         uses: actions/upload-artifact@v4
@@ -105,10 +133,62 @@ jobs:
           name: surefire-lmdb-1-${{ matrix.os }}
           path: target/surefire-reports
 
+      - name: Save Maven repository
+        if: always() && steps.maven-cache.outputs.key
+        uses: ./.github/actions/maven-cache-save
+        with:
+          hit: ${{ steps.maven-cache.outputs.hit }}
+          key: ${{ steps.maven-cache.outputs.key }}
+          status: ${{ job.status }}
+
+  musl-checks:
+    name: LMDB ${{ matrix.lmdb }} on musl ${{ matrix.os }}
+    needs: [build]
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-26.04-arm]
+        lmdb: [0.9.38-2, 1.0.4-1]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      # Shared with the container through the mount below
+      - name: Restore Maven repository
+        id: maven-cache
+        uses: ./.github/actions/maven-cache-restore
+        with:
+          kind: ${{ startsWith(matrix.lmdb, '1.') && 'lmdb1' || 'test' }}
+
+      # JavaScript actions cannot run inside an Alpine container on arm64, so run Maven in one
+      - name: Test in Alpine
+        run: >
+          mkdir -p ~/.m2/repository &&
+          docker run --rm -v "$PWD":/src -v ~/.m2:/root/.m2 -w /src maven:3-eclipse-temurin-25-alpine
+          mvn -B -C -gs .github/maven-settings.xml test -Dlmdbjava-native.version=${{ matrix.lmdb }} -DverificationSeconds=10
+
+      - name: Upload Surefire reports on test failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-musl-${{ matrix.lmdb }}-${{ matrix.os }}
+          path: target/surefire-reports
+
+      - name: Save Maven repository
+        if: always() && steps.maven-cache.outputs.key
+        uses: ./.github/actions/maven-cache-save
+        with:
+          hit: ${{ steps.maven-cache.outputs.hit }}
+          key: ${{ steps.maven-cache.outputs.key }}
+          status: ${{ job.status }}
+
   deploy:
     name: Deploy to Central Portal
-    needs: [build, compatibility-checks, lmdb-1-checks]
-    if: github.event_name == 'push'
+    needs: [build, compatibility-checks, lmdb-1-checks, musl-checks]
+    if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
     runs-on: ubuntu-latest
 
     steps:
@@ -121,22 +201,27 @@ jobs:
         distribution: zulu
         # Java version 8 required due to https://github.com/lmdbjava/lmdbjava/issues/116
         java-version: 8
-        cache: maven
         server-id: central
         server-username: MAVEN_CENTRAL_USERNAME
         server-password: MAVEN_CENTRAL_PASSWORD
         gpg-private-key: ${{ secrets.gpg_private_key }}
         gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
+    - name: Restore Maven repository
+      id: maven-cache
+      uses: ./.github/actions/maven-cache-restore
+      with:
+        kind: deploy
+
     - name: Get project version
       id: version
-      run: echo "version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> $GITHUB_OUTPUT
+      run: echo "version=$(mvn -B -C -gs .github/maven-settings.xml help:evaluate -Dexpression=project.version -q -DforceStdout)" >> $GITHUB_OUTPUT
 
     - name: Publish Maven package
       if: |
         (github.ref_type == 'branch' && contains(steps.version.outputs.version, '-SNAPSHOT')) ||
         (github.ref_type == 'tag' && !contains(steps.version.outputs.version, '-SNAPSHOT'))
-      run: mvn -B -Pcentral-deploy deploy -DskipTests
+      run: mvn -B -C -gs .github/maven-settings.xml -Pcentral-deploy deploy -DskipTests
       env:
         MAVEN_GPG_PASSPHRASE: ${{ secrets.gpg_passphrase }}
         MAVEN_CENTRAL_USERNAME: ${{ secrets.central_username }}
@@ -148,3 +233,11 @@ jobs:
       with:
         name: settings.xml
         path: ~/.m2/settings.xml
+
+    - name: Save Maven repository
+      if: always() && steps.maven-cache.outputs.key
+      uses: ./.github/actions/maven-cache-save
+      with:
+        hit: ${{ steps.maven-cache.outputs.hit }}
+        key: ${{ steps.maven-cache.outputs.key }}
+        status: ${{ job.status }}

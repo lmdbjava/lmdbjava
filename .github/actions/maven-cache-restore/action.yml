@@ -1,0 +1,24 @@
+name: Restore Maven repository
+description: Restores the exact cache for pom.xml, else the newest one for the kind of job, else for the runner
+inputs:
+  kind:
+    description: Kind of job, so jobs needing different artifacts keep separate caches
+    required: true
+outputs:
+  hit:
+    description: Whether the exact cache was restored
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The exact cache key
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ runner.arch }}-${{ inputs.kind }}-${{ hashFiles('**/pom.xml') }}
+        restore-keys: |
+          maven-${{ runner.os }}-${{ runner.arch }}-${{ inputs.kind }}-
+          maven-${{ runner.os }}-${{ runner.arch }}-

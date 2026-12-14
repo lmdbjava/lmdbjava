@@ -31,6 +31,7 @@ import jnr.ffi.Memory;
 import jnr.ffi.Pointer;
 import jnr.ffi.Struct;
 import jnr.ffi.annotations.Delegate;
+import jnr.ffi.annotations.Encoding;
 import jnr.ffi.annotations.IgnoreError;
 import jnr.ffi.annotations.In;
 import jnr.ffi.annotations.Out;
@@ -286,10 +287,10 @@ final class Library {
     void mdb_env_close(@intptr_t long env);
 
     @IgnoreError
-    int mdb_env_copy(@intptr_t long env, @In String path);
+    int mdb_env_copy(@intptr_t long env, @In @Encoding("UTF-8") String path);
 
     @IgnoreError
-    int mdb_env_copy2(@intptr_t long env, @In String path, int flags);
+    int mdb_env_copy2(@intptr_t long env, @In @Encoding("UTF-8") String path, int flags);
 
     @IgnoreError
     int mdb_env_copyfd(@intptr_t long env, @intptr_t long fd);
@@ -323,7 +324,8 @@ final class Library {
     int mdb_env_info(@intptr_t long env, @Out MDB_envinfo info);
 
     @IgnoreError
-    int mdb_env_open(@intptr_t long env, @In String path, int flags, @mode_t int mode);
+    int mdb_env_open(
+        @intptr_t long env, @In @Encoding("UTF-8") String path, int flags, @mode_t int mode);
 
     @IgnoreError
     int mdb_env_set_assert(@intptr_t long env, AssertCallback func);
@@ -377,6 +379,7 @@ final class Library {
     int mdb_stat(@intptr_t long txn, int dbi, @Out MDB_stat stat);
 
     @IgnoreError
+    @Encoding("UTF-8")
     String mdb_strerror(int err);
 
     @IgnoreError
@@ -406,6 +409,7 @@ final class Library {
     void mdb_txn_reset(@intptr_t long txn);
 
     @IgnoreError
+    @Encoding("UTF-8")
     String mdb_version(@Out Pointer majorSlot, @Out Pointer minorSlot, @Out Pointer patchSlot);
   }
 }
