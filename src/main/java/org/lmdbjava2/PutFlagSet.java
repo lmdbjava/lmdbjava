@@ -72,7 +72,7 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
    *
    * @return A builder instance for building an {@link PutFlagSet}.
    */
-  static AbstractFlagSet.Builder<PutFlags, PutFlagSet> builder() {
+  private static AbstractFlagSet.Builder<PutFlags, PutFlagSet> builder() {
     return new AbstractFlagSet.Builder<>(
         PutFlags.class, PutFlagSetImpl::new, putFlag -> putFlag, PutFlagSetEmpty::new);
   }

@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Test;
 import org.lmdbjava2.internal.Library;
 
 /**
- * Tests that the comparator {@link DbiBuilder.Stage2#withDefaultComparator()} gives agrees in sign
- * with LMDB's own comparison, <code>mdb_cmp</code>, on random keys.
+ * Tests that the comparator {@link DbiBuilder.Stage2#defaultComparator()} gives agrees in sign with
+ * LMDB's own comparison, <code>mdb_cmp</code>, on random keys.
  */
 final class DefaultComparatorAgreementTest {
 
@@ -57,9 +57,10 @@ final class DefaultComparatorAgreementTest {
     tempDir = new TempDir();
     arena = Arena.ofConfined();
     env =
-        Env.create(TestUtils.ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(4)
+        Env.builder()
+            .arena(TestUtils.ARENA)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(4)
             .open(tempDir.createTempDir());
   }
 
@@ -125,18 +126,17 @@ final class DefaultComparatorAgreementTest {
 
   @Test
   void plainDatabase() {
-    final Dbi dbi =
-        env.createDbi().setDbName("plain").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi dbi = env.dbiBuilder().name("plain").defaultComparator().flags(MDB_CREATE).open();
     assertAgrees(dbi, this::bytesKey);
   }
 
   @Test
   void integerKeyInts() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("ints")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+        env.dbiBuilder()
+            .name("ints")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY))
             .open();
     assertAgrees(dbi, r -> intKey(r, false));
   }
@@ -144,10 +144,10 @@ final class DefaultComparatorAgreementTest {
   @Test
   void integerKeyLongs() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("longs")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+        env.dbiBuilder()
+            .name("longs")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY))
             .open();
     assertAgrees(dbi, r -> intKey(r, true));
   }
@@ -155,10 +155,10 @@ final class DefaultComparatorAgreementTest {
   @Test
   void integerKeyIntegerDupDupsort() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("dups")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY, MDB_INTEGERDUP, MDB_DUPSORT)
+        env.dbiBuilder()
+            .name("dups")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY, MDB_INTEGERDUP, MDB_DUPSORT))
             .open();
     assertAgrees(dbi, r -> intKey(r, true));
     assertAgrees(dbi, r -> intKey(r, false));

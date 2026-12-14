@@ -49,12 +49,12 @@ public final class PutMultipleGarbageCollectionTest {
   void valuesOutliveGarbageCollectionDuringTheCall() {
     try (TempDir tempDir = new TempDir();
         Arena arena = Arena.ofShared();
-        Env env = Env.create(arena).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile())) {
+        Env env = Env.builder().arena(arena).flags(MDB_NOSUBDIR).open(tempDir.createTempFile())) {
       final Dbi db =
-          env.createDbi()
-              .setDbName("multi")
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
+          env.dbiBuilder()
+              .name("multi")
+              .defaultComparator()
+              .flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED))
               .open();
 
       // The flag set's mask is read after the values are written into the MDB_vals and before

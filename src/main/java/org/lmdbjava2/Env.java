@@ -34,13 +34,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -50,11 +48,12 @@ import org.lmdbjava2.internal.SlotPool;
 /**
  * An LMDB environment.
  *
- * <p>An environment is created with {@link #create(Arena)}, whose arena holds the native memory the
- * environment keeps for its lifetime: a pool of the slots its transactions and cursors pass to
- * LMDB. LMDB environments are used from many threads, so the arena must be shared: {@link
- * Arena#ofShared()}, {@link Arena#global()} or {@link Arena#ofAuto()}. The caller closes the arena,
- * after closing the environment.
+ * <p>An environment is opened with {@link #builder()}. It keeps native memory for its lifetime in
+ * an arena: a pool of the slots its transactions and cursors pass to LMDB, and the upcall stubs of
+ * callback comparators. By default it creates a shared arena of its own and closes it in {@link
+ * #close()}. {@link Builder#arena(Arena)} uses the caller's arena instead, which must be shared, as
+ * environments are used from many threads: {@link Arena#ofShared()}, {@link Arena#global()} or
+ * {@link Arena#ofAuto()}. The caller closes that arena after closing the environment.
  *
  * <p>Keys and values are {@link MemorySegment}s. Those passed in must be native segments. Those
  * returned point into LMDB's memory map, in the global scope: they are valid until the transaction
@@ -128,6 +127,7 @@ public final class Env implements AutoCloseable {
   private final EnvFlagSet envFlagSet;
   private final SlotPool slots;
   private final Arena arena;
+  private final boolean ownsArena;
   // How each open database was opened, by name (null for the unnamed database): its callback
   // comparator, or NO_CALLBACK. LMDB keeps one comparator per database, so every Dbi on a database
   // with a callback comparator must read through the normal bindings. Used only at open and close.
@@ -136,6 +136,7 @@ public final class Env implements AutoCloseable {
 
   private Env(
       final Arena arena,
+      final boolean ownsArena,
       final SlotPool slots,
       final long ptr,
       final boolean readOnly,
@@ -150,23 +151,27 @@ public final class Env implements AutoCloseable {
     this.envFlagSet = envFlagSet;
     this.slots = slots;
     this.arena = arena;
+    this.ownsArena = ownsArena;
   }
 
   /**
-   * Creates a builder for an environment whose native memory comes from <code>arena</code>.
+   * Starts building an environment.
    *
-   * @param arena a shared arena, closed by the caller after the environment
+   * <p>By default the environment keeps its native memory in a shared arena of its own, which
+   * {@link #close()} closes. {@link Builder#arena(Arena)} uses the caller's arena instead.
+   *
    * @return a builder
    */
-  public static Builder create(final Arena arena) {
-    return new Builder(requireNonNull(arena));
+  public static Builder builder() {
+    return new Builder();
   }
 
   /**
    * Closes this environment, after which no transaction, cursor or value from it may be used.
    *
-   * <p>With checks enabled, throws {@link EnvInUseException} if a transaction is still open. The
-   * arena is not closed: the caller closes it after this.
+   * <p>With checks enabled, throws {@link EnvInUseException} if a transaction is still open. An
+   * arena the environment created is closed too; one passed to {@link Builder#arena(Arena)} is not,
+   * and the caller closes it after this.
    */
   @Override
   public synchronized void close() {
@@ -178,6 +183,9 @@ public final class Env implements AutoCloseable {
     }
     closed = true;
     Library.mdb_env_close(ptr);
+    if (ownsArena) {
+      arena.close();
+    }
   }
 
   /**
@@ -334,7 +342,7 @@ public final class Env implements AutoCloseable {
    *
    * @return a builder
    */
-  public DbiBuilder createDbi() {
+  public DbiBuilder dbiBuilder() {
     return new DbiBuilder(this, readOnly);
   }
 
@@ -556,7 +564,7 @@ public final class Env implements AutoCloseable {
     return name == null ? null : new String(name, StandardCharsets.ISO_8859_1);
   }
 
-  /** The arena callback comparator stubs are allocated in, which outlives this environment. */
+  /** The arena callback comparator stubs are allocated in, open until this environment closes. */
   Arena arena() {
     return arena;
   }
@@ -615,46 +623,59 @@ public final class Env implements AutoCloseable {
         + '}';
   }
 
-  /** Builds an {@link Env}. */
+  /**
+   * Builds an {@link Env}. Each method sets one property, and a later call replaces an earlier one.
+   * A builder opens one environment and is not thread-safe.
+   */
   public static final class Builder {
 
     static final int MAX_READERS_DEFAULT = 126;
     static final long MAP_SIZE_DEFAULT = ByteUnit.MEBIBYTES.toBytes(1);
     static final int POSIX_MODE_DEFAULT = 0664;
 
-    private final Arena arena;
+    private Arena arena;
     private long mapSize = MAP_SIZE_DEFAULT;
     private int maxDbs = 1;
     private int maxReaders = MAX_READERS_DEFAULT;
     private boolean opened;
     private int mode = POSIX_MODE_DEFAULT;
-    private final AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> flagSetBuilder =
-        EnvFlagSet.builder();
+    private EnvFlagSet flags = EnvFlagSet.EMPTY;
 
-    Builder(final Arena arena) {
-      this.arena = arena;
-    }
+    Builder() {}
 
     /**
      * Opens the environment.
      *
      * @param path a directory, or with <code>MDB_NOSUBDIR</code> a file
      * @return the environment
-     * @throws IllegalArgumentException if the arena is confined to one thread
+     * @throws IllegalArgumentException if the arena given to {@link #arena(Arena)} is confined to
+     *     one thread
      */
     public Env open(final Path path) {
       requireNonNull(path);
-      if (opened) {
-        throw new AlreadyOpenException();
+      checkNotOpened();
+      final boolean ownsArena = arena == null;
+      final Arena envArena = ownsArena ? Arena.ofShared() : arena;
+      try {
+        // Checked once here, on the pool's first block, which transactions reuse: an environment's
+        // transactions may run on any thread
+        final SlotPool slots = new SlotPool(envArena);
+        if (!slots.isShared()) {
+          throw new IllegalArgumentException(
+              "The arena must be shared: Arena.ofShared(), Arena.global() or Arena.ofAuto()");
+        }
+        opened = true;
+        return open(path, envArena, ownsArena, slots);
+      } catch (final RuntimeException | Error e) {
+        if (ownsArena) {
+          envArena.close();
+        }
+        throw e;
       }
-      // Checked once here, on the pool's first block, which transactions reuse: an environment's
-      // transactions may run on any thread
-      final SlotPool slots = new SlotPool(arena);
-      if (!slots.isShared()) {
-        throw new IllegalArgumentException(
-            "The arena must be shared: Arena.ofShared(), Arena.global() or Arena.ofAuto()");
-      }
-      opened = true;
+    }
+
+    private Env open(
+        final Path path, final Arena envArena, final boolean ownsArena, final SlotPool slots) {
       final long ptr;
       try (Arena temp = Arena.ofConfined()) {
         final MemorySegment envSlot = temp.allocate(JAVA_LONG);
@@ -664,12 +685,11 @@ public final class Env implements AutoCloseable {
           checkRc(Library.mdb_env_set_mapsize(ptr, mapSize));
           checkRc(Library.mdb_env_set_maxdbs(ptr, maxDbs));
           checkRc(Library.mdb_env_set_maxreaders(ptr, maxReaders));
-          final EnvFlagSet flags = flagSetBuilder.build();
           final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
           final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
           final MemorySegment cpath = temp.allocateFrom(path.toAbsolutePath().toString());
           checkRc(Library.mdb_env_open(ptr, cpath, flags.getMask(), mode));
-          return new Env(arena, slots, ptr, readOnly, noSubDir, path, flags);
+          return new Env(envArena, ownsArena, slots, ptr, readOnly, noSubDir, path, flags);
         } catch (final RuntimeException | Error e) {
           Library.mdb_env_close(ptr);
           throw e;
@@ -677,16 +697,35 @@ public final class Env implements AutoCloseable {
       }
     }
 
+    private void checkNotOpened() {
+      if (opened) {
+        throw new AlreadyOpenException();
+      }
+    }
+
     /**
-     * Sets the map size.
+     * Keeps the environment's native memory in the caller's arena, which must be shared: {@link
+     * Arena#ofShared()}, {@link Arena#global()} or {@link Arena#ofAuto()}. The caller closes it
+     * after the environment. Without this, the environment creates a shared arena and closes it
+     * itself.
+     *
+     * @param arena a shared arena
+     * @return this builder
+     */
+    public Builder arena(final Arena arena) {
+      checkNotOpened();
+      this.arena = requireNonNull(arena);
+      return this;
+    }
+
+    /**
+     * Sets the map size. The default is 1 MiB.
      *
      * @param mapSize size in bytes
      * @return this builder
      */
-    public Builder setMapSize(final long mapSize) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
+    public Builder mapSize(final long mapSize) {
+      checkNotOpened();
       if (mapSize < 0) {
         throw new IllegalArgumentException("Negative value; overflow?");
       }
@@ -701,138 +740,60 @@ public final class Env implements AutoCloseable {
      * @param byteUnit unit of <code>mapSize</code>
      * @return this builder
      */
-    public Builder setMapSize(final long mapSize, final ByteUnit byteUnit) {
+    public Builder mapSize(final long mapSize, final ByteUnit byteUnit) {
       requireNonNull(byteUnit);
       if (mapSize < 0) {
         throw new IllegalArgumentException("Negative value; overflow?");
       }
-      return setMapSize(byteUnit.toBytes(mapSize));
+      return mapSize(byteUnit.toBytes(mapSize));
     }
 
     /**
-     * Sets the maximum number of named databases.
+     * Sets the maximum number of named databases. The default is 1.
      *
      * @param dbs maximum number
      * @return this builder
      */
-    public Builder setMaxDbs(final int dbs) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
+    public Builder maxDbs(final int dbs) {
+      checkNotOpened();
       this.maxDbs = dbs;
       return this;
     }
 
     /**
-     * Sets the maximum number of reader slots.
+     * Sets the maximum number of reader slots. The default is 126.
      *
      * @param readers maximum number
      * @return this builder
      */
-    public Builder setMaxReaders(final int readers) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
+    public Builder maxReaders(final int readers) {
+      checkNotOpened();
       this.maxReaders = readers;
       return this;
     }
 
     /**
-     * Sets the POSIX permissions of new files.
+     * Sets the POSIX permissions of new files. The default is <code>0664</code>.
      *
      * @param mode permissions, such as <code>0664</code>
      * @return this builder
      */
-    public Builder setFilePermissions(final int mode) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
+    public Builder filePermissions(final int mode) {
+      checkNotOpened();
       this.mode = mode;
       return this;
     }
 
     /**
-     * Replaces the environment flags.
+     * Sets the environment flags. A flag is a set of one, so one flag passes as itself and several
+     * as {@link EnvFlagSet#of(EnvFlags...)}. The default is {@link EnvFlagSet#EMPTY}.
      *
-     * @param envFlags flags, none of them null; an empty collection for none
+     * @param flags the flags, not null
      * @return this builder
      */
-    public Builder setEnvFlags(final Collection<EnvFlags> envFlags) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      requireNonNull(envFlags).forEach(Objects::requireNonNull);
-      flagSetBuilder.clear();
-      flagSetBuilder.addFlags(envFlags);
-      return this;
-    }
-
-    /**
-     * Replaces the environment flags.
-     *
-     * @param envFlags flags, none of them null; none for none
-     * @return this builder
-     */
-    public Builder setEnvFlags(final EnvFlags... envFlags) {
-      return setEnvFlags(Arrays.asList(requireNonNull(envFlags)));
-    }
-
-    /**
-     * Replaces the environment flags.
-     *
-     * @param envFlagSet flags: {@link EnvFlagSet#EMPTY} for none, not null
-     * @return this builder
-     */
-    public Builder setEnvFlags(final EnvFlagSet envFlagSet) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      requireNonNull(envFlagSet);
-      flagSetBuilder.clear();
-      flagSetBuilder.setFlags(envFlagSet.getFlags());
-      return this;
-    }
-
-    /**
-     * Adds an environment flag.
-     *
-     * @param envFlag flag, not null
-     * @return this builder
-     */
-    public Builder addEnvFlag(final EnvFlags envFlag) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      flagSetBuilder.addFlag(requireNonNull(envFlag));
-      return this;
-    }
-
-    /**
-     * Adds environment flags.
-     *
-     * @param envFlagSet flags, not null
-     * @return this builder
-     */
-    public Builder addEnvFlags(final EnvFlagSet envFlagSet) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      flagSetBuilder.addFlags(requireNonNull(envFlagSet).getFlags());
-      return this;
-    }
-
-    /**
-     * Adds environment flags.
-     *
-     * @param envFlags flags, none of them null
-     * @return this builder
-     */
-    public Builder addEnvFlags(final Collection<EnvFlags> envFlags) {
-      if (opened) {
-        throw new AlreadyOpenException();
-      }
-      requireNonNull(envFlags).forEach(Objects::requireNonNull);
-      flagSetBuilder.addFlags(envFlags);
+    public Builder flags(final EnvFlagSet flags) {
+      checkNotOpened();
+      this.flags = requireNonNull(flags);
       return this;
     }
   }

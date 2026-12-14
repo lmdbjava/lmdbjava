@@ -70,7 +70,7 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
    *
    * @return A builder instance for building an {@link CopyFlagSet}.
    */
-  static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
+  private static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
     return new AbstractFlagSet.Builder<>(
         CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
   }

@@ -22,7 +22,6 @@ import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava2.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava2.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bytes;
 
 import java.lang.foreign.MemorySegment;
@@ -105,7 +104,7 @@ final class CursorIterablePrefixTest {
   }
 
   private static Dbi open(final Env env, final String name, final DbiFlags... flags) {
-    return env.createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open();
+    return env.dbiBuilder().name(name).defaultComparator().flags(DbiFlagSet.of(flags)).open();
   }
 
   private static List<byte[]> keys(final Dbi dbi, final Txn txn, final KeyRange range) {
@@ -125,10 +124,7 @@ final class CursorIterablePrefixTest {
     final List<byte[]> stored = sequences(1, 3);
     stored.sort(UNSIGNED);
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
+        Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi = open(env, "db", MDB_CREATE);
       try (Txn txn = env.txnWrite()) {
         for (final byte[] key : stored) {
@@ -157,10 +153,7 @@ final class CursorIterablePrefixTest {
   @Test
   void returnsEveryDuplicateInOrder() {
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
+        Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi = open(env, "dups", MDB_CREATE, MDB_DUPSORT);
       try (Txn txn = env.txnWrite()) {
         for (final int first : new int[] {1, 2, 3}) {
@@ -195,7 +188,7 @@ final class CursorIterablePrefixTest {
   }
 
   private void assertPrefixRejected(final Path dir, final Function<Env, Dbi> open) {
-    try (Env env = Env.create(ARENA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
+    try (Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
       final Dbi dbi = open.apply(env);
       try (Txn txn = env.txnRead()) {
         assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(seg(1))))
@@ -224,10 +217,10 @@ final class CursorIterablePrefixTest {
     assertPrefixRejected(
         tempDir.createTempDir(),
         env ->
-            env.createDbi()
-                .setDbName("db")
-                .withCallbackComparator(KeyComparators::getComparator)
-                .setDbiFlags(MDB_CREATE)
+            env.dbiBuilder()
+                .name("db")
+                .callbackComparator(KeyComparators::getComparator)
+                .flags(MDB_CREATE)
                 .open());
   }
 
@@ -235,7 +228,7 @@ final class CursorIterablePrefixTest {
   @Test
   void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
+    try (Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
       open(env, "db", MDB_CREATE, MDB_REVERSEKEY);
     }
     assertPrefixRejected(dir, env -> open(env, "db"));
@@ -245,15 +238,12 @@ final class CursorIterablePrefixTest {
   @Test
   void allowedWithIteratorComparator() {
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
+        Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi =
-          env.createDbi()
-              .setDbName("db")
-              .withIteratorComparator(KeyComparators::getComparator)
-              .setDbiFlags(MDB_CREATE)
+          env.dbiBuilder()
+              .name("db")
+              .iteratorComparator(KeyComparators::getComparator)
+              .flags(MDB_CREATE)
               .open();
       try (Txn txn = env.txnWrite()) {
         dbi.put(txn, seg(1, 1), seg(0));
@@ -272,10 +262,7 @@ final class CursorIterablePrefixTest {
   @Test
   void longPrefixMatchesByBytes() {
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
+        Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
       final Dbi dbi = open(env, "db", MDB_CREATE);
       try (Txn txn = env.txnWrite()) {
         for (int i = 0; i < 3; i++) {

@@ -40,13 +40,8 @@ class GarbageCollectionTest {
     try (final TempDir tempDir = new TempDir();
         Arena arena = Arena.ofShared()) {
       final Path dir = tempDir.createTempDir();
-      try (Env env = Env.create(arena).setMapSize(2_085_760_999).setMaxDbs(1).open(dir)) {
-        final Dbi db =
-            env.createDbi()
-                .setDbName(DB_NAME)
-                .withDefaultComparator()
-                .setDbiFlags(MDB_CREATE)
-                .open();
+      try (Env env = Env.builder().arena(arena).mapSize(2_085_760_999).maxDbs(1).open(dir)) {
+        final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
         try (Txn txn = env.txnWrite()) {
           for (int i = 0; i < 5_000; i++) {

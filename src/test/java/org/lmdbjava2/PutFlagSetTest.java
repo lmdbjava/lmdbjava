@@ -50,7 +50,8 @@ class PutFlagSetTest extends AbstractFlagSetTest<PutFlags, PutFlagSet> {
 
   @Override
   AbstractFlagSet.Builder<PutFlags, PutFlagSet> getBuilder() {
-    return PutFlagSet.builder();
+    return new AbstractFlagSet.Builder<>(
+        PutFlags.class, PutFlagSetImpl::new, putFlag -> putFlag, PutFlagSetEmpty::new);
   }
 
   @Override

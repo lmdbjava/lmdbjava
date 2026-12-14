@@ -47,7 +47,8 @@ class EnvFlagSetTest extends AbstractFlagSetTest<EnvFlags, EnvFlagSet> {
 
   @Override
   AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> getBuilder() {
-    return EnvFlagSet.builder();
+    return new AbstractFlagSet.Builder<>(
+        EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
   }
 
   @Override

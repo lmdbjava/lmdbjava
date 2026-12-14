@@ -17,9 +17,7 @@ package org.lmdbjava2;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 
@@ -39,10 +37,10 @@ public final class CallbackComparatorTest {
   void callbackOutlivesItsDbi() throws InterruptedException {
     try (TempDir tempDir = new TempDir();
         Env env =
-            create(ARENA)
-                .setMapSize(4, ByteUnit.MEBIBYTES)
-                .setMaxDbs(40)
-                .setEnvFlags(MDB_NOSUBDIR)
+            Env.builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(40)
+                .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final WeakReference<Dbi> reversed =
           new WeakReference<>(open(env, "reversed", NATURAL.reversed()));
@@ -56,7 +54,7 @@ public final class CallbackComparatorTest {
         natural.add(open(env, "natural" + i, NATURAL));
       }
 
-      final Dbi again = env.createDbi().setDbName("reversed").withDefaultComparator().open();
+      final Dbi again = env.dbiBuilder().name("reversed").defaultComparator().open();
       for (int i = 0; i < 200; i++) {
         TestUtils.put(again, bb(i), bb(i));
       }
@@ -71,10 +69,10 @@ public final class CallbackComparatorTest {
 
   private static Dbi open(
       final Env env, final String name, final Comparator<MemorySegment> comparator) {
-    return env.createDbi()
-        .setDbName(name)
-        .withCallbackComparator(flags -> comparator)
-        .setDbiFlags(MDB_CREATE)
+    return env.dbiBuilder()
+        .name(name)
+        .callbackComparator(flags -> comparator)
+        .flags(MDB_CREATE)
         .open();
   }
 }

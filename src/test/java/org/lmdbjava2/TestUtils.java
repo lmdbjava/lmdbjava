@@ -158,7 +158,7 @@ public final class TestUtils {
    * Env.openDbi(name, flags...)</code> did.
    */
   static Dbi openDbi(final Env env, final String name, final DbiFlags... flags) {
-    return env.createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open();
+    return env.dbiBuilder().name(name).defaultComparator().flags(DbiFlagSet.of(flags)).open();
   }
 
   /**

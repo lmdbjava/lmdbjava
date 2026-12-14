@@ -143,11 +143,12 @@ public final class SlotPoolTest {
   @Test
   void transactionsAndCursorsGiveTheirBlocksBack() {
     try (Env env =
-        Env.create(arena)
-            .setMaxReaders(4)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .arena(arena)
+            .maxReaders(4)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      final Dbi db = env.createDbi().setDbName((String) null).withDefaultComparator().open();
+      final Dbi db = env.dbiBuilder().unnamed().defaultComparator().open();
       TestUtils.put(db, bb(1), bb(2));
       final int warm = env.slots().allocated();
       for (int i = 0; i < 1_000; i++) {
@@ -168,11 +169,12 @@ public final class SlotPoolTest {
   @Test
   void failedBeginGivesTheBlockBack() {
     try (Env env =
-        Env.create(arena)
-            .setMaxReaders(4)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .arena(arena)
+            .maxReaders(4)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn first = env.txnRead()) {
         final int before = env.slots().allocated();
         // Without MDB_NOTLS a thread may hold one read transaction at a time
@@ -192,11 +194,12 @@ public final class SlotPoolTest {
   void manyConcurrentReadTransactionsWithNoTls() throws InterruptedException {
     final int threads = 6;
     try (Env env =
-        Env.create(arena)
-            .setMaxReaders(threads)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+        Env.builder()
+            .arena(arena)
+            .maxReaders(threads)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
             .open(tempDir.createTempFile())) {
-      final Dbi db = env.createDbi().setDbName((String) null).withDefaultComparator().open();
+      final Dbi db = env.dbiBuilder().unnamed().defaultComparator().open();
       TestUtils.put(db, bb(7), bb(70));
       final ConcurrentLinkedQueue<Throwable> failures = new ConcurrentLinkedQueue<>();
       final List<Thread> workers = new ArrayList<>();

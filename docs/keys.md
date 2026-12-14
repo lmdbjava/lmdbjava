@@ -76,10 +76,10 @@ The same layout reads the number back without allocating, through `Entry.key(BE_
 LMDB also has special support for "native integers". These must all be the same size, either an unsigned `int` or a `size_t` (8 bytes, as lmdbjava2 supports only 64-bit platforms), and in the CPU's byte order. Create the `Dbi` with `DbiFlags.MDB_INTEGERKEY` and write the keys with a native-order layout such as `ValueLayout.JAVA_LONG_UNALIGNED`:
 
 ```java
-Dbi db = env.createDbi()
-    .setDbName("by-id")
-    .withDefaultComparator()
-    .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+Dbi db = env.dbiBuilder()
+    .name("by-id")
+    .defaultComparator()
+    .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY))
     .open();
 
 MemorySegment key = arena.allocate(Long.BYTES);
@@ -92,16 +92,16 @@ A database created this way can only be used on a machine of the same endianness
 Finally, you can use a custom comparator, chosen when the `Dbi` is opened with `DbiBuilder`:
 
 ```java
-Dbi db = env.createDbi()
-    .setDbName("custom")
-    .withCallbackComparator(flags -> (a, b) -> /* compare a and b */ 0)
-    .setDbiFlags(MDB_CREATE)
+Dbi db = env.dbiBuilder()
+    .name("custom")
+    .callbackComparator(flags -> (a, b) -> /* compare a and b */ 0)
+    .flags(MDB_CREATE)
     .open();
 ```
 
 LMDB then calls the Java `Comparator<MemorySegment>` every time it compares two keys, so you can decode the keys however you wish. Be aware of the costs: each comparison is an upcall from C into Java, and a database with a callback comparator reads through the normal native bindings rather than the faster critical ones. The comparator must not throw, as an exception cannot unwind through LMDB's C frames and the JVM will end. The unnamed database cannot have a callback comparator. `KeyComparators` offers Java comparators that match LMDB's own ordering, should you need them elsewhere.
 
-`DbiBuilder` also offers `withDefaultComparator()`, `withNativeComparator()` and `withIteratorComparator(...)`, which leave the order to LMDB and differ only in how `CursorIterable` checks range keys. See their Javadoc for details.
+`DbiBuilder` also offers `defaultComparator()`, `nativeComparator()` and `iteratorComparator(...)`, which leave the order to LMDB and differ only in how `CursorIterable` checks range keys. See their Javadoc for details.
 
 # Multi-Part Keys
 

@@ -11,20 +11,18 @@ To run the `Verifier` we’ll use the following code:
 ```java
     final Path path = Path.of("lmdb");
     final Path copy = Path.of("lmdb-copy");
-    try (Arena arena = Arena.ofShared()) {
-      try (Env env = Env.create(arena)
-          .setMaxReaders(1)
-          .setMaxDbs(Verifier.DBI_COUNT)
-          .setMapSize(50, ByteUnit.MEBIBYTES)
-          .setEnvFlags(EnvFlags.MDB_NOSUBDIR)
-          .open(path)) {
-        final Verifier v = new Verifier(env);
-        final long r = v.runFor(30, TimeUnit.SECONDS);
-        System.out.println("Records verified: " + r);
-        System.out.println(env.info());
-        System.out.println(env.stat());
-        env.copy(copy, CopyFlags.MDB_CP_COMPACT);
-      }
+    try (Env env = Env.builder()
+        .maxReaders(1)
+        .maxDbs(Verifier.DBI_COUNT)
+        .mapSize(50, ByteUnit.MEBIBYTES)
+        .flags(EnvFlags.MDB_NOSUBDIR)
+        .open(path)) {
+      final Verifier v = new Verifier(env);
+      final long r = v.runFor(30, TimeUnit.SECONDS);
+      System.out.println("Records verified: " + r);
+      System.out.println(env.info());
+      System.out.println(env.stat());
+      env.copy(copy, CopyFlags.MDB_CP_COMPACT);
     }
 ```
 
@@ -68,7 +66,7 @@ $ stat lmdb | head -n 2
 
 # Writeable Memory Map Environments
 
-LMDB always reads through a memory map. By default it writes with ordinary file writes; with `EnvFlags.MDB_WRITEMAP` it writes straight into a writeable memory map instead. This usually improves write performance, at the expense of some safety (a stray write through the map can corrupt the database). With a writeable map LMDB sizes the file to the full map size up front, which on most file systems produces a [sparse file](https://en.wikipedia.org/wiki/Sparse_file). To try it, add the flag when building the `Env`: `.setEnvFlags(EnvFlags.MDB_NOSUBDIR, EnvFlags.MDB_WRITEMAP)`.
+LMDB always reads through a memory map. By default it writes with ordinary file writes; with `EnvFlags.MDB_WRITEMAP` it writes straight into a writeable memory map instead. This usually improves write performance, at the expense of some safety (a stray write through the map can corrupt the database). With a writeable map LMDB sizes the file to the full map size up front, which on most file systems produces a [sparse file](https://en.wikipedia.org/wiki/Sparse_file). To try it, add the flag when building the `Env`: `.flags(EnvFlagSet.of(EnvFlags.MDB_NOSUBDIR, EnvFlags.MDB_WRITEMAP))`.
 
 After deleting the old databases and running again with `MDB_WRITEMAP`, a run printed:
 

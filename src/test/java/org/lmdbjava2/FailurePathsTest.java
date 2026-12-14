@@ -72,11 +72,12 @@ public final class FailurePathsTest {
     tempDir = new TempDir();
     arena = new FailingArena();
     env =
-        Env.create(arena)
-            .setMaxReaders(8)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS, MDB_NOSYNC)
+        Env.builder()
+            .arena(arena)
+            .maxReaders(8)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS, MDB_NOSYNC))
             .open(tempDir.createTempFile());
-    db = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     TestUtils.put(db, bb(1), bb(1));
   }
 
@@ -225,12 +226,9 @@ public final class FailurePathsTest {
 
   @Test
   void flagsCannotChangeAfterOpen() {
-    final Env.Builder builder = Env.create(arena).setEnvFlags(MDB_NOSUBDIR);
+    final Env.Builder builder = Env.builder().arena(arena).flags(MDB_NOSUBDIR);
     try (Env other = builder.open(tempDir.createTempFile())) {
-      assertThatThrownBy(() -> builder.addEnvFlag(MDB_NOSYNC))
-          .isInstanceOf(AlreadyOpenException.class);
-      assertThatThrownBy(() -> builder.setEnvFlags(MDB_NOSYNC))
-          .isInstanceOf(AlreadyOpenException.class);
+      assertThatThrownBy(() -> builder.flags(MDB_NOSYNC)).isInstanceOf(AlreadyOpenException.class);
       assertThat(other.isClosed()).isFalse();
     }
   }
@@ -238,7 +236,8 @@ public final class FailurePathsTest {
   @Test
   void openingAnEnvTakesNoMemoryOutsideThePool() {
     // The shared-arena check uses the pool's first block, which the first transaction reuses
-    try (Env other = Env.create(arena).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile())) {
+    try (Env other =
+        Env.builder().arena(arena).flags(MDB_NOSUBDIR).open(tempDir.createTempFile())) {
       assertThat(other.slots().allocated()).isEqualTo(1);
       try (Txn txn = other.txnRead()) {
         assertThat(other.slots().allocated()).isEqualTo(1);

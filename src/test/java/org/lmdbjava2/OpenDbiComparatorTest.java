@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava2.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.bbNative;
 import static org.lmdbjava2.TestUtils.getNativeInt;
@@ -49,11 +48,7 @@ final class OpenDbiComparatorTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir());
+    env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
   }
 
   @AfterEach
@@ -90,8 +85,7 @@ final class OpenDbiComparatorTest {
 
   @Test
   void defaultUsesAJavaComparator() {
-    final Dbi dbi =
-        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     assertThat(dbi.comparator()).isNotNull();
     put(dbi, "a", "b", "c", "d", "e");
     assertThat(closed(dbi, "b", "d")).containsExactly("b", "c", "d");
@@ -100,11 +94,7 @@ final class OpenDbiComparatorTest {
   @Test
   void iteratorComparatorIsUsedForRanges() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("db")
-            .withIteratorComparator(this::counting)
-            .setDbiFlags(MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("db").iteratorComparator(this::counting).flags(MDB_CREATE).open();
     put(dbi, "a", "b", "c", "d", "e");
     assertThat(closed(dbi, "b", "d")).containsExactly("b", "c", "d");
     assertThat(compares.get()).isPositive();
@@ -112,8 +102,7 @@ final class OpenDbiComparatorTest {
 
   @Test
   void nativeUsesLmdb() {
-    final Dbi dbi =
-        env.createDbi().setDbName("db").withNativeComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi dbi = env.dbiBuilder().name("db").nativeComparator().flags(MDB_CREATE).open();
     assertThat(dbi.comparator()).isNull();
     put(dbi, "a", "b", "c", "d", "e");
     assertThat(closed(dbi, "b", "d")).containsExactly("b", "c", "d");
@@ -123,10 +112,10 @@ final class OpenDbiComparatorTest {
   @Test
   void reverseKeyUsesLmdb() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("db")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
+        env.dbiBuilder()
+            .name("db")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_REVERSEKEY))
             .open();
     assertThat(dbi.comparator()).isNull();
     // Compared from the last byte: "ba" < "ca" < "ab" < "bb".
@@ -139,16 +128,15 @@ final class OpenDbiComparatorTest {
   @Test
   void comparatorFollowsStoredFlags() {
     final Dbi created =
-        env.createDbi()
-            .setDbName("db")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+        env.dbiBuilder()
+            .name("db")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY))
             .open();
     for (final int key : new int[] {1, 2, 256}) {
       TestUtils.put(created, bbNative(key), bbNative(key));
     }
-    final Dbi reopened =
-        env.createDbi().setDbName("db").withIteratorComparator(this::counting).open();
+    final Dbi reopened = env.dbiBuilder().name("db").iteratorComparator(this::counting).open();
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable it = reopened.iterate(txn, KeyRange.closed(bbNative(1), bbNative(2)))) {

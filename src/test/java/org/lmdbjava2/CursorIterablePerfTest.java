@@ -16,11 +16,9 @@
 package org.lmdbjava2;
 
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.PutFlags.MDB_APPEND;
 import static org.lmdbjava2.PutFlags.MDB_NOOVERWRITE;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 
 import java.lang.foreign.MemorySegment;
@@ -47,35 +45,27 @@ class CursorIterablePerfTest {
   public void before() {
     tempDir = new TempDir();
     env =
-        create(ARENA)
-            .setMapSize(1, ByteUnit.GIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(3)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(1, ByteUnit.GIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(3)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
     Dbi dbJavaComparator =
-        env.createDbi()
-            .setDbName("JavaComparator")
-            .withDefaultComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("JavaComparator").defaultComparator().flags(dbiFlagSet).open();
     // Use LMDB comparator for start/stop keys
     Dbi dbLmdbComparator =
-        env.createDbi()
-            .setDbName("LmdbComparator")
-            .withNativeComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("LmdbComparator").nativeComparator().flags(dbiFlagSet).open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
     Dbi dbCallbackComparator =
-        env.createDbi()
-            .setDbName("CallBackComparator")
-            .withCallbackComparator(KeyComparators::getComparator)
-            .setDbiFlags(dbiFlagSet)
+        env.dbiBuilder()
+            .name("CallBackComparator")
+            .callbackComparator(KeyComparators::getComparator)
+            .flags(dbiFlagSet)
             .open();
 
     dbs.add(dbJavaComparator);

@@ -69,7 +69,7 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
    *
    * @return A builder instance for building an {@link DbiFlagSet}.
    */
-  static AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder() {
+  private static AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder() {
     return new AbstractFlagSet.Builder<>(
         DbiFlags.class, DbiFlagSetImpl::new, dbiFlag -> dbiFlag, () -> DbiFlagSetImpl.EMPTY);
   }

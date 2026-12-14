@@ -69,7 +69,7 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
    *
    * @return A builder instance for building an {@link EnvFlagSet}.
    */
-  static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
+  private static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
     return new AbstractFlagSet.Builder<>(
         EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
   }

@@ -47,7 +47,8 @@ class DbiFlagSetTest extends AbstractFlagSetTest<DbiFlags, DbiFlagSet> {
 
   @Override
   AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> getBuilder() {
-    return DbiFlagSet.builder();
+    return new AbstractFlagSet.Builder<>(
+        DbiFlags.class, DbiFlagSetImpl::new, dbiFlag -> dbiFlag, () -> DbiFlagSetImpl.EMPTY);
   }
 
   @Override

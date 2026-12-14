@@ -16,9 +16,7 @@
 package org.lmdbjava2;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 import static org.lmdbjava2.TestUtils.getString;
@@ -26,7 +24,6 @@ import static org.lmdbjava2.TestUtils.getString;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -43,11 +40,11 @@ class DbiBuilderTest {
   public void before() {
     tempDir = new TempDir();
     env =
-        create(ARENA)
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxReaders(2)
-            .setMaxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxReaders(2)
+            .maxDbs(2)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -60,11 +57,7 @@ class DbiBuilderTest {
   @Test
   public void unnamed() {
     final Dbi dbi =
-        env.createDbi()
-            .withoutDbName()
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().unnamed().defaultComparator().flags(DbiFlags.MDB_CREATE).open();
     assertThat(dbi.getName()).isNull();
     assertThat(dbi.getNameAsString()).isEmpty();
     assertThat(env.getDbiNames()).isEmpty();
@@ -74,11 +67,7 @@ class DbiBuilderTest {
   @Test
   public void named() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
 
@@ -91,10 +80,10 @@ class DbiBuilderTest {
   @Test
   public void named2() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo".getBytes(StandardCharsets.US_ASCII))
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
+        env.dbiBuilder()
+            .name("foo".getBytes(StandardCharsets.US_ASCII))
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     assertPutAndGet(dbi);
@@ -108,11 +97,7 @@ class DbiBuilderTest {
   @Test
   public void nativeComparator() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withNativeComparator()
-            .addDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").nativeComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
     assertThat(env.getDbiNames()).hasSize(1);
@@ -133,10 +118,10 @@ class DbiBuilderTest {
         };
 
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withCallbackComparator(ignored -> comparator)
-            .addDbiFlags(DbiFlags.MDB_CREATE)
+        env.dbiBuilder()
+            .name("foo")
+            .callbackComparator(ignored -> comparator)
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     TestUtils.doWithWriteTxn(
@@ -164,16 +149,14 @@ class DbiBuilderTest {
   @Test
   public void flags() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
-            .setDbiFlags() // clear them
-            .setDbiFlags(Collections.singletonList(DbiFlags.MDB_INTEGERDUP))
-            .setDbiFlags() // clear them
-            .addDbiFlags(DbiFlags.MDB_CREATE) // Not a dbi flag as far as lmdb is concerned.
-            .addDbiFlags(DbiFlags.MDB_INTEGERKEY)
-            .addDbiFlags(DbiFlags.MDB_REVERSEKEY)
+        env.dbiBuilder()
+            .name("foo")
+            .defaultComparator()
+            .flags(DbiFlagSet.of(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED)) // Replaced below
+            // MDB_CREATE is not a flag LMDB stores for the database
+            .flags(
+                DbiFlagSet.of(
+                    DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_REVERSEKEY))
             .open();
 
     assertPutAndGet(dbi);

@@ -21,7 +21,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bytes;
 
 import java.lang.foreign.MemorySegment;
@@ -123,17 +122,14 @@ final class CursorIterableLongRangeTest {
   @CsvSource({"false,false", "false,true", "true,false", "true,true"})
   void matchesEveryEntryInTheRange(final boolean dupsort, final boolean nativeComparator) {
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
-      final DbiBuilder.Stage2 named = env.createDbi().setDbName("db");
+        Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
+      final DbiBuilder.Stage2 named = env.dbiBuilder().name("db");
       final DbiBuilder.Stage3 compared =
-          nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+          nativeComparator ? named.nativeComparator() : named.defaultComparator();
       final Dbi dbi =
           (dupsort
-                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                  : compared.setDbiFlags(MDB_CREATE))
+                  ? compared.flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT))
+                  : compared.flags(MDB_CREATE))
               .open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
@@ -197,15 +193,12 @@ final class CursorIterableLongRangeTest {
     final int duplicates = dupsort ? 2 : 1;
     final byte[] padding = new byte[200];
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
-      final DbiBuilder.Stage3 compared = env.createDbi().setDbName("db").withDefaultComparator();
+        Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
+      final DbiBuilder.Stage3 compared = env.dbiBuilder().name("db").defaultComparator();
       final Dbi dbi =
           (dupsort
-                  ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                  : compared.setDbiFlags(MDB_CREATE))
+                  ? compared.flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT))
+                  : compared.flags(MDB_CREATE))
               .open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 0; k < keys; k++) {
@@ -264,12 +257,8 @@ final class CursorIterableLongRangeTest {
   void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
-      final Dbi dbi =
-          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), bytes(new byte[] {0}));
@@ -307,12 +296,8 @@ final class CursorIterableLongRangeTest {
   void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .open(tempDir.createTempDir())) {
-      final Dbi dbi =
-          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), bytes(new byte[] {0}));
@@ -368,11 +353,10 @@ final class CursorIterableLongRangeTest {
         (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
     try (Env env = env()) {
       final Dbi dbi =
-          env.createDbi()
-              .setDbName("db")
-              .withIteratorComparator(flags -> highByte)
-              .setDbiFlags(
-                  dupsort ? new DbiFlags[] {MDB_CREATE, MDB_DUPSORT} : new DbiFlags[] {MDB_CREATE})
+          env.dbiBuilder()
+              .name("db")
+              .iteratorComparator(flags -> highByte)
+              .flags(dupsort ? DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT) : MDB_CREATE)
               .open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
@@ -405,10 +389,10 @@ final class CursorIterableLongRangeTest {
   /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
   private static Dbi open(final Env env, final Comparator<MemorySegment> comparator) {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("db")
-            .withIteratorComparator(flags -> comparator)
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name("db")
+            .iteratorComparator(flags -> comparator)
+            .flags(MDB_CREATE)
             .open();
     try (Txn txn = env.txnWrite()) {
       for (int k = 2; k <= MAX_KEY; k += 2) {
@@ -420,10 +404,7 @@ final class CursorIterableLongRangeTest {
   }
 
   private Env env() {
-    return Env.create(ARENA)
-        .setMapSize(4, ByteUnit.MEBIBYTES)
-        .setMaxDbs(1)
-        .open(tempDir.createTempDir());
+    return Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
   }
 
   @Test

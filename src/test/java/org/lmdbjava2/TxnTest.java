@@ -18,7 +18,6 @@ package org.lmdbjava2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava2.EnvFlags.MDB_RDONLY_ENV;
@@ -66,11 +65,11 @@ public final class TxnTest {
     tempDir = new TempDir();
     file = tempDir.createTempFile();
     env =
-        create(ARENA)
-            .setMapSize(256, ByteUnit.KIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(256, ByteUnit.KIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(2)
+            .flags(MDB_NOSUBDIR)
             .open(file);
   }
 
@@ -82,8 +81,7 @@ public final class TxnTest {
 
   @Test
   void rangeSearch() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     TestUtils.put(db, bb("cherry"), bb(1));
     TestUtils.put(db, bb("strawberry"), bb(3));
@@ -109,11 +107,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Dbi dbi =
-                  env.createDbi()
-                      .setDbName(DB_1)
-                      .withDefaultComparator()
-                      .setDbiFlags(MDB_CREATE)
-                      .open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               final MemorySegment key = ARENA.allocate(env.getMaxKeySize() + 1);
               TestUtils.put(dbi, key, bb(2));
             })
@@ -122,9 +116,9 @@ public final class TxnTest {
 
   @Test
   void readOnlyTxnAllowedInReadOnlyEnv() {
-    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Env roEnv =
-        create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
+        Env.builder().maxReaders(1).flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_RDONLY_ENV)).open(file)) {
       try (Txn txn = roEnv.txnRead()) {
         assertThat(txn).isNotNull();
       }
@@ -135,16 +129,12 @@ public final class TxnTest {
   void readWriteTxnDeniedInReadOnlyEnv() {
     assertThatThrownBy(
             () -> {
-              env.createDbi()
-                  .setDbName(DB_1)
-                  .withDefaultComparator()
-                  .setDbiFlags(MDB_CREATE)
-                  .open();
+              env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               env.close();
               try (Env roEnv =
-                  create(ARENA)
-                      .setMaxReaders(1)
-                      .setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV)
+                  Env.builder()
+                      .maxReaders(1)
+                      .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_RDONLY_ENV))
                       .open(file)) {
                 roEnv.txnWrite(); // error
               }
@@ -188,8 +178,7 @@ public final class TxnTest {
 
   @Test
   void testGetId() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final AtomicLong txId1 = new AtomicLong();
     final AtomicLong txId2 = new AtomicLong();
 
@@ -282,10 +271,10 @@ public final class TxnTest {
   @Test
   void txCloseAfterResetFreesReaderSlot() {
     try (Env notls =
-        create(ARENA)
-            .setMapSize(256, ByteUnit.KIBIBYTES)
-            .setMaxReaders(1)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+        Env.builder()
+            .mapSize(256, ByteUnit.KIBIBYTES)
+            .maxReaders(1)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
             .open(tempDir.createTempFile())) {
       for (int i = 0; i < 3; i++) {
         final Txn txn = notls.txnRead();
@@ -376,8 +365,7 @@ public final class TxnTest {
 
   @Test
   void txChildEndsWithParentAbort() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txRoot = env.txnWrite();
         Txn txChild = env.txn(txRoot)) {
       db.put(txChild, bb(1), bb(1));
@@ -391,8 +379,7 @@ public final class TxnTest {
 
   @Test
   void txChildEndsWithParentCommit() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txRoot = env.txnWrite();
         Txn txChild = env.txn(txRoot);
         Txn txGrandchild = env.txn(txChild)) {
@@ -451,10 +438,7 @@ public final class TxnTest {
   @Test
   void txParentFromAnotherEnvIncompatible() {
     try (Env other =
-            create(ARENA)
-                .setMaxReaders(1)
-                .setEnvFlags(MDB_NOSUBDIR)
-                .open(tempDir.createTempFile());
+            Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(tempDir.createTempFile());
         Txn txRoot = other.txnWrite()) {
       assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
     }
@@ -544,8 +528,7 @@ public final class TxnTest {
 
   @Test
   void txResetDeniedForCommittedTransaction() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnRead()) {
       txn.commit();
       try (Txn live = env.txnRead()) {
@@ -571,11 +554,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Dbi dbi =
-                  env.createDbi()
-                      .setDbName(DB_1)
-                      .withDefaultComparator()
-                      .setDbiFlags(MDB_CREATE)
-                      .open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               final MemorySegment key = ARENA.allocate(4).asSlice(0, 0);
               assertThat(key.byteSize()).isZero();
               TestUtils.put(dbi, key, bb(2));

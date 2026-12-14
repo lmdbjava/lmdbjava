@@ -72,7 +72,7 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
    *
    * @return A builder instance for building an {@link TxnFlagSet}.
    */
-  static AbstractFlagSet.Builder<TxnFlags, TxnFlagSet> builder() {
+  private static AbstractFlagSet.Builder<TxnFlags, TxnFlagSet> builder() {
     return new AbstractFlagSet.Builder<>(
         TxnFlags.class, TxnFlagSetImpl::new, txnFlag -> txnFlag, () -> TxnFlagSetImpl.EMPTY);
   }

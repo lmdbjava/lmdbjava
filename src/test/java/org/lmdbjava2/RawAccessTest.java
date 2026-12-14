@@ -49,12 +49,8 @@ final class RawAccessTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(2)
-            .open(tempDir.createTempDir());
-    dbi = env.createDbi().setDbName("raw").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    env = Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(2).open(tempDir.createTempDir());
+    dbi = env.dbiBuilder().name("raw").defaultComparator().flags(MDB_CREATE).open();
     for (int k = 1; k <= 3; k++) {
       final MemorySegment val = ARENA.allocate(12);
       val.set(JAVA_LONG_UNALIGNED, 0, k * 1_000_000_000_000L);
@@ -340,8 +336,7 @@ final class RawAccessTest {
 
   @Test
   void findRefusesAnotherDatabasesCursorWhenChecking() {
-    final Dbi other =
-        env.createDbi().setDbName("other").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi other = env.dbiBuilder().name("other").defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnRead();
         Cursor c = other.openCursor(txn)) {
       if (Env.SHOULD_CHECK) {

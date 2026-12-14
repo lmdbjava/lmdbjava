@@ -48,7 +48,7 @@ import org.lmdbjava2.internal.Library;
 import org.lmdbjava2.internal.SlotPool;
 
 /**
- * An LMDB database handle, opened with {@link Env#createDbi()}.
+ * An LMDB database handle, opened with {@link Env#dbiBuilder()}.
  *
  * <p>Keys and values passed in must be native segments. Values returned point into the memory map
  * and are valid until the transaction ends or its next write.
@@ -163,7 +163,7 @@ public final class Dbi {
 
   /**
    * Called by LMDB, through an upcall stub, to compare two keys of a database with a callback
-   * comparator. It must not throw: see {@link DbiBuilder.Stage2#withCallbackComparator}.
+   * comparator. It must not throw: see {@link DbiBuilder.Stage2#callbackComparator}.
    */
   private static int compareCallback(
       final Comparator<MemorySegment> comparator, final MemorySegment a, final MemorySegment b) {

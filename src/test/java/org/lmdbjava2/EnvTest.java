@@ -22,7 +22,6 @@ import static org.lmdbjava2.CopyFlags.MDB_CP_COMPACT;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.Env.Builder.MAX_READERS_DEFAULT;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
-import static org.lmdbjava2.EnvFlags.MDB_NOSYNC;
 import static org.lmdbjava2.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava2.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava2.TestUtils.ARENA;
@@ -36,9 +35,6 @@ import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.AfterEach;
@@ -70,11 +66,7 @@ public final class EnvTest {
   void byteUnit() {
     final Path file = tempDir.createTempFile();
     try (Env env =
-        Env.create(ARENA)
-            .setMaxReaders(1)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSUBDIR)
-            .open(file)) {
+        Env.builder().maxReaders(1).mapSize(1, ByteUnit.MEBIBYTES).flags(MDB_NOSUBDIR).open(file)) {
       final EnvInfo info = env.info();
       assertThat(info.mapSize).isEqualTo(ByteUnit.MEBIBYTES.toBytes(1));
     }
@@ -85,9 +77,9 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
-                builder.setMapSize(1);
+              final Builder builder = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR);
+              try (Env ignored = builder.flags(MDB_NOSUBDIR).open(file)) {
+                builder.mapSize(1);
               }
             })
         .isInstanceOf(AlreadyOpenException.class);
@@ -98,10 +90,9 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder =
-                  Env.create(ARENA).setFilePermissions(0666).setEnvFlags(MDB_NOSUBDIR);
-              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
-                builder.setFilePermissions(0664);
+              final Builder builder = Env.builder().filePermissions(0666).flags(MDB_NOSUBDIR);
+              try (Env ignored = builder.flags(MDB_NOSUBDIR).open(file)) {
+                builder.filePermissions(0664);
               }
             })
         .isInstanceOf(AlreadyOpenException.class);
@@ -112,9 +103,9 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
-                builder.setMaxDbs(1);
+              final Builder builder = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR);
+              try (Env ignored = builder.flags(MDB_NOSUBDIR).open(file)) {
+                builder.maxDbs(1);
               }
             })
         .isInstanceOf(AlreadyOpenException.class);
@@ -125,9 +116,9 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
-              try (Env ignored = builder.setEnvFlags(MDB_NOSUBDIR).open(file)) {
-                builder.setMaxReaders(1);
+              final Builder builder = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR);
+              try (Env ignored = builder.flags(MDB_NOSUBDIR).open(file)) {
+                builder.maxReaders(1);
               }
             })
         .isInstanceOf(AlreadyOpenException.class);
@@ -138,8 +129,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.copy(file.resolveSibling(file.getFileName() + ".copy"));
             })
@@ -151,8 +141,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.info();
             })
@@ -164,7 +153,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR);
+              final Builder builder = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR);
               builder.open(file).close();
               //noinspection resource // This will fail to open
               builder.open(file);
@@ -176,11 +165,11 @@ public final class EnvTest {
   void cannotOverflowMapSize() {
     assertThatThrownBy(
             () -> {
-              final Builder builder = Env.create(ARENA).setMaxReaders(1);
+              final Builder builder = Env.builder().maxReaders(1);
               final int mb = 1_024 * 1_024;
               //noinspection NumericOverflow // Intentional overflow
               final int size = mb * 2_048; // as per issue 18
-              builder.setMapSize(size);
+              builder.mapSize(size);
             })
         .isInstanceOf(IllegalArgumentException.class);
   }
@@ -189,8 +178,8 @@ public final class EnvTest {
   void negativeMapSize() {
     assertThatThrownBy(
             () -> {
-              final Builder builder = Env.create(ARENA).setMaxReaders(1);
-              builder.setMapSize(-1);
+              final Builder builder = Env.builder().maxReaders(1);
+              builder.mapSize(-1);
             })
         .isInstanceOf(IllegalArgumentException.class);
   }
@@ -199,8 +188,8 @@ public final class EnvTest {
   void negativeMapSize2() {
     assertThatThrownBy(
             () -> {
-              final Builder builder = Env.create(ARENA).setMaxReaders(1);
-              builder.setMapSize(-1, ByteUnit.MEBIBYTES);
+              final Builder builder = Env.builder().maxReaders(1);
+              builder.mapSize(-1, ByteUnit.MEBIBYTES);
             })
         .isInstanceOf(IllegalArgumentException.class);
   }
@@ -210,8 +199,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.readerCheck();
             })
@@ -223,8 +211,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.setMapSize(256, ByteUnit.KIBIBYTES);
             })
@@ -236,8 +223,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.stat();
             })
@@ -249,8 +235,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file);
+              final Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file);
               env.close();
               env.sync(false);
             })
@@ -264,7 +249,7 @@ public final class EnvTest {
     assertThat(Files.isDirectory(dest)).isTrue();
     assertThat(FileUtil.count(dest)).isEqualTo(0);
     final Path src = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMaxReaders(1).open(src)) {
+    try (Env env = Env.builder().maxReaders(1).open(src)) {
       env.copy(dest, MDB_CP_COMPACT);
       assertThat(FileUtil.count(dest)).isEqualTo(1);
     }
@@ -277,7 +262,7 @@ public final class EnvTest {
     assertThat(Files.isDirectory(dest)).isTrue();
     assertThat(FileUtil.count(dest)).isEqualTo(0);
     final Path src = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMaxReaders(1).open(src)) {
+    try (Env env = Env.builder().maxReaders(1).open(src)) {
       env.copy(dest);
       assertThat(FileUtil.count(dest)).isEqualTo(1);
     }
@@ -290,7 +275,7 @@ public final class EnvTest {
               final Path dest = tempDir.createTempDir();
               FileUtil.deleteDir(dest);
               final Path src = tempDir.createTempDir();
-              try (Env env = Env.create(ARENA).setMaxReaders(1).open(src)) {
+              try (Env env = Env.builder().maxReaders(1).open(src)) {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
@@ -305,7 +290,7 @@ public final class EnvTest {
               try {
                 Files.delete(dest);
                 final Path src = tempDir.createTempDir();
-                try (Env env = Env.create(ARENA).setMaxReaders(1).open(src)) {
+                try (Env env = Env.builder().maxReaders(1).open(src)) {
                   env.copy(dest, MDB_CP_COMPACT);
                 }
               } catch (final IOException e) {
@@ -325,7 +310,7 @@ public final class EnvTest {
                 Files.createDirectory(subDir);
                 assertThat(Files.isDirectory(subDir)).isTrue();
                 final Path src = tempDir.createTempDir();
-                try (Env env = Env.create(ARENA).setMaxReaders(1).open(src)) {
+                try (Env env = Env.builder().maxReaders(1).open(src)) {
                   env.copy(dest, MDB_CP_COMPACT);
                 }
               } catch (final IOException e) {
@@ -340,7 +325,7 @@ public final class EnvTest {
     final Path dest = tempDir.createTempFile();
     assertThat(Files.exists(dest)).isFalse();
     final Path src = tempDir.createTempFile();
-    try (Env env = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
+    try (Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(src)) {
       env.copy(dest, MDB_CP_COMPACT);
     }
     assertThat(FileUtil.size(dest)).isGreaterThan(0L);
@@ -354,8 +339,7 @@ public final class EnvTest {
               Files.createFile(dest);
               assertThat(Files.exists(dest)).isTrue();
               final Path src = tempDir.createTempFile();
-              try (Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(src)) {
+              try (Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(src)) {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
@@ -365,7 +349,7 @@ public final class EnvTest {
   @Test
   void createAsDirectory() {
     final Path dest = tempDir.createTempDir();
-    final Env env = Env.create(ARENA).setMaxReaders(1).open(dest);
+    final Env env = Env.builder().maxReaders(1).open(dest);
     assertThat(Files.isDirectory(dest)).isTrue();
     env.sync(false);
     env.close();
@@ -377,11 +361,11 @@ public final class EnvTest {
   void createAsFile() {
     final Path file = tempDir.createTempFile();
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .maxReaders(1)
+            .flags(MDB_NOSUBDIR)
             .open(file)) {
       env.sync(true);
       assertThat(Files.isRegularFile(file)).isTrue();
@@ -393,8 +377,7 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              try (Env env =
-                  Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
+              try (Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file)) {
                 env.txnRead();
                 env.txnRead();
               }
@@ -406,11 +389,11 @@ public final class EnvTest {
   void info() {
     final Path file = tempDir.createTempFile();
     try (Env env =
-        Env.create(ARENA)
-            .setMaxReaders(4)
-            .setMapSize(123_456)
-            .setEnvFlags(MDB_NOSUBDIR)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .maxReaders(4)
+            .mapSize(123_456)
+            .flags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(file)) {
       final EnvInfo info = env.info();
       assertThat(info).isNotNull();
@@ -443,17 +426,9 @@ public final class EnvTest {
               final MemorySegment val = ARENA.allocate(1_024);
               final Random rnd = new Random();
               try (Env env =
-                  Env.create(ARENA)
-                      .setMaxReaders(1)
-                      .setMapSize(8, ByteUnit.MEBIBYTES)
-                      .setMaxDbs(1)
-                      .open(dir)) {
+                  Env.builder().maxReaders(1).mapSize(8, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
                 final Dbi db =
-                    env.createDbi()
-                        .setDbName(DB_1)
-                        .withDefaultComparator()
-                        .setDbiFlags(MDB_CREATE)
-                        .open();
+                    env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
                 //noinspection InfiniteLoopStatement // Needs infinite loop to fill the env
                 for (; ; ) {
                   rnd.nextBytes(k);
@@ -468,19 +443,13 @@ public final class EnvTest {
   @Test
   void readOnlySupported() {
     final Path dir = tempDir.createTempDir();
-    try (Env rwEnv = Env.create(ARENA).setMaxReaders(1).open(dir)) {
-      final Dbi rwDb =
-          rwEnv.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Env rwEnv = Env.builder().maxReaders(1).open(dir)) {
+      final Dbi rwDb = rwEnv.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       TestUtils.put(rwDb, bb(1), bb(42));
     }
-    try (Env roEnv = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_RDONLY_ENV).open(dir)) {
+    try (Env roEnv = Env.builder().maxReaders(1).flags(MDB_RDONLY_ENV).open(dir)) {
       final Dbi roDb =
-          roEnv
-              .createDbi()
-              .setDbName(DB_1)
-              .withDefaultComparator()
-              .setDbiFlags(DbiFlagSet.EMPTY)
-              .open();
+          roEnv.dbiBuilder().name(DB_1).defaultComparator().flags(DbiFlagSet.EMPTY).open();
       try (Txn roTxn = roEnv.txnRead()) {
         assertThat(TestUtils.get(roDb, roTxn, bb(1))).isNotNull();
       }
@@ -495,13 +464,8 @@ public final class EnvTest {
     final MemorySegment val = ARENA.allocate(1_024);
     final Random rnd = new Random();
     try (Env env =
-        Env.create(ARENA)
-            .setMaxReaders(1)
-            .setMapSize(256, ByteUnit.KIBIBYTES)
-            .setMaxDbs(1)
-            .open(dir)) {
-      final Dbi db =
-          env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        Env.builder().maxReaders(1).mapSize(256, ByteUnit.KIBIBYTES).maxDbs(1).open(dir)) {
+      final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
       TestUtils.put(db, bb(1), bb(42));
       boolean mapFullExThrown = false;
@@ -553,7 +517,7 @@ public final class EnvTest {
   @Test
   void stats() {
     final Path file = tempDir.createTempFile();
-    try (Env env = Env.create(ARENA).setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
+    try (Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file)) {
       final Stat stat = env.stat();
       assertThat(stat).isNotNull();
       assertThat(stat.branchPages).isEqualTo(0L);
@@ -569,11 +533,10 @@ public final class EnvTest {
   @Test
   void testDefaultOpen() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db =
-          env.createDbi().setDbName("test").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name("test").defaultComparator().flags(MDB_CREATE).open();
       TestUtils.put(db, ARENA.allocate(1), ARENA.allocate(1));
     }
   }
@@ -581,15 +544,10 @@ public final class EnvTest {
   @Test
   void testDefaultOpenNoName1() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db =
-          env.createDbi()
-              .setDbName((String) null)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE)
-              .open();
+      final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       TestUtils.put(db, bb("abc"), ARENA.allocate(1));
       TestUtils.put(db, bb("def"), ARENA.allocate(1));
 
@@ -609,15 +567,10 @@ public final class EnvTest {
   @Test
   void testDefaultOpenNoName2() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
+    try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db =
-          env.createDbi()
-              .setDbName((byte[]) null)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE)
-              .open();
+      final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       TestUtils.put(db, bb("abc"), ARENA.allocate(1));
       TestUtils.put(db, bb("def"), ARENA.allocate(1));
 
@@ -630,142 +583,84 @@ public final class EnvTest {
   }
 
   @Test
-  void addEnvFlag() {
+  void flagsTakeOneFlagOrASet() {
     final Path file = tempDir.createTempFile();
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .addEnvFlag(MDB_NOSUBDIR)
-            .addEnvFlag(MDB_NOTLS) // Should not overwrite the existing one
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxReaders(1)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
             .open(file)) {
       env.sync(true);
       assertThat(Files.isRegularFile(file)).isTrue();
-      assertThat(env.getEnvFlagSet().getFlags())
-          .containsExactlyInAnyOrderElementsOf(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS).getFlags());
+      assertThat(env.getEnvFlagSet().getFlags()).containsExactlyInAnyOrder(MDB_NOSUBDIR, MDB_NOTLS);
+    }
+    final Path file2 = tempDir.createTempFile();
+    try (Env env = Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(file2)) {
+      assertThat(env.getEnvFlagSet().getFlags()).containsExactly(MDB_NOSUBDIR);
     }
   }
 
   @Test
-  void addEnvFlags() {
-    final Path file = tempDir.createTempFile();
-    try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .addEnvFlags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
-            .addEnvFlag(MDB_NOTLS) // Should not overwrite the existing one
-            .open(file)) {
-      env.sync(true);
-      assertThat(env.getEnvFlagSet().getFlags())
-          .containsExactlyInAnyOrderElementsOf(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS).getFlags());
-      assertThat(Files.isRegularFile(file)).isTrue();
-    }
-  }
-
-  @Test
-  void addEnvFlags2() {
-    final Path file = tempDir.createTempFile();
-    try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .addEnvFlags(Arrays.asList(MDB_NOSUBDIR, MDB_NOTLS))
-            .addEnvFlags(Collections.singleton(MDB_NOSYNC))
-            .open(file)) {
-      env.sync(true);
-      assertThat(env.getEnvFlagSet().getFlags())
-          .containsExactlyInAnyOrderElementsOf(
-              EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS, MDB_NOSYNC).getFlags());
-      assertThat(Files.isRegularFile(file)).isTrue();
-    }
-  }
-
-  @Test
-  void setEnvFlags() {
-    final Path file = tempDir.createTempFile();
-    try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .setEnvFlags(MDB_NOSYNC) // Will be overwritten
-            .setEnvFlags(Arrays.asList(MDB_NOSUBDIR, MDB_NOTLS))
-            .open(file)) {
-      env.sync(true);
-      assertThat(Files.isRegularFile(file)).isTrue();
-      assertThat(env.getEnvFlagSet().getFlags())
-          .containsExactlyInAnyOrderElementsOf(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS).getFlags());
-    }
-  }
-
-  @Test
-  void setEnvFlags2() {
+  void laterFlagsReplaceEarlierOnes() {
     final Path dir = tempDir.createTempDir();
     try (Env env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(1)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
-            .setEnvFlags(Collections.emptySet()) // Clears them
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxReaders(1)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
+            .flags(EnvFlagSet.EMPTY)
             .open(dir)) {
-      env.sync(true);
       assertThat(env.getEnvFlagSet().getFlags()).isEmpty();
-      assertThat(Files.isDirectory(dir));
+      assertThat(Files.isDirectory(dir)).isTrue();
     }
   }
 
   @Test
   void builderRefusesNullFlags() {
-    final Env.Builder b = Env.create(ARENA);
-    assertThatThrownBy(() -> b.setEnvFlags((EnvFlagSet) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.setEnvFlags((EnvFlags) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.setEnvFlags((EnvFlags[]) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.setEnvFlags((Collection<EnvFlags>) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.setEnvFlags(Arrays.asList(MDB_NOTLS, null)))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.addEnvFlag(null)).isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.addEnvFlags((EnvFlagSet) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.addEnvFlags((Collection<EnvFlags>) null))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> b.addEnvFlags(Arrays.asList(MDB_NOTLS, null)))
-        .isInstanceOf(NullPointerException.class);
+    final Env.Builder b = Env.builder();
+    assertThatThrownBy(() -> b.flags((EnvFlagSet) null)).isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.flags((EnvFlags) null)).isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> b.arena(null)).isInstanceOf(NullPointerException.class);
   }
 
   @Test
-  void dbiBuilderRefusesNullFlags() {
+  void dbiBuilderRefusesNullFlagsAndNames() {
     final Path dir = tempDir.createTempDir();
-    try (Env env = Env.create(ARENA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir)) {
-      final DbiBuilder.Stage3 s3 = env.createDbi().setDbName("db").withDefaultComparator();
-      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlagSet) null))
+    try (Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
+      final DbiBuilder.Stage3 s3 = env.dbiBuilder().name("db").defaultComparator();
+      assertThatThrownBy(() -> s3.flags((DbiFlagSet) null))
           .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlags) null))
+      assertThatThrownBy(() -> s3.flags((DbiFlags) null)).isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> env.dbiBuilder().name((String) null))
           .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.setDbiFlags((DbiFlags[]) null))
+      assertThatThrownBy(() -> env.dbiBuilder().name((byte[]) null))
           .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.setDbiFlags((Collection<DbiFlags>) null))
-          .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.setDbiFlags(Arrays.asList(MDB_CREATE, null)))
-          .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.addDbiFlag(null)).isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> s3.addDbiFlags((DbiFlagSet) null))
-          .isInstanceOf(NullPointerException.class);
+    }
+  }
+
+  @Test
+  void ownArenaClosesWithTheEnv() {
+    final Env env = Env.builder().maxReaders(1).open(tempDir.createTempDir());
+    final java.lang.foreign.Arena arena = env.arena();
+    assertThat(arena.scope().isAlive()).isTrue();
+    env.close();
+    assertThat(arena.scope().isAlive()).isFalse();
+  }
+
+  @Test
+  void callersArenaStaysOpenAfterTheEnv() {
+    try (java.lang.foreign.Arena shared = java.lang.foreign.Arena.ofShared()) {
+      final Env env = Env.builder().arena(shared).maxReaders(1).open(tempDir.createTempDir());
+      env.close();
+      assertThat(shared.scope().isAlive()).isTrue();
     }
   }
 
   @Test
   void confinedArenaRejected() {
     try (java.lang.foreign.Arena confined = java.lang.foreign.Arena.ofConfined()) {
-      final Env.Builder builder = Env.create(confined).setMaxReaders(1);
+      final Env.Builder builder = Env.builder().arena(confined).maxReaders(1);
       final Path dir = tempDir.createTempDir();
       assertThatThrownBy(() -> builder.open(dir))
           .isInstanceOf(IllegalArgumentException.class)
@@ -780,7 +675,7 @@ public final class EnvTest {
           new java.lang.foreign.Arena[] {
             shared, java.lang.foreign.Arena.global(), java.lang.foreign.Arena.ofAuto()
           }) {
-        try (Env env = Env.create(arena).setMaxReaders(1).open(tempDir.createTempDir())) {
+        try (Env env = Env.builder().arena(arena).maxReaders(1).open(tempDir.createTempDir())) {
           assertThat(env.isClosed()).isFalse();
         }
       }

@@ -46,9 +46,9 @@ name of your module).
 ```java
 static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
-try (Arena arena = Arena.ofShared()) {
-  Env env = Env.create(arena).setMapSize(64, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir);
-  Dbi db = env.createDbi().setDbName("counts").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+try (Arena arena = Arena.ofConfined()) {
+  Env env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(dir);
+  Dbi db = env.dbiBuilder().name("counts").defaultComparator().flags(MDB_CREATE).open();
   // The key's UTF-8 bytes: allocateFrom("apples") would add a terminating zero
   MemorySegment key = arena.allocateFrom(JAVA_BYTE, "apples".getBytes(UTF_8));
 

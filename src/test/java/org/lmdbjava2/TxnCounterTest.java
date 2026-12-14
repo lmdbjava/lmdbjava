@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.EnvFlags.MDB_NOTLS;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 
@@ -46,11 +45,11 @@ final class TxnCounterTest {
   void beforeEach() {
     tempDir = new TempDir();
     env =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(64)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .maxReaders(64)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -121,8 +120,7 @@ final class TxnCounterTest {
 
   @Test
   void renewedCursorCoveredByItsTxn() {
-    final Dbi db =
-        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final Txn first = env.txnRead();
     final Cursor cursor = db.openCursor(first);
     first.close();
@@ -154,9 +152,9 @@ final class TxnCounterTest {
   @Test
   void txnClosedOnAnotherThreadReleasesItsCount() throws InterruptedException {
     try (Env notls =
-        Env.create(ARENA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))
             .open(tempDir.createTempFile())) {
       final Txn txn = notls.txnRead();
       final Thread closer = new Thread(txn::close);
@@ -169,8 +167,7 @@ final class TxnCounterTest {
 
   @Test
   void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
-    final Dbi db =
-        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment key = bb(1);
     final MemorySegment val = bb(42);
     TestUtils.put(db, key, val);

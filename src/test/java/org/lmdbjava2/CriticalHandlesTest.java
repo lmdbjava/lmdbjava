@@ -21,7 +21,6 @@ import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava2.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava2.KeyRange.closed;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
 
@@ -47,11 +46,7 @@ final class CriticalHandlesTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env =
-        Env.create(ARENA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(8)
-            .open(tempDir.createTempDir());
+    env = Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(8).open(tempDir.createTempDir());
   }
 
   @AfterEach
@@ -78,10 +73,10 @@ final class CriticalHandlesTest {
   @Test
   void callbackComparatorUsesNormalHandles() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("callback")
-            .withCallbackComparator(flags -> recording())
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+        env.dbiBuilder()
+            .name("callback")
+            .callbackComparator(flags -> recording())
+            .flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT))
             .open();
     assertThat(dbi.critical()).isFalse();
     try (Txn txn = env.txnWrite()) {
@@ -128,14 +123,14 @@ final class CriticalHandlesTest {
   @Test
   void otherComparatorsUseCriticalHandles() {
     final Dbi defaultDbi =
-        env.createDbi().setDbName("default").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name("default").defaultComparator().flags(MDB_CREATE).open();
     final Dbi nativeDbi =
-        env.createDbi().setDbName("native").withNativeComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name("native").nativeComparator().flags(MDB_CREATE).open();
     final Dbi iteratorDbi =
-        env.createDbi()
-            .setDbName("iterator")
-            .withIteratorComparator(flags -> recording())
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name("iterator")
+            .iteratorComparator(flags -> recording())
+            .flags(MDB_CREATE)
             .open();
     for (final Dbi dbi : List.of(defaultDbi, nativeDbi, iteratorDbi)) {
       assertThat(dbi.critical()).isTrue();
@@ -150,22 +145,22 @@ final class CriticalHandlesTest {
   @Test
   void laterDbiOnCallbackDatabaseTakesItsComparator() {
     final Dbi first =
-        env.createDbi()
-            .setDbName("shared")
-            .withCallbackComparator(flags -> recording())
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name("shared")
+            .callbackComparator(flags -> recording())
+            .flags(MDB_CREATE)
             .open();
     for (int k = 1; k <= 20; k++) {
       TestUtils.put(first, bb(k), bb(k));
     }
     final List<Dbi> later =
         List.of(
-            env.createDbi().setDbName("shared").withDefaultComparator().setDbiFlags().open(),
-            env.createDbi().setDbName("shared").withNativeComparator().setDbiFlags().open(),
-            env.createDbi()
-                .setDbName("shared")
-                .withIteratorComparator(flags -> KeyComparators.getComparator())
-                .setDbiFlags()
+            env.dbiBuilder().name("shared").defaultComparator().flags(DbiFlagSet.EMPTY).open(),
+            env.dbiBuilder().name("shared").nativeComparator().flags(DbiFlagSet.EMPTY).open(),
+            env.dbiBuilder()
+                .name("shared")
+                .iteratorComparator(flags -> KeyComparators.getComparator())
+                .flags(DbiFlagSet.EMPTY)
                 .open());
     for (final Dbi dbi : later) {
       assertThat(dbi.critical()).isFalse();
@@ -188,25 +183,24 @@ final class CriticalHandlesTest {
 
   @Test
   void callbackComparatorRefusedOnDatabaseOpenWithout() {
-    final Dbi plain =
-        env.createDbi().setDbName("plain").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi plain = env.dbiBuilder().name("plain").defaultComparator().flags(MDB_CREATE).open();
     assertThat(plain.critical()).isTrue();
     assertThatThrownBy(
             () ->
-                env.createDbi()
-                    .setDbName("plain")
-                    .withCallbackComparator(flags -> recording())
-                    .setDbiFlags()
+                env.dbiBuilder()
+                    .name("plain")
+                    .callbackComparator(flags -> recording())
+                    .flags(DbiFlagSet.EMPTY)
                     .open())
         .isInstanceOf(IllegalStateException.class);
 
     // Once the handle is closed, the database can be opened with a callback comparator
     plain.close();
     final Dbi callback =
-        env.createDbi()
-            .setDbName("plain")
-            .withCallbackComparator(flags -> recording())
-            .setDbiFlags()
+        env.dbiBuilder()
+            .name("plain")
+            .callbackComparator(flags -> recording())
+            .flags(DbiFlagSet.EMPTY)
             .open();
     assertThat(callback.critical()).isFalse();
   }
@@ -214,8 +208,7 @@ final class CriticalHandlesTest {
   @Test
   void callbackComparatorRefusedOnUnnamedDatabase() {
     assertThatThrownBy(
-            () ->
-                env.createDbi().withoutDbName().withCallbackComparator(flags -> recording()).open())
+            () -> env.dbiBuilder().unnamed().callbackComparator(flags -> recording()).open())
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -223,36 +216,30 @@ final class CriticalHandlesTest {
   void callbackOpenInAbortedTxnIsForgotten() {
     try (Txn txn = env.txnWrite()) {
       final Dbi dbi =
-          env.createDbi()
-              .setDbName("aborted")
-              .withCallbackComparator(flags -> recording())
-              .setDbiFlags(MDB_CREATE)
-              .setTxn(txn)
+          env.dbiBuilder()
+              .name("aborted")
+              .callbackComparator(flags -> recording())
+              .flags(MDB_CREATE)
+              .txn(txn)
               .open();
       assertThat(dbi.critical()).isFalse();
       txn.abort();
     }
-    final Dbi later =
-        env.createDbi().setDbName("aborted").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi later = env.dbiBuilder().name("aborted").defaultComparator().flags(MDB_CREATE).open();
     assertThat(later.critical()).isTrue();
   }
 
   @Test
   void plainOpenInAbortedTxnDoesNotRefuseCallback() {
     try (Txn txn = env.txnWrite()) {
-      env.createDbi()
-          .setDbName("plainAborted")
-          .withDefaultComparator()
-          .setDbiFlags(MDB_CREATE)
-          .setTxn(txn)
-          .open();
+      env.dbiBuilder().name("plainAborted").defaultComparator().flags(MDB_CREATE).txn(txn).open();
       // closed without commit
     }
     final Dbi callback =
-        env.createDbi()
-            .setDbName("plainAborted")
-            .withCallbackComparator(flags -> recording())
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name("plainAborted")
+            .callbackComparator(flags -> recording())
+            .flags(MDB_CREATE)
             .open();
     assertThat(callback.critical()).isFalse();
   }
@@ -261,21 +248,16 @@ final class CriticalHandlesTest {
   void openInCommittedChildIsForgottenWhenParentAborts() {
     try (Txn parent = env.txnWrite()) {
       try (Txn child = env.txn(parent)) {
-        env.createDbi()
-            .setDbName("child")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE)
-            .setTxn(child)
-            .open();
+        env.dbiBuilder().name("child").defaultComparator().flags(MDB_CREATE).txn(child).open();
         child.commit();
       }
       parent.abort();
     }
     final Dbi callback =
-        env.createDbi()
-            .setDbName("child")
-            .withCallbackComparator(flags -> recording())
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name("child")
+            .callbackComparator(flags -> recording())
+            .flags(MDB_CREATE)
             .open();
     assertThat(callback.critical()).isFalse();
   }
@@ -283,23 +265,22 @@ final class CriticalHandlesTest {
   @Test
   void openInCommittedTxnIsKept() {
     try (Txn txn = env.txnWrite()) {
-      env.createDbi()
-          .setDbName("kept")
-          .withCallbackComparator(flags -> recording())
-          .setDbiFlags(MDB_CREATE)
-          .setTxn(txn)
+      env.dbiBuilder()
+          .name("kept")
+          .callbackComparator(flags -> recording())
+          .flags(MDB_CREATE)
+          .txn(txn)
           .open();
       txn.commit();
     }
     final Dbi later =
-        env.createDbi().setDbName("kept").withDefaultComparator().setDbiFlags().open();
+        env.dbiBuilder().name("kept").defaultComparator().flags(DbiFlagSet.EMPTY).open();
     assertThat(later.critical()).isFalse();
   }
 
   @Test
   void heapRangeKeyGivesSlotBack() {
-    final Dbi dbi =
-        env.createDbi().setDbName("heap").withNativeComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi dbi = env.dbiBuilder().name("heap").nativeComparator().flags(MDB_CREATE).open();
     TestUtils.put(dbi, bb(1), bb(1));
     try (Txn txn = env.txnRead()) {
       // The first call allocates the blocks the cursor and range use, which later calls reuse

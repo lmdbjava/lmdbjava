@@ -47,7 +47,8 @@ class CopyFlagSetTest extends AbstractFlagSetTest<CopyFlags, CopyFlagSet> {
 
   @Override
   AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> getBuilder() {
-    return CopyFlagSet.builder();
+    return new AbstractFlagSet.Builder<>(
+        CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
   }
 
   @Override

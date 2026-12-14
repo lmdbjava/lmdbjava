@@ -49,9 +49,12 @@ static final ValueLayout.OfShort BE_SHORT = JAVA_SHORT_UNALIGNED.withOrder(BIG_E
 | LmdbJava | lmdbjava2 |
 |---|---|
 | `Env<ByteBuffer>`, `Dbi<ByteBuffer>`, `Txn<ByteBuffer>`, `Cursor<ByteBuffer>` | `Env`, `Dbi`, `Txn`, `Cursor`: no type parameter |
-| `Env.create()`, `Env.create(PROXY_DB)`, any `BufferProxy` | `Env.create(arena)`, with a shared `Arena` you close after the `Env` |
+| `Env.create()`, `Env.create(PROXY_DB)`, any `BufferProxy` | `Env.builder()`, which keeps its native memory in an arena of its own |
+| Builder setters: `setMapSize(...)`, `setMaxDbs(...)`, `setMaxReaders(...)`, `setFilePermissions(...)` | Named after the property: `mapSize(...)`, `maxDbs(...)`, `maxReaders(...)`, `filePermissions(...)` |
+| `setEnvFlags(...)`, `addEnvFlag(...)`, `setDbiFlags(...)`, `addDbiFlag(...)` and their overloads | One `flags(...)` each, taking a flag set: `flags(MDB_NOSUBDIR)` or `flags(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS))`; a later call replaces an earlier one |
+| `env.createDbi()`, `setDbName(name)`, `setDbName(null)` or `withoutDbName()`, `setTxn(txn)` | `env.dbiBuilder()`, `name(name)` (not null), `unnamed()`, `txn(txn)` |
 | `.open(File)`, `Env.open(File, int, EnvFlags...)` | `.open(Path)`, as in `.open(file.toPath())` |
-| `env.openDbi(name, flags...)` | `env.createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open()` |
+| `env.openDbi(name, flags...)` | `env.dbiBuilder().name(name).defaultComparator().flags(DbiFlagSet.of(flags...)).open()` |
 | `ByteBuffer`, `DirectBuffer`, `ByteBuf` or `byte[]` keys and values | `MemorySegment` keys and values, which must be native (not `byte[]`-backed) |
 | `dbi.get(txn, key)` returning a buffer or null | `dbi.find(txn, key)` returning an `Entry` or null |
 | `txn.key()`, `txn.val()` | The `Entry` that `find` returns |
@@ -76,7 +79,7 @@ New, with no LmdbJava equivalent: `dbi.find(txn, key, cursor)`, to hold several 
 
 ### The environment
 
-An `Env` takes an `Arena` for the native memory it needs. Use a shared arena, and close it after the environment:
+The builder's methods are named after their properties, without `set`:
 
 ```java
 // LmdbJava
@@ -85,12 +88,12 @@ Env<ByteBuffer> env = Env.create().setMapSize(1L << 30).setMaxDbs(4).open(dir);
 env.close();
 
 // lmdbjava2
-Arena arena = Arena.ofShared();
-Env env = Env.create(arena).setMapSize(1L << 30).setMaxDbs(4).open(dir.toPath());
+Env env = Env.builder().mapSize(1L << 30).maxDbs(4).open(dir.toPath());
 ...
 env.close();
-arena.close();
 ```
+
+An `Env` keeps the native memory it needs in a shared arena of its own, which `close()` closes. To use your own, for example one shared by several environments, pass it with `.arena(arena)`: it must be shared, and you close it after the `Env`.
 
 Environment flags, map size, readers, file permissions, `info()`, `stat()`, `sync(...)`, `getDbiNames()`, `read(...)`, `write(...)`, `readValue(...)` and `writeValue(...)` are as they were.
 
@@ -99,10 +102,10 @@ Environment flags, map size, readers, file permissions, `info()`, `stat()`, `syn
 `Env.openDbi` and its overloads are gone. Use the builder, which LmdbJava also has:
 
 ```java
-Dbi db = env.createDbi().setDbName("accounts").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+Dbi db = env.dbiBuilder().name("accounts").defaultComparator().flags(MDB_CREATE).open();
 ```
 
-The comparator choices are as in LmdbJava: `withDefaultComparator()`, `withNativeComparator()`, `withCallbackComparator(...)` and `withIteratorComparator(...)`. A comparator now compares two `MemorySegment`s. `KeyComparators.compareLexicographically` and `KeyComparators.compareAsIntegerKeys` order keys as LMDB does without and with `MDB_INTEGERKEY`. One difference: a callback comparator must not throw. LMDB calls it from C, and an exception cannot unwind through C frames, so Java ends the JVM if one escapes.
+The comparator choices are LmdbJava's, without the `with`: `defaultComparator()`, `nativeComparator()`, `callbackComparator(...)` and `iteratorComparator(...)`. A comparator now compares two `MemorySegment`s. `KeyComparators.compareLexicographically` and `KeyComparators.compareAsIntegerKeys` order keys as LMDB does without and with `MDB_INTEGERKEY`. One difference: a callback comparator must not throw. LMDB calls it from C, and an exception cannot unwind through C frames, so Java ends the JVM if one escapes.
 
 ### Keys
 
@@ -222,7 +225,7 @@ cursor.putMultiple(categoryKey, ids, Long.BYTES, count);
 
 ### Flags and null
 
-Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads of `put`, `delete`, `reserve`, `putMultiple`, `txn` and `copy` are gone; the builders keep theirs. Pass the empty set, such as `PutFlagSet.EMPTY`, for no flags. `null` flags are refused with `NullPointerException`: by the environment and database builders always, and elsewhere when checks are enabled. LmdbJava's builders treated `null` as no flags.
+Each flag enum is also a set of one, so a single flag is passed as itself; several are combined with `PutFlagSet.of(...)` (or `DbiFlagSet`, `EnvFlagSet`, `TxnFlagSet`, `CopyFlagSet`). The varargs overloads of `put`, `delete`, `reserve`, `putMultiple`, `txn` and `copy` are gone, as are the builders' varargs, `Collection` and `add` flag methods. Pass the empty set, such as `PutFlagSet.EMPTY`, for no flags. `null` flags are refused with `NullPointerException`: by the environment and database builders always, and elsewhere when checks are enabled. LmdbJava's builders treated `null` as no flags.
 
 ## What not to do
 

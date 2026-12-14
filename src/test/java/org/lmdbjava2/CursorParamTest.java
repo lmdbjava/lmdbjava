@@ -22,7 +22,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.GetOp.MDB_SET_KEY;
 import static org.lmdbjava2.GetOp.MDB_SET_RANGE;
@@ -31,7 +30,6 @@ import static org.lmdbjava2.SeekOp.MDB_FIRST;
 import static org.lmdbjava2.SeekOp.MDB_LAST;
 import static org.lmdbjava2.SeekOp.MDB_NEXT;
 import static org.lmdbjava2.SeekOp.MDB_PREV;
-import static org.lmdbjava2.TestUtils.ARENA;
 import static org.lmdbjava2.TestUtils.DB_1;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
@@ -55,10 +53,10 @@ public final class CursorParamTest {
     try (Env env = env(tmp)) {
       assertThat(env.getDbiNames()).isEmpty();
       final Dbi db =
-          env.createDbi()
-              .setDbName(DB_1)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+          env.dbiBuilder()
+              .name(DB_1)
+              .defaultComparator()
+              .flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT))
               .open();
       assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
       try (Txn txn = env.txnWrite();
@@ -110,11 +108,11 @@ public final class CursorParamTest {
   }
 
   private static Env env(final Path tmp) {
-    return create(ARENA)
-        .setMapSize(1, ByteUnit.MEBIBYTES)
-        .setMaxReaders(1)
-        .setMaxDbs(1)
-        .setEnvFlags(MDB_NOSUBDIR)
+    return Env.builder()
+        .mapSize(1, ByteUnit.MEBIBYTES)
+        .maxReaders(1)
+        .maxDbs(1)
+        .flags(MDB_NOSUBDIR)
         .open(tmp.resolve("db"));
   }
 }

@@ -19,7 +19,6 @@ import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava2.DbiFlags.*;
-import static org.lmdbjava2.Env.create;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.TestUtils.*;
 import static org.lmdbjava2.TestUtils.ARENA;
@@ -171,18 +170,18 @@ public final class DbiForEachRangeTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
       try (final Env env =
-          create(ARENA)
-              .setMapSize(256, ByteUnit.KIBIBYTES)
-              .setMaxReaders(1)
-              .setMaxDbs(1)
-              .setEnvFlags(MDB_NOSUBDIR)
+          Env.builder()
+              .mapSize(256, ByteUnit.KIBIBYTES)
+              .maxReaders(1)
+              .maxDbs(1)
+              .flags(MDB_NOSUBDIR)
               .open(file)) {
-        final DbiBuilder.Stage2 stage2 = env.createDbi().setDbName(DB_1);
+        final DbiBuilder.Stage2 stage2 = env.dbiBuilder().name(DB_1);
         final Dbi dbi =
             (nativeCb
-                    ? stage2.withCallbackComparator(ignored -> comparator)
-                    : stage2.withIteratorComparator(ignored -> comparator))
-                .setDbiFlags(flags)
+                    ? stage2.callbackComparator(ignored -> comparator)
+                    : stage2.iteratorComparator(ignored -> comparator))
+                .flags(DbiFlagSet.of(flags))
                 .open();
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {

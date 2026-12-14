@@ -14,7 +14,7 @@ A process must not open a given LMDB database again while it still has that data
 
 # The Environment's Arena
 
-`Env.create(arena)` takes the `Arena` that holds the native memory the environment keeps for its lifetime. Transactions and cursors may run on any thread, so the arena must be shared: `Arena.ofShared()`, `Arena.global()` or `Arena.ofAuto()`. `open` refuses a confined arena. Close the arena after closing the `Env`.
+An `Env` keeps native memory for its lifetime in an `Arena`. By default it creates a shared arena of its own and closes it in `close()`. `Env.builder().arena(arena)` uses yours instead, for example to share one arena between several environments. Transactions and cursors may run on any thread, so that arena must be shared: `Arena.ofShared()`, `Arena.global()` or `Arena.ofAuto()`. `open` refuses a confined arena. Close your arena after closing the `Env`.
 
 Keys and values you pass in are your own segments. If a segment is used by another thread, allocate it from an arena that thread may access (a shared, global or automatic arena), not a confined one.
 
@@ -63,9 +63,9 @@ Keys and values read from LMDB are valid only until their transaction ends or th
 By default LMDB ties read transactions to the thread that started them through thread-local storage, so you must not start a read `Txn` on one thread and use it on another. Opening the `Env` with `EnvFlags.MDB_NOTLS` ties LMDB's reader slots to `Txn` objects instead of threads. A thread may then hold several read transactions at once, and a read transaction may be used from different threads provided you synchronise its use.
 
 ```java
-Env env = Env.create(arena)
-    .setMapSize(1, ByteUnit.GIBIBYTES)
-    .setEnvFlags(EnvFlags.MDB_NOTLS)
+Env env = Env.builder()
+    .mapSize(1, ByteUnit.GIBIBYTES)
+    .flags(EnvFlags.MDB_NOTLS)
     .open(path);
 ```
 

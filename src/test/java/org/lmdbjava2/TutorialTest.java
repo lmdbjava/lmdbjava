@@ -78,18 +78,18 @@ public final class TutorialTest {
     // The path cannot be on a remote file system.
     final Path dir = tempDir.createTempDir();
 
-    // Every Env needs an Arena, which owns the native memory the Env uses for its own work. Its
-    // transactions may run on any thread, so it must be a shared arena (or the global or automatic
-    // one). Close the arena after the Env.
+    // Our keys and values are native memory, so we need an Arena for them. The Env keeps the
+    // native memory it uses for its own work in a shared arena of its own, which env.close()
+    // closes; Env.Builder.arena(Arena) would make it use ours instead.
     try (Arena arena = Arena.ofShared()) {
       // We always need an Env. An Env owns a physical on-disk storage file. One
       // Env can store many different databases (ie sorted maps).
       final Env env =
-          Env.create(arena)
+          Env.builder()
               // LMDB also needs to know how large our DB might be. Over-estimating is OK.
-              .setMapSize(10_485_760)
+              .mapSize(10_485_760)
               // LMDB also needs to know how many DBs (Dbi) we want to store in this Env.
-              .setMaxDbs(1)
+              .maxDbs(1)
               // Now let's open the Env. The same path can be concurrently opened and
               // used in different processes, but do not open the same path twice in
               // the same process at the same time.
@@ -97,8 +97,7 @@ public final class TutorialTest {
 
       // We need a Dbi for each DB. A Dbi roughly equates to a sorted map. The
       // MDB_CREATE flag causes the DB to be created if it doesn't already exist.
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
       // We want to store some data, so we need native memory: a MemorySegment from an arena.
       // A segment's size is exactly the bytes LMDB stores. Note that LMDB keys cannot exceed
@@ -153,8 +152,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try (Arena arena = Arena.ofShared()) {
       final Env env = createSimpleEnv(arena, dir);
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key1 = utf8(arena, "key1");
       final MemorySegment key2 = utf8(arena, "key2");
       final MemorySegment val = utf8(arena, "lmdb");
@@ -223,8 +221,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try (Arena arena = Arena.ofShared()) {
       final Env env = createSimpleEnv(arena, dir);
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment val = utf8(arena, "lmdb");
 
       try (Txn txn = env.txnWrite()) {
@@ -297,8 +294,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try (Arena arena = Arena.ofShared()) {
       final Env env = createSimpleEnv(arena, dir);
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
       try (Txn txn = env.txnWrite()) {
         // Insert some data. Big-endian ints sort as numbers, as LMDB compares keys byte by byte.
@@ -353,10 +349,10 @@ public final class TutorialTest {
       // This time we're going to tell the Dbi it can store > 1 value per key.
       // There are other flags available if we're storing integers etc.
       final Dbi db =
-          env.createDbi()
-              .setDbName(DB_NAME)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+          env.dbiBuilder()
+              .name(DB_NAME)
+              .defaultComparator()
+              .flags(DbiFlagSet.of(MDB_CREATE, MDB_DUPSORT))
               .open();
 
       // Duplicate support requires both keys and values to be <= max key size.
@@ -402,9 +398,10 @@ public final class TutorialTest {
     try (Arena arena = Arena.ofShared()) {
       // Note we need to specify the Verifier's DBI_COUNT for the Env.
       final Env env =
-          Env.create(arena)
-              .setMapSize(10, ByteUnit.MEBIBYTES)
-              .setMaxDbs(Verifier.DBI_COUNT)
+          Env.builder()
+              .arena(arena)
+              .mapSize(10, ByteUnit.MEBIBYTES)
+              .maxDbs(Verifier.DBI_COUNT)
               .open(dir);
 
       // Create a Verifier (it's a Callable<Long> for those needing full control).
@@ -427,8 +424,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try (Arena arena = Arena.ofShared()) {
       final Env env = createSimpleEnv(arena, dir);
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
       // A reusable buffer as large as the largest key, filled with zeros
       final MemorySegment keyBuffer = arena.allocate(env.getMaxKeySize());
@@ -476,10 +472,10 @@ public final class TutorialTest {
       // MDB_INTEGERKEY applies to both int and long keys.
       // LMDB can make optimisations for better performance.
       final Dbi db =
-          env.createDbi()
-              .setDbName(DB_NAME)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+          env.dbiBuilder()
+              .name(DB_NAME)
+              .defaultComparator()
+              .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY))
               .open();
 
       try (Txn txn = env.txnWrite()) {
@@ -517,10 +513,10 @@ public final class TutorialTest {
       final Env env = createSimpleEnv(arena, dir);
 
       final Dbi db =
-          env.createDbi()
-              .setDbName(DB_NAME)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
+          env.dbiBuilder()
+              .name(DB_NAME)
+              .defaultComparator()
+              .flags(DbiFlagSet.of(MDB_CREATE, MDB_REVERSEKEY))
               .open();
 
       try (Txn txn = env.txnWrite()) {
@@ -556,10 +552,11 @@ public final class TutorialTest {
   // or reverse ordered keys, using Env.DISABLE_CHECKS_PROP etc), but you now
   // know enough to tackle the JavaDocs with confidence. Have fun!
   private static Env createSimpleEnv(final Arena arena, final Path path) {
-    return Env.create(arena)
-        .setMapSize(10, ByteUnit.MEBIBYTES)
-        .setMaxDbs(1)
-        .setMaxReaders(1)
+    return Env.builder()
+        .arena(arena)
+        .mapSize(10, ByteUnit.MEBIBYTES)
+        .maxDbs(1)
+        .maxReaders(1)
         .open(path);
   }
 

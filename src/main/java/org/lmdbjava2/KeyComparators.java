@@ -26,7 +26,7 @@ import java.util.Comparator;
 
 /**
  * Java comparators that order keys as LMDB's own comparators do, used by {@link
- * DbiBuilder.Stage2#withDefaultComparator()} for {@link CursorIterable} range checks.
+ * DbiBuilder.Stage2#defaultComparator()} for {@link CursorIterable} range checks.
  */
 public final class KeyComparators {
 

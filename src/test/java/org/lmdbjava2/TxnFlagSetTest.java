@@ -47,7 +47,8 @@ class TxnFlagSetTest extends AbstractFlagSetTest<TxnFlags, TxnFlagSet> {
 
   @Override
   AbstractFlagSet.Builder<TxnFlags, TxnFlagSet> getBuilder() {
-    return TxnFlagSet.builder();
+    return new AbstractFlagSet.Builder<>(
+        TxnFlags.class, TxnFlagSetImpl::new, txnFlag -> txnFlag, () -> TxnFlagSetImpl.EMPTY);
   }
 
   @Override
