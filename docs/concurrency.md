@@ -97,4 +97,4 @@ In some cases a single, long-lived write transaction is feasible. This gives max
 
 # Conclusion
 
-The simplest way to use LMDB is to open the `Env` with a shared arena and no special flags, and let LMDB manage thread-local transactions. Use each transaction on the thread that started it, keep read transactions short, and remember that a write transaction blocks later write transactions until it ends. If you have more advanced requirements, you can reuse read transactions, use `MDB_NOTLS`, or switch off LMDB locking if you are prepared to handle it yourself.
+The simplest way to use LMDB is to open the `Env` with no special flags, and let LMDB manage thread-local transactions. Use each transaction on the thread that started it, keep read transactions short, and remember that a write transaction blocks later write transactions until it ends. If you have more advanced requirements, you can reuse read transactions, use `MDB_NOTLS`, or switch off LMDB locking if you are prepared to handle it yourself.

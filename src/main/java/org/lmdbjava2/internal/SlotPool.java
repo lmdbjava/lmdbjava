@@ -126,7 +126,8 @@ public final class SlotPool {
     // The arena owns the memory and frees it when it closes, but the slots are used through a
     // global-scope view of it. A segment of a shared arena checks the arena's state on every access
     // and every downcall it is passed to, which all threads then contend on; the environment's
-    // arena outlives every use of its slots, so the view needs no check. Each block has a cache
+    // arena stays open until the environment closes, and nothing may use the slots after that,
+    // so the view needs no check. Each block has a cache
     // line
     // of its own, so threads holding neighbouring blocks do not share one.
     final MemorySegment owned = arena.allocate(BLOCK_BYTES, BLOCK_BYTES);

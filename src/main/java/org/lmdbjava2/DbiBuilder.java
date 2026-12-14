@@ -66,11 +66,13 @@ public final class DbiBuilder {
   public static final class Stage2 {
 
     private final DbiBuilder dbiBuilder;
+    private final byte[] name;
     private ComparatorFactory comparatorFactory;
     private ComparatorType comparatorType;
 
     private Stage2(final DbiBuilder dbiBuilder) {
       this.dbiBuilder = dbiBuilder;
+      this.name = dbiBuilder.name;
     }
 
     /**
@@ -224,7 +226,7 @@ public final class DbiBuilder {
       return new Dbi(
           dbiBuilder.env,
           txn,
-          dbiBuilder.name,
+          stage2.name,
           comparatorFactory(),
           stage2.comparatorType == ComparatorType.CALLBACK,
           flags);

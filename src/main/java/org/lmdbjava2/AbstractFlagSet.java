@@ -163,12 +163,8 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
      */
     public Builder<E, S> setFlags(final Collection<E> flags) {
       clear();
-      if (flags != null) {
-        for (E flag : flags) {
-          if (flag != null) {
-            enumSet.add(flag);
-          }
-        }
+      for (E flag : Objects.requireNonNull(flags)) {
+        enumSet.add(Objects.requireNonNull(flag));
       }
       return this;
     }
@@ -182,15 +178,11 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
     @SafeVarargs
     public final Builder<E, S> setFlags(final E... flags) {
       clear();
-      if (flags != null) {
-        for (E flag : flags) {
-          if (flag != null) {
-            if (!type.equals(flag.getClass())) {
-              throw new IllegalArgumentException("Unexpected type " + flag.getClass());
-            }
-            enumSet.add(flag);
-          }
+      for (E flag : Objects.requireNonNull(flags)) {
+        if (!type.equals(Objects.requireNonNull(flag).getClass())) {
+          throw new IllegalArgumentException("Unexpected type " + flag.getClass());
         }
+        enumSet.add(flag);
       }
       return this;
     }

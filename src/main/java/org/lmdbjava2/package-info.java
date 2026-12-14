@@ -16,8 +16,9 @@
 
 /**
  * Lightning Memory-Mapped Database (LMDB) for Java, on the Foreign Function and Memory API. Keys
- * and values are {@link java.lang.foreign.MemorySegment}s; an {@link org.lmdbjava2.Env} is created
- * with the {@link java.lang.foreign.Arena} that holds its native memory.
+ * and values are {@link java.lang.foreign.MemorySegment}s. An {@link org.lmdbjava2.Env} keeps its
+ * own native memory in an {@link java.lang.foreign.Arena} it creates, unless one is passed to
+ * {@link org.lmdbjava2.Env.Builder#arena(java.lang.foreign.Arena)}.
  *
  * <h2>Reading without allocation</h2>
  *
