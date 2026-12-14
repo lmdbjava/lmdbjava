@@ -15,12 +15,11 @@
  */
 package org.lmdbjava2;
 
-import static java.lang.foreign.ValueLayout.JAVA_BYTE;
-import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.lmdbjava2.Codec.BE_INT;
+import static org.lmdbjava2.Codec.utf8;
 import static org.lmdbjava2.DbiFlags.MDB_CREATE;
 import static org.lmdbjava2.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava2.DbiFlags.MDB_INTEGERKEY;
@@ -32,8 +31,6 @@ import static org.lmdbjava2.SeekOp.MDB_PREV;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.lang.foreign.ValueLayout;
-import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,8 +53,6 @@ import org.lmdbjava2.CursorIterable.KeyVal;
 public final class TutorialTest {
 
   private static final String DB_NAME = "my DB";
-  private static final ValueLayout.OfInt BE_INT =
-      JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
 
   private TempDir tempDir;
 
@@ -128,7 +123,7 @@ public final class TutorialTest {
         final MemorySegment fetchedVal = found.val();
 
         // Let's double-check the fetched value is correct
-        assertThat(string(fetchedVal)).isEqualTo("Hello world");
+        assertThat(utf8(fetchedVal)).isEqualTo("Hello world");
       }
 
       // We can also delete, in a write Txn too
@@ -237,17 +232,17 @@ public final class TutorialTest {
 
         // We can read from the Cursor by key.
         c.get(key, MDB_SET);
-        assertThat(string(c.key())).isEqualTo("ccc");
+        assertThat(c.keyUtf8()).isEqualTo("ccc");
 
         // Let's see that LMDB provides the keys in appropriate order....
         c.seek(MDB_FIRST);
-        assertThat(string(c.key())).isEqualTo("aaa");
+        assertThat(c.keyUtf8()).isEqualTo("aaa");
 
         c.seek(MDB_LAST);
-        assertThat(string(c.key())).isEqualTo("zzz");
+        assertThat(c.keyUtf8()).isEqualTo("zzz");
 
         c.seek(MDB_PREV);
-        assertThat(string(c.key())).isEqualTo("ccc");
+        assertThat(c.keyUtf8()).isEqualTo("ccc");
 
         // Cursors can also delete the current key.
         c.delete();
@@ -372,13 +367,13 @@ public final class TutorialTest {
 
         // Let's position the Cursor. Note sorting still works.
         c.seek(MDB_FIRST);
-        assertThat(string(c.val())).isEqualTo("kkk");
+        assertThat(c.valUtf8()).isEqualTo("kkk");
 
         c.seek(MDB_LAST);
-        assertThat(string(c.val())).isEqualTo("xxx");
+        assertThat(c.valUtf8()).isEqualTo("xxx");
 
         c.seek(MDB_PREV);
-        assertThat(string(c.val())).isEqualTo("lll");
+        assertThat(c.valUtf8()).isEqualTo("lll");
 
         c.close();
         txn.commit();
@@ -432,12 +427,12 @@ public final class TutorialTest {
 
       try (Txn txn = env.txnWrite()) {
         try (Cursor c = db.openCursor(txn)) {
-          // Write 12 characters at the start of the buffer...
-          final byte[] chars = "12characters".getBytes(UTF_8);
-          MemorySegment.copy(chars, 0, keyBuffer, JAVA_BYTE, 0, chars.length);
+          // Write 12 characters at the start of the buffer, without the terminating zero
+          // that allocateFrom(String) would add...
+          final int length = Codec.writeUtf8(keyBuffer, 0, "12characters");
 
           // ...and store only those 12 bytes, by slicing the buffer.
-          final MemorySegment key = keyBuffer.asSlice(0, chars.length);
+          final MemorySegment key = keyBuffer.asSlice(0, length);
           assertThat(key.byteSize()).isEqualTo(12);
           c.put(key, val);
 
@@ -446,7 +441,7 @@ public final class TutorialTest {
 
           c.seek(MDB_FIRST);
           assertThat(c.key().byteSize()).isEqualTo(12);
-          assertThat(string(c.key())).isEqualTo("12characters");
+          assertThat(c.keyUtf8()).isEqualTo("12characters");
 
           c.seek(MDB_LAST);
           assertThat(c.key().byteSize()).isEqualTo(env.getMaxKeySize());
@@ -533,8 +528,8 @@ public final class TutorialTest {
           for (final KeyVal kv : ci) {
             assertThat(kv.key()).isNotNull();
             assertThat(kv.val()).isNotNull();
-            keys.add(string(kv.key()));
-            values.add(string(kv.val()));
+            keys.add(kv.keyUtf8());
+            values.add(kv.valUtf8());
           }
         }
 
@@ -560,22 +555,10 @@ public final class TutorialTest {
         .open(path);
   }
 
-  /** The UTF-8 bytes of a string, without the terminating zero <code>allocateFrom</code> adds. */
-  private static MemorySegment utf8(final Arena arena, final String s) {
-    final byte[] bytes = s.getBytes(UTF_8);
-    final MemorySegment segment = arena.allocate(bytes.length);
-    MemorySegment.copy(bytes, 0, segment, JAVA_BYTE, 0, bytes.length);
-    return segment;
-  }
-
   /** A big-endian int, which sorts as a number when LMDB compares keys byte by byte. */
   private static MemorySegment beInt(final Arena arena, final int value) {
     final MemorySegment segment = arena.allocate(Integer.BYTES);
     segment.set(BE_INT, 0, value);
     return segment;
-  }
-
-  private static String string(final MemorySegment segment) {
-    return new String(segment.toArray(JAVA_BYTE), UTF_8);
   }
 }

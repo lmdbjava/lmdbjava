@@ -15,14 +15,14 @@ In lmdbjava2 a key is a `java.lang.foreign.MemorySegment`, and LMDB stores exact
 When keys vary in size, do not allocate a new segment for each one. Keep one buffer per thread, as large as the largest key, write the key at its start, and pass a slice of exactly the key's length:
 
 ```java
-static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+import static org.lmdbjava2.Codec.BE_LONG; // big-endian, unaligned
 
 // One buffer per thread, from an arena that is freed when the thread is done with it
 MemorySegment keyBuffer = Arena.ofAuto().allocate(env.getMaxKeySize());
 
-byte[] name = "example".getBytes(UTF_8);
-MemorySegment.copy(name, 0, keyBuffer, JAVA_BYTE, 0, name.length);
-MemorySegment key = keyBuffer.asSlice(0, name.length);
+// The string's UTF-8 bytes, written without allocating
+int length = Codec.writeUtf8(keyBuffer, 0, "example");
+MemorySegment key = keyBuffer.asSlice(0, length);
 
 Entry found = db.find(txn, key);
 if (found != null) {
@@ -35,6 +35,39 @@ The JIT removes the slice's allocation when the slice does not escape. Allocate 
 Passing the whole buffer instead of a slice stores a different, longer key padded with whatever follows the key in the buffer.
 
 Keys read back from LMDB can be read without creating a segment through `Entry`: `keySize()`, `key(layout, offset)`, `copyKey(...)` and `keyMismatch(segment)`. `Entry.key()` returns a segment, which is a new object on each call. Either way, a key read from LMDB is valid only while its transaction (and, for a cursor or iterator, its current position) lasts.
+
+# Encoding Numbers and Strings
+
+LMDB stores and returns exactly the bytes it is given, so data written by any program reads back unchanged. Whether it *means* the same depends on encoding it the same way, and two defaults of the Foreign Function and Memory API differ from what Java code using `ByteBuffer`, including LmdbJava code, usually did. A mismatch does not fail: numbers read back wrong, keys are not found, and a put adds a near-duplicate key beside the old one.
+
+`org.lmdbjava2.Codec` holds the encodings that match:
+
+| To | Use | Not |
+|---|---|---|
+| Write or read a number as a `ByteBuffer` does | `Codec.BE_LONG`, `BE_INT`, `BE_SHORT`, `BE_DOUBLE`, `BE_FLOAT` | `JAVA_LONG` and its kin: native order (little-endian on x86 and ARM) |
+| Read a number LMDB returned | the `Codec` layouts, or a `_UNALIGNED` layout | `JAVA_LONG`, `JAVA_INT`: they require aligned addresses, and LMDB's keys and values are not aligned, so they throw |
+| Make a string key or value | `Codec.utf8(arena, s)`, or `Codec.writeUtf8(buffer, offset, s)` into a buffer you reuse | `arena.allocateFrom(s)` or `segment.setString(...)`: they add a terminating zero byte, making a different, longer key |
+| Read a string LMDB returned | `entry.keyUtf8()`, `entry.valUtf8()`, or `Codec.utf8(segment)` | `segment.getString(0)`: it looks for a terminating zero, which stored strings do not have |
+
+```java
+import static org.lmdbjava2.Codec.BE_LONG;
+
+MemorySegment keyBuffer = Arena.ofAuto().allocate(env.getMaxKeySize()); // one per thread
+
+// Write: a string key and a big-endian count
+int length = Codec.writeUtf8(keyBuffer, 0, "apples");
+MemorySegment key = keyBuffer.asSlice(0, length);
+db.reserve(txn, key, Long.BYTES).set(BE_LONG, 0, 42L);
+
+// Read
+Entry found = db.find(txn, key);
+if (found != null) {
+  String name = found.keyUtf8();      // creates a String
+  long count = found.val(BE_LONG, 0); // creates nothing
+}
+```
+
+Native-order layouts are right in one case: integer keys in a database opened with `MDB_INTEGERKEY`, described under [Numeric Keys](#numeric-keys). For a charset other than UTF-8, encode with `s.getBytes(charset)` and decode with `new String(bytes, charset)`, copying through `Entry.copyKey(byte[], int)` or `copyVal(byte[], int)`.
 
 # Simple Keys
 
@@ -64,7 +97,7 @@ Avoiding multi-byte numeric keys is unrealistic in most cases, but is mentioned 
 Encoding numbers big-endian is easy with a `ValueLayout` that sets the byte order. Once the number has been written, the segment's bytes sort correctly under LMDB's default comparator:
 
 ```java
-static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+import static org.lmdbjava2.Codec.BE_LONG; // big-endian, unaligned
 
 MemorySegment key = arena.allocate(Long.BYTES);
 key.set(BE_LONG, 0, 42L);

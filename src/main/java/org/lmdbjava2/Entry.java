@@ -15,6 +15,8 @@
  */
 package org.lmdbjava2;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import org.lmdbjava2.internal.Library;
@@ -222,6 +224,18 @@ public abstract sealed class Entry permits Cursor, CursorIterable.KeyVal, Txn.Fo
   }
 
   /**
+   * Decodes the whole key as UTF-8, as {@link Codec#utf8(MemorySegment)} does, without creating a
+   * segment. This creates an array and the string; a zero byte does not end the string.
+   *
+   * @return the key as a string
+   */
+  public final String keyUtf8() {
+    final byte[] bytes = new byte[Math.toIntExact(keyLength())];
+    copyKey(bytes, 0);
+    return new String(bytes, UTF_8);
+  }
+
+  /**
    * Returns the value as a segment over its memory, a new object on each call.
    *
    * @return the value
@@ -379,5 +393,17 @@ public abstract sealed class Entry permits Cursor, CursorIterable.KeyVal, Txn.Fo
    */
   public final long valMismatch(final MemorySegment other) {
     return Raw.mismatch(valAddress(), valLength(), other);
+  }
+
+  /**
+   * Decodes the whole value as UTF-8, as {@link Codec#utf8(MemorySegment)} does, without creating a
+   * segment. This creates an array and the string; a zero byte does not end the string.
+   *
+   * @return the value as a string
+   */
+  public final String valUtf8() {
+    final byte[] bytes = new byte[Math.toIntExact(valLength())];
+    copyVal(bytes, 0);
+    return new String(bytes, UTF_8);
   }
 }

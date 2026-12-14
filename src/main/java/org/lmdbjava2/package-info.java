@@ -33,7 +33,7 @@
  * org.lmdbjava2.Dbi#find} finds are entries, and their reads create nothing:
  *
  * <pre>{@code
- * static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+ * import static org.lmdbjava2.Codec.BE_LONG; // big-endian, unaligned
  *
  * // A scan, keeping a copy of the last value
  * long sum = 0;

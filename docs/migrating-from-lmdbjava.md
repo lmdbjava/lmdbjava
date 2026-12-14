@@ -32,16 +32,16 @@ Both libraries call the same LMDB, so an environment written by LmdbJava opens i
 
 What you must keep is the encoding of your keys and values, and that is where a port can go wrong without failing:
 
-* **Byte order.** A direct `ByteBuffer` is big-endian unless you called `order(...)`. Agrona's `UnsafeBuffer` reads and writes in the machine's native order (little-endian on x86 and ARM) unless you passed a `ByteOrder`. Java's `ValueLayout.JAVA_LONG` and friends are native order. Read and write each field in the order your old code used, by naming it: `JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN)`.
+* **Byte order.** A direct `ByteBuffer` is big-endian unless you called `order(...)`. Agrona's `UnsafeBuffer` reads and writes in the machine's native order (little-endian on x86 and ARM) unless you passed a `ByteOrder`. Java's `ValueLayout.JAVA_LONG` and friends are native order. Read and write each field in the order your old code used: `Codec.BE_LONG` and its kin match a `ByteBuffer`, and for native order use `JAVA_LONG_UNALIGNED`.
 * **Alignment.** LMDB aligns keys only to 2 bytes, and a value directly follows its key, so it can be at any address. `JAVA_LONG`, `JAVA_INT` and the other aligned layouts throw `IllegalArgumentException` when read at a misaligned address. Use the `_UNALIGNED` layouts for anything read from LMDB. `JAVA_SHORT_UNALIGNED` and `JAVA_BYTE` are safe everywhere.
-* **String keys.** `Arena.allocateFrom(String)` adds a terminating zero byte, so `arena.allocateFrom("apples")` is a 7-byte key, and it will not find the 6-byte key LmdbJava stored for `"apples"`. Use `arena.allocateFrom(JAVA_BYTE, s.getBytes(UTF_8))`, or copy the bytes into a buffer you reuse.
+* **String keys.** `Arena.allocateFrom(String)` adds a terminating zero byte, so `arena.allocateFrom("apples")` is a 7-byte key, and it will not find the 6-byte key LmdbJava stored for `"apples"`. Use `Codec.utf8(arena, s)`, or `Codec.writeUtf8(buffer, offset, s)` into a buffer you reuse. Likewise `segment.getString(0)` looks for a terminating zero that the stored string does not have: read strings with `entry.keyUtf8()`, `entry.valUtf8()` or `Codec.utf8(segment)`.
 
-A convenient pattern is to declare the layouts your data uses once:
+The [Keys](keys.md#encoding-numbers-and-strings) page has a table of what to use for each, and a short example:
 
 ```java
-static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
-static final ValueLayout.OfInt BE_INT = JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN);
-static final ValueLayout.OfShort BE_SHORT = JAVA_SHORT_UNALIGNED.withOrder(BIG_ENDIAN);
+import static org.lmdbjava2.Codec.BE_INT;
+import static org.lmdbjava2.Codec.BE_LONG;
+import static org.lmdbjava2.Codec.BE_SHORT;
 ```
 
 ## At a glance

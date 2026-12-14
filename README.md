@@ -44,13 +44,13 @@ LmdbJava2 calls native code, so run with `--enable-native-access=ALL-UNNAMED` (o
 name of your module).
 
 ```java
-static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+import static org.lmdbjava2.Codec.BE_LONG; // big-endian, unaligned
 
 try (Arena arena = Arena.ofConfined()) {
   Env env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(dir);
   Dbi db = env.dbiBuilder().name("counts").defaultComparator().flags(MDB_CREATE).open();
-  // The key's UTF-8 bytes: allocateFrom("apples") would add a terminating zero
-  MemorySegment key = arena.allocateFrom(JAVA_BYTE, "apples".getBytes(UTF_8));
+  // The key's UTF-8 bytes, without the terminating zero allocateFrom("apples") would add
+  MemorySegment key = Codec.utf8(arena, "apples");
 
   // Writes go through a write transaction, committed once for many writes
   try (Txn txn = env.txnWrite()) {
@@ -67,6 +67,11 @@ try (Arena arena = Arena.ofConfined()) {
   env.close();
 }
 ```
+
+LMDB stores bytes, and how numbers and strings become bytes is up to you. `Codec` has the
+big-endian layouts and UTF-8 encoding that LmdbJava code usually used; see
+[Encoding numbers and strings](docs/keys.md#encoding-numbers-and-strings) before porting code
+or sharing data with other programs.
 
 ### Documentation
 

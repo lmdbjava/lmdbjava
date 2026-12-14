@@ -25,7 +25,7 @@ A value is a `MemorySegment`, and LMDB stores exactly `val.byteSize()` bytes. Yo
 `Dbi.reserve` and `Cursor.reserve` avoid the first copy. They reserve space of a given size in the memory map and return a `Reserved` to fill in place, before the transaction's next write:
 
 ```java
-static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+import static org.lmdbjava2.Codec.BE_LONG; // big-endian, unaligned
 
 try (Txn txn = env.txnWrite()) {
   db.reserve(txn, key, 16).set(BE_LONG, 0, id).set(BE_LONG, 8, count);
