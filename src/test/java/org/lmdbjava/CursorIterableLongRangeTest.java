@@ -37,6 +37,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.agrona.DirectBuffer;
@@ -262,16 +263,28 @@ final class CursorIterableLongRangeTest {
     final BufferProxy<T> proxy;
     final Function<byte[], T> wrap;
     final Function<T, byte[]> bytes;
+    // Frees a buffer from wrap, for buffers that are reference counted
+    final Consumer<T> release;
 
     Buffers(
         final String name,
         final BufferProxy<T> proxy,
         final Function<byte[], T> wrap,
         final Function<T, byte[]> bytes) {
+      this(name, proxy, wrap, bytes, b -> {});
+    }
+
+    Buffers(
+        final String name,
+        final BufferProxy<T> proxy,
+        final Function<byte[], T> wrap,
+        final Function<T, byte[]> bytes,
+        final Consumer<T> release) {
       this.name = name;
       this.proxy = proxy;
       this.wrap = wrap;
       this.bytes = bytes;
+      this.release = release;
     }
 
     @Override
@@ -329,7 +342,8 @@ final class CursorIterableLongRangeTest {
               final byte[] array = new byte[b.readableBytes()];
               b.getBytes(b.readerIndex(), array);
               return array;
-            }));
+            },
+            ByteBuf::release));
   }
 
   /**
@@ -367,12 +381,20 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
+  /**
+   * The entries of {@code range}, then "stop cursor" if the range was ended by key address, checked
+   * before the iterable is closed, as closing it closes that cursor.
+   */
   private static <T> List<String> actualWithPrefix(
-      final Buffers<T> buffers, final Dbi<T> dbi, final Txn<T> txn, final KeyRange<T> range) {
+      final Buffers<T> buffers, final Dbi<T> dbi, final Txn<T> txn, final KeyRange<T> range)
+      throws ReflectiveOperationException {
     final List<String> result = new ArrayList<>();
     try (CursorIterable<T> iterable = dbi.iterate(txn, range)) {
       for (final CursorIterable.KeyVal<T> kv : iterable) {
         result.add(hex(buffers.bytes.apply(kv.key())) + ":" + buffers.bytes.apply(kv.val())[0]);
+      }
+      if (field(iterable, "stopCursor") != null) {
+        result.add("stop cursor");
       }
     }
     return result;
@@ -393,7 +415,11 @@ final class CursorIterableLongRangeTest {
     try (Txn<T> txn = env.txnWrite()) {
       for (final byte[] k : keys) {
         for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
-          dbi.put(txn, buffers.wrap.apply(k), buffers.wrap.apply(new byte[] {(byte) d}));
+          final T key = buffers.wrap.apply(k);
+          final T val = buffers.wrap.apply(new byte[] {(byte) d});
+          dbi.put(txn, key, val);
+          buffers.release.accept(key);
+          buffers.release.accept(val);
         }
       }
       txn.commit();
@@ -407,7 +433,8 @@ final class CursorIterableLongRangeTest {
       final Buffers<T> buffers,
       final int padding,
       final boolean dupsort,
-      final boolean nativeComparator) {
+      final boolean nativeComparator)
+      throws ReflectiveOperationException {
     final List<byte[]> keys = new ArrayList<>();
     for (final byte[] k : prefixKeys()) {
       keys.add(padded(k, padding));
@@ -427,13 +454,28 @@ final class CursorIterableLongRangeTest {
               final byte[] prefix = padded(unpadded, padding);
               // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
               for (final int threshold : new int[] {-1, 1, 0}) {
-                final KeyRange<T> range =
-                    new KeyRange<>(type, buffers.wrap.apply(prefix), null, threshold);
+                final List<String> expected = expectedWithPrefix(keys, prefix, forward, dupsort);
+                // Ended by address once as many entries as the threshold have the prefix, unless
+                // the transaction can write, the prefix is empty or ending by address is off
+                final int entries =
+                    threshold < 0
+                        ? CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR
+                        : threshold;
+                if (readOnly
+                    && CursorIterable.ADDRESS_THRESHOLD > 0
+                    && entries > 0
+                    && prefix.length > 0
+                    && expected.size() >= entries) {
+                  expected.add("stop cursor");
+                }
+                final T wrapped = buffers.wrap.apply(prefix);
+                final KeyRange<T> range = new KeyRange<>(type, wrapped, null, threshold);
                 assertThat(actualWithPrefix(buffers, dbi, txn, range))
                     .as(
                         "%s %s %s threshold %d",
                         readOnly ? "read" : "write", type, hex(prefix), threshold)
-                    .containsExactlyElementsOf(expectedWithPrefix(keys, prefix, forward, dupsort));
+                    .containsExactlyElementsOf(expected);
+                buffers.release.accept(wrapped);
               }
             }
           }

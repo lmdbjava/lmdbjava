@@ -78,8 +78,9 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    * and each entry is then recognised by its key's address. The cursor must stay open and
    * positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
    * pages come from a reference-counted cache, and a page keeps its address only while a cursor
-   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD}) is reached,
-   * and for good if the search for that entry fails or the iterable is closed.
+   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD}, times
+   * {@link #PREFIX_THRESHOLD_FACTOR} for a prefix range) is reached, and for good if the search for
+   * that entry fails or the iterable is closed.
    */
   private Cursor<T> stopCursor;
 
@@ -400,9 +401,11 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         // key at or after the prefix is the last one before them all.
         found = c.get(prefix, MDB_SET_RANGE) ? c.prev() : c.last();
       }
-      // In LMDB's default key order the cursor is now past the prefix's keys. Step over any that
-      // still have it, with the test withinStopByComparison() uses, so the range ends exactly where
-      // comparing every key would end it. Duplicates share a key address, so keys are stepped.
+      // In LMDB's default key order, which prefix ranges require, the cursor is now past the
+      // prefix's keys. Step over any that still have it, with the test withinStopByComparison()
+      // uses, so the range ends exactly where testing every key would end it. In another order,
+      // set by a callback comparator that Dbi#iterate cannot detect, neither holds. Duplicates
+      // share a key address, so keys are stepped.
       while (found && proxy.containsPrefix(c.key(), prefix)) {
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
       }
