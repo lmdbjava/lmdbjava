@@ -486,20 +486,19 @@ public final class CursorTest {
   }
 
   @Test
-  void putMultipleWithoutMdbMultipleFlag() {
+  void putMultipleWithoutFlags() {
     final Dbi<ByteBuffer> db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
+    final ByteBuffer values = allocateDirect(Integer.BYTES * 3);
+    values.putInt(1).putInt(2).putInt(3).flip();
     try (Txn<ByteBuffer> txn = env.txnWrite();
         Cursor<ByteBuffer> c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
+      c.putMultiple(bb(100), values, 3);
+      assertThat(c.count()).isEqualTo(3L);
     }
   }
 
