@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests ranges long enough for {@link CursorIterable} to stop comparing keys with the stop key, in
@@ -357,6 +358,43 @@ final class CursorIterableLongRangeTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("many"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @ParameterizedTest(name = "dupsort={0}")
+  @ValueSource(booleans = {false, true})
+  void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
+    // Compares only the high byte, so keys 2 to 254 all compare equal to a start key of 2
+    final Comparator<MemorySegment> highByte =
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    try (Env env = env()) {
+      final Dbi dbi =
+          env.createDbi()
+              .setDbName("db")
+              .withIteratorComparator(flags -> highByte)
+              .setDbiFlags(
+                  dupsort ? new DbiFlags[] {MDB_CREATE, MDB_DUPSORT} : new DbiFlags[] {MDB_CREATE})
+              .open();
+      try (Txn txn = env.txnWrite()) {
+        for (int k = 2; k <= MAX_KEY; k += 2) {
+          for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+            dbi.put(txn, key(k), bytes(new byte[] {(byte) d}));
+          }
+        }
+        txn.commit();
+      }
+      final List<String> low = new ArrayList<>();
+      final List<String> high = new ArrayList<>();
+      for (int k = 2; k <= MAX_KEY; k += 2) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          (k < 256 ? low : high).add(k + ":" + d);
+        }
+      }
+      Collections.reverse(low);
+      try (Txn txn = env.txnRead()) {
+        assertThat(actual(dbi, txn, KeyRange.greaterThan(key(2)))).isEqualTo(high);
+        assertThat(actual(dbi, txn, KeyRange.atLeastBackward(key(2)))).isEqualTo(low);
+      }
+    }
   }
 
   /** These tests need the default threshold, so the property unset. */
