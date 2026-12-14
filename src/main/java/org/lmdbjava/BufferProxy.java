@@ -323,6 +323,6 @@ public abstract class BufferProxy<T> {
     final Pointer val =
         Library.RUNTIME.getMemoryManager().allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
     in(buffer, val);
-    return val.getLong(STRUCT_FIELD_OFFSET_SIZE) == 0;
+    return val.getAddress(STRUCT_FIELD_OFFSET_SIZE) == 0;
   }
 }

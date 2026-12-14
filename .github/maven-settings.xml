@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CI only: Google's Maven Central mirror first, falling back to Maven Central for anything it lacks -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <profiles>
+    <profile>
+      <id>google</id>
+      <repositories>
+        <repository>
+          <id>google</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <snapshots>
+            <enabled>false</enabled>
+          </snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>google</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <snapshots>
+            <enabled>false</enabled>
+          </snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>google</activeProfile>
+  </activeProfiles>
+</settings>

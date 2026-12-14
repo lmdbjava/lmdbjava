@@ -15,9 +15,11 @@
  */
 package org.lmdbjava;
 
+import static java.lang.System.getProperty;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static jnr.ffi.Memory.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.MDB_TXN_KEEP;
@@ -385,7 +387,7 @@ public final class LibraryBindingTest {
       assertThat(LIB.mdb_cursor_count(cursor, count)).isEqualTo(MDB_SUCCESS);
       // size_t: 8 bytes on every platform LMDB is shipped for, Windows included
       assertWidth(count, 8);
-      assertThat(count.getLong(0)).isEqualTo(3);
+      assertThat(count.getAddress(0)).isEqualTo(3);
       LIB.mdb_cursor_close(cursor);
     } finally {
       LIB.mdb_txn_abort(txn);
@@ -952,6 +954,13 @@ public final class LibraryBindingTest {
   void errorStrings() {
     assertThat(LIB.mdb_strerror(MDB_NOTFOUND)).contains("MDB_NOTFOUND");
     assertThat(LIB.mdb_strerror(MDB_MAP_FULL)).contains("MDB_MAP_FULL");
+  }
+
+  @Test
+  void systemErrorStrings() {
+    // On Windows LMDB formats system messages into its own stack frame, which is gone once the
+    // call returns, so only its own codes can be read through a foreign call
+    assumeFalse(getProperty("os.name").startsWith("Windows"), "not Windows");
     assertThat(LIB.mdb_strerror(2)).isNotEmpty();
   }
 

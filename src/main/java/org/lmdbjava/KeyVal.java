@@ -74,9 +74,9 @@ final class KeyVal<T> implements AutoCloseable {
   }
 
   private void clearPointers() {
-    ptrKey.putLong(STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrKey.putAddress(STRUCT_FIELD_OFFSET_SIZE, 0);
     ptrKey.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
-    ptrVal.putLong(STRUCT_FIELD_OFFSET_SIZE, 0);
+    ptrVal.putAddress(STRUCT_FIELD_OFFSET_SIZE, 0);
     ptrVal.putAddress(STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
@@ -138,11 +138,11 @@ final class KeyVal<T> implements AutoCloseable {
    */
   Pointer valInMulti(final T val, final int elements) {
     final long ptrVal2SizeOff = MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE;
-    ptrArray.putLong(ptrVal2SizeOff, elements); // ptrVal2.size
+    ptrArray.putAddress(ptrVal2SizeOff, elements); // ptrVal2.size
     valCopy = proxy.in(val, ptrVal); // ptrVal1.data
-    final long totalBufferSize = ptrVal.getLong(STRUCT_FIELD_OFFSET_SIZE);
+    final long totalBufferSize = ptrVal.getAddress(STRUCT_FIELD_OFFSET_SIZE);
     final long elemSize = totalBufferSize / elements;
-    ptrVal.putLong(STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
+    ptrVal.putAddress(STRUCT_FIELD_OFFSET_SIZE, elemSize); // ptrVal1.size
 
     return ptrArray;
   }

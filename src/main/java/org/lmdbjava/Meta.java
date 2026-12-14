@@ -33,6 +33,9 @@ public final class Meta {
    * and troubleshooting (eg if the user wishes to see the original LMDB description of the error
    * code, or there is a newer library version etc).
    *
+   * <p>On Windows only LMDB's own (negative) codes are described reliably: LMDB formats system
+   * messages there into a stack buffer that does not outlive the native call.
+   *
    * @param err the error code returned from LMDB
    * @return the description
    */
