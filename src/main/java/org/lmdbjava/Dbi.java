@@ -56,6 +56,8 @@ public final class Dbi<T> {
   private final Comparator<T> comparator;
   // Whether keys are in LMDB's default order, which prefix ranges rely on
   private final boolean defaultKeyOrder;
+  // Whether keys are native-order integers, which the long key overloads rely on
+  private final boolean integerKey;
   private final Env<T> env;
   private final byte[] name;
   private final int handle;
@@ -104,10 +106,9 @@ public final class Dbi<T> {
     final List<DbiFlags> storedFlags = storedFlags(txn);
     this.comparator =
         comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    this.integerKey = storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
     this.defaultKeyOrder =
-        !nativeCb
-            && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
-            && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+        !nativeCb && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY) && !this.integerKey;
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final ComparatorCallback callback = createCallbackComparator(proxy);
@@ -119,6 +120,26 @@ public final class Dbi<T> {
   private void checkTxn(final Txn<T> txn) {
     txn.checkReady();
     txn.checkEnv(env);
+  }
+
+  boolean isIntegerKey() {
+    return integerKey;
+  }
+
+  /**
+   * LMDB does not validate key sizes for {@link DbiFlags#MDB_INTEGERKEY}, so a long key given to a
+   * database that orders keys as bytes is stored and compared wrongly rather than rejected. This
+   * check is therefore always made, regardless of {@link Env#SHOULD_CHECK}.
+   */
+  static void checkIntegerKey(final boolean integerKey, final Object dbi) {
+    if (!integerKey) {
+      throw new IllegalStateException(
+          "Long keys require " + DbiFlags.MDB_INTEGERKEY + ", which " + dbi + " does not have");
+    }
+  }
+
+  private void checkIntegerKey() {
+    checkIntegerKey(integerKey, this);
   }
 
   private static void checkNoNul(final byte[] name) {
@@ -217,7 +238,65 @@ public final class Dbi<T> {
     }
 
     final Pointer transientKey = txn.kv().keyIn(key);
+    final boolean deleted = deleteKeySet(txn, val);
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return deleted;
+  }
 
+  /**
+   * Starts a new read-write transaction and deletes the native-order integer key.
+   *
+   * @param key key to delete from the database
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #delete(org.lmdbjava.Txn, long, java.lang.Object)
+   */
+  public boolean delete(final long key) {
+    try (Txn<T> txn = env.txnWrite()) {
+      final boolean ret = delete(txn, key);
+      txn.commit();
+      return ret;
+    }
+  }
+
+  /**
+   * Deletes the native-order integer key using the passed transaction.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to delete from the database
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #delete(org.lmdbjava.Txn, long, java.lang.Object)
+   */
+  public boolean delete(final Txn<T> txn, final long key) {
+    return delete(txn, key, null);
+  }
+
+  /**
+   * Removes key/data pairs from the database, for a key held in a {@link DbiFlags#MDB_INTEGERKEY}
+   * database as a native-order integer.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to delete from the database
+   * @param val value to delete from the database (null permitted)
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #delete(org.lmdbjava.Txn, java.lang.Object, java.lang.Object)
+   */
+  public boolean delete(final Txn<T> txn, final long key, final T val) {
+    checkIntegerKey();
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+    }
+    txn.kv().keyIn(key);
+    return deleteKeySet(txn, val);
+  }
+
+  /** Deletes using whatever key is already set on the transaction's <code>MDB_val</code>. */
+  private boolean deleteKeySet(final Txn<T> txn, final T val) {
     Pointer data = null;
     Pointer transientVal = null;
     if (val != null) {
@@ -229,9 +308,7 @@ public final class Dbi<T> {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
   }
@@ -291,15 +368,43 @@ public final class Dbi<T> {
       checkTxn(txn);
     }
     final Pointer transientKey = txn.kv().keyIn(key);
+    final T result = getKeySet(txn);
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return result;
+  }
+
+  /**
+   * Get items from a database by a key held as a native-order integer, moving the {@link Txn#val()}
+   * to the value.
+   *
+   * <p>Behaves as {@link #get(org.lmdbjava.Txn, java.lang.Object)}, but takes the key as a
+   * primitive, so no buffer need be allocated or encoded by the caller.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param key key to search for in the database
+   * @return the data or null if not found
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   */
+  public T get(final Txn<T> txn, final long key) {
+    checkIntegerKey();
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      env.checkNotClosed();
+      checkTxn(txn);
+    }
+    txn.kv().keyIn(key);
+    return getKeySet(txn);
+  }
+
+  /** Gets using whatever key is already set on the transaction's <code>MDB_val</code>. */
+  private T getKeySet(final Txn<T> txn) {
     final int rc = LIB.mdb_get(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal());
     if (rc == MDB_NOTFOUND) {
       return null;
     }
     checkRc(rc);
-    final T result = txn.kv().valOut(); // marked as out in LMDB C docs
-    ReferenceUtil.reachabilityFence0(transientKey);
-    ReferenceUtil.reachabilityFence0(key);
-    return result;
+    return txn.kv().valOut(); // marked as out in LMDB C docs
   }
 
   /**
@@ -534,7 +639,7 @@ public final class Dbi<T> {
       kv.close();
       throw e;
     }
-    return new Cursor<>(cursorSlot.getAddress(0), txn, env, kv);
+    return new Cursor<>(cursorSlot.getAddress(0), txn, env, kv, integerKey);
   }
 
   /**
@@ -615,8 +720,80 @@ public final class Dbi<T> {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = txn.kv().keyIn(key);
+    final boolean stored = putKeySet(txn, val, flags);
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return stored;
+  }
+
+  /**
+   * Starts a new read-write transaction and puts the key/data pair, for a key held as a
+   * native-order integer.
+   *
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #put(Txn, long, Object, PutFlagSet)
+   */
+  public void put(final long key, final T val) {
+    try (Txn<T> txn = env.txnWrite()) {
+      put(txn, key, val, PutFlagSet.EMPTY);
+      txn.commit();
+    }
+  }
+
+  /**
+   * Store a key/value pair in the database, for a key held as a native-order integer.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #put(Txn, long, Object, PutFlagSet)
+   */
+  public boolean put(final Txn<T> txn, final long key, final T val) {
+    return put(txn, key, val, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Store a key/value pair in the database, for a key held in a {@link DbiFlags#MDB_INTEGERKEY}
+   * database as a native-order integer.
+   *
+   * <p>Behaves as {@link #put(Txn, Object, Object, PutFlagSet)}, but takes the key as a primitive,
+   * so no buffer need be allocated or encoded by the caller. Note that LMDB compares integer keys
+   * as <strong>unsigned</strong>, so negative keys sort after positive ones, and {@link
+   * PutFlags#MDB_APPEND} requires keys ascending in that unsigned order.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @param flags Special options for this operation (may be null).
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean put(final Txn<T> txn, final long key, final T val, final PutFlagSet flags) {
+    checkIntegerKey();
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      requireNonNull(val);
+      env.checkNotClosed();
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
+    }
+    txn.kv().keyIn(key);
+    return putKeySet(txn, val, flags);
+  }
+
+  /** Puts using whatever key is already set on the transaction's <code>MDB_val</code>. */
+  private boolean putKeySet(final Txn<T> txn, final T val, final PutFlagSet flags) {
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
@@ -634,9 +811,7 @@ public final class Dbi<T> {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
   }
@@ -665,14 +840,44 @@ public final class Dbi<T> {
       txn.checkWritesAllowed();
     }
     final Pointer transientKey = txn.kv().keyIn(key);
+    final T reserved = reserveKeySet(txn, size, op);
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return reserved;
+  }
+
+  /**
+   * Reserve space for data of the given size, for a key held in a {@link DbiFlags#MDB_INTEGERKEY}
+   * database as a native-order integer.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param size size of the value to be stored in the database
+   * @param op options for this operation
+   * @return a buffer that can be used to modify the value
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #reserve(org.lmdbjava.Txn, java.lang.Object, int, org.lmdbjava.PutFlags...)
+   */
+  public T reserve(final Txn<T> txn, final long key, final int size, final PutFlags... op) {
+    checkIntegerKey();
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      env.checkNotClosed();
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+    }
+    txn.kv().keyIn(key);
+    return reserveKeySet(txn, size, op);
+  }
+
+  /** Reserves using whatever key is already set on the transaction's <code>MDB_val</code>. */
+  private T reserveKeySet(final Txn<T> txn, final int size, final PutFlags... op) {
     final Pointer transientVal = txn.kv().valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
     checkRc(
         LIB.mdb_put(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
     txn.kv().valOut(); // marked as in,out in LMDB C docs
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(key);
     return txn.val();
   }
 

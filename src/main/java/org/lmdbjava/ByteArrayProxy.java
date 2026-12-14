@@ -121,6 +121,27 @@ public final class ByteArrayProxy extends BufferProxy<byte[]> {
   }
 
   @Override
+  public byte[] fromLong(final long value) {
+    final boolean littleEndian = ByteOrder.nativeOrder() == LITTLE_ENDIAN;
+    final byte[] bytes = new byte[Long.BYTES];
+    for (int i = 0; i < Long.BYTES; i++) {
+      final int index = littleEndian ? i : Long.BYTES - 1 - i;
+      bytes[index] = (byte) (value >>> (i * Byte.SIZE));
+    }
+    return bytes;
+  }
+
+  @Override
+  public long toLong(final byte[] buffer) {
+    requireNonNull(buffer);
+    if (buffer.length != Long.BYTES) {
+      throw new IllegalArgumentException(
+          "Buffer holds " + buffer.length + " bytes, so it is not a long");
+    }
+    return nativeValue(buffer);
+  }
+
+  @Override
   public Comparator<byte[]> getComparator(final DbiFlagSet dbiFlagSet) {
     requireForwardKeyOrder(dbiFlagSet);
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {

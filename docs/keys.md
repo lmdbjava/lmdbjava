@@ -37,6 +37,44 @@ Explicitly encoding numbers using Big Endian is easy. Most buffers allow you to 
 
 LMDB has special support for "native integers". These must be the same length as `size_t` and the same byte order as the CPU. In practical terms that means a Java `long`, as LmdbJava only supports 64-bit machines. You can therefore encode a `long` directly into an LMDB key using your machine’s native byte order (which is most likely Little Endian). To use this approach, create the `Dbi` with `DbiFlags.MDB_INTEGERKEY`. Note the resulting database can only be used on a machine of the same Endianness. However the resulting database will be more space efficient, as the keys are fixed-length.
 
+## Primitive `long` keys
+
+Rather than encoding the `long` into a buffer yourself, `Dbi` and `Cursor` accept a primitive `long` key directly:
+
+```java
+Dbi<ByteBuffer> dbi = env.createDbi()
+    .setDbName("visits")
+    .withDefaultComparator()
+    .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
+    .open();
+
+dbi.put(txn, 42L, value);
+ByteBuffer value = dbi.get(txn, 42L);
+dbi.delete(txn, 42L);
+
+try (Cursor<ByteBuffer> cursor = dbi.openCursor(txn)) {
+  cursor.get(42L, GetOp.MDB_SET_RANGE);
+  long key = cursor.keyAsLong();
+}
+```
+
+These overloads write the key straight into the native memory LMDB reads, so they work with every `BufferProxy`, including your own: the key never becomes a buffer. They throw `IllegalStateException` if the database does not have `MDB_INTEGERKEY`, because LMDB performs no key size validation of its own and would otherwise store and compare such a key incorrectly.
+
+`KeyRange` bounds are still buffers, as a range is not tied to a database. Use `BufferProxy.fromLong(long)` to make one of the right type, and `BufferProxy.toLong(T)` to read one back:
+
+```java
+BufferProxy<ByteBuffer> proxy = env.getProxy();
+KeyRange<ByteBuffer> range = KeyRange.closed(proxy.fromLong(100L), proxy.fromLong(200L));
+```
+
+These overloads exist for convenience and safety, not speed. They perform the same as encoding the key into a reused buffer yourself, because the cost of a lookup is dominated by the call into LMDB rather than by writing 8 bytes. They are substantially faster than allocating a buffer per call, which is the pattern they are most likely to replace, and they allocate nothing.
+
+Three things are worth knowing before using integer keys:
+
+* **LMDB compares integer keys as unsigned.** A negative `long` sorts *after* every positive one, so `-1L` is the largest possible key and `0L` the smallest. This also governs `PutFlags.MDB_APPEND`, which requires keys ascending in that unsigned order; appending `long`s that ascend in Java's signed order will stop working as soon as they cross zero.
+* **`MDB_INTEGERKEY` databases may hold 4-byte keys instead of 8-byte ones.** The flag does not record which, and LMDB does not check, so writing `long` keys into a database already populated with `int` keys silently corrupts its ordering. The `long` overloads always write 8 bytes; `Cursor.keyAsLong()` throws if the key it is positioned on is not 8 bytes.
+* **`MDB_INTEGERDUP` is about values, not keys.** In a `MDB_DUPSORT` database, `MDB_INTEGERKEY` orders the keys while `MDB_INTEGERDUP` orders the duplicate values stored under each key. Only `MDB_INTEGERKEY` affects the `long` key overloads.
+
 Finally, you can use a custom comparator. These are specified when using `Env.openDbi(String, Comparator)`. The custom comparator will be invoked whenever LMDB needs to determine where to place the key relative to other keys in the `Dbi`. You can therefore decode the presented keys in whatever manner you wish and control the resulting order. Be aware that there is an overhead for LMDB to call from C back into Java to invoke the `Comparator`.
 
 # Multi-Part Keys

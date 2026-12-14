@@ -38,6 +38,10 @@ final class KeyVal<T> implements AutoCloseable {
   private final BufferProxy<T> proxy;
   private final Pointer ptrArray;
   private final Pointer ptrKey;
+  // Held so jnr-ffi keeps the scratch alive; the long key path works from its address
+  private final Pointer ptrKeyLong;
+  private final long ptrKeyAddress;
+  private final long ptrKeyLongAddress;
   private final Pointer ptrVal;
   private T v;
   private Pointer valCopy;
@@ -48,6 +52,9 @@ final class KeyVal<T> implements AutoCloseable {
     this.k = proxy.allocate();
     this.v = proxy.allocate();
     ptrKey = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
+    ptrKeyLong = LongKeys.allocateScratch();
+    ptrKeyAddress = ptrKey.address();
+    ptrKeyLongAddress = ptrKeyLong.address();
     ptrArray = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE * 2, false);
     ptrVal = ptrArray.slice(0, MDB_VAL_STRUCT_SIZE);
     clearPointers();
@@ -89,9 +96,24 @@ final class KeyVal<T> implements AutoCloseable {
     return keyCopy;
   }
 
+  /**
+   * Set the key to a primitive long. The scratch memory it points at belongs to this {@link KeyVal}
+   * and outlives the native call, so callers need no reachability fence.
+   *
+   * @param key the key to pass to LMDB
+   */
+  void keyIn(final long key) {
+    keyCopy = null;
+    LongKeys.INSTANCE.keyIn(key, ptrKeyLongAddress, ptrKeyAddress);
+  }
+
   T keyOut() {
     k = proxy.out(k, ptrKey);
     return k;
+  }
+
+  long keyOutLong() {
+    return LongKeys.INSTANCE.keyOut(ptrKeyAddress);
   }
 
   Pointer pointerKey() {

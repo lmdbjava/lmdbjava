@@ -54,13 +54,20 @@ public final class Cursor<T> implements AutoCloseable {
   private final long ptrCursor;
   private Txn<T> txn;
   private final Env<T> env;
+  private final boolean integerKey;
 
-  Cursor(final long ptr, final Txn<T> txn, final Env<T> env, final KeyVal<T> kv) {
+  Cursor(
+      final long ptr,
+      final Txn<T> txn,
+      final Env<T> env,
+      final KeyVal<T> kv,
+      final boolean integerKey) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.txn = txn;
     this.kv = kv;
     this.env = env;
+    this.integerKey = integerKey;
   }
 
   /**
@@ -176,22 +183,35 @@ public final class Cursor<T> implements AutoCloseable {
     }
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(data);
-
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
-
-    if (rc == MDB_NOTFOUND) {
-      return false;
-    }
-
-    checkRc(rc);
-    kv.keyOut();
-    kv.valOut();
+    final boolean found = cursorGet(op.getCode());
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(kv.key());
-    ReferenceUtil.reachabilityFence0(kv.val());
     ReferenceUtil.reachabilityFence0(key);
-    return true;
+    return found;
+  }
+
+  /**
+   * Reposition the key/value buffers based on the passed native-order integer key and operation.
+   *
+   * @param key to search for
+   * @param data to search for
+   * @param op options for this operation
+   * @return false if key not found
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean get(final long key, final T data, final SeekOp op) {
+    Dbi.checkIntegerKey(integerKey, this);
+    if (SHOULD_CHECK) {
+      requireNonNull(op);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+    }
+    kv.keyIn(key);
+    final Pointer transientVal = kv.valIn(data);
+    final boolean found = cursorGet(op.getCode());
+    ReferenceUtil.reachabilityFence0(transientVal);
+    return found;
   }
 
   /**
@@ -210,8 +230,35 @@ public final class Cursor<T> implements AutoCloseable {
       txn.checkReady();
     }
     final Pointer transientKey = kv.keyIn(key);
+    final boolean found = cursorGet(op.getCode());
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return found;
+  }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+  /**
+   * Reposition the key/value buffers based on the passed native-order integer key and operation.
+   *
+   * @param key to search for
+   * @param op options for this operation
+   * @return false if key not found
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean get(final long key, final GetOp op) {
+    Dbi.checkIntegerKey(integerKey, this);
+    if (SHOULD_CHECK) {
+      requireNonNull(op);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+    }
+    kv.keyIn(key);
+    return cursorGet(op.getCode());
+  }
+
+  /** Runs the cursor operation against whatever is already set on the <code>MDB_val</code>s. */
+  private boolean cursorGet(final int opCode) {
+    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), opCode);
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -220,10 +267,8 @@ public final class Cursor<T> implements AutoCloseable {
     checkRc(rc);
     kv.keyOut();
     kv.valOut();
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(kv.key());
     ReferenceUtil.reachabilityFence0(kv.val());
-    ReferenceUtil.reachabilityFence0(key);
     return true;
   }
 
@@ -234,6 +279,18 @@ public final class Cursor<T> implements AutoCloseable {
    */
   public T key() {
     return kv.key();
+  }
+
+  /**
+   * Obtain the key as a native-order integer.
+   *
+   * @return the key that the cursor is located at
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY},
+   *     or the key the cursor is located at is not 8 bytes long
+   */
+  public long keyAsLong() {
+    Dbi.checkIntegerKey(integerKey, this);
+    return kv.keyOutLong();
   }
 
   KeyVal<T> keyVal() {
@@ -326,8 +383,64 @@ public final class Cursor<T> implements AutoCloseable {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientKey = kv.keyIn(key);
+    final boolean stored = cursorPut(val, flags);
+    ReferenceUtil.reachabilityFence0(transientKey);
+    ReferenceUtil.reachabilityFence0(key);
+    return stored;
+  }
+
+  /**
+   * Store by cursor, for a key held as a native-order integer.
+   *
+   * @param key key to store
+   * @param val data to store
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   * @see #put(long, Object, PutFlagSet)
+   */
+  public boolean put(final long key, final T val) {
+    return put(key, val, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Store by cursor, for a key held in a {@link DbiFlags#MDB_INTEGERKEY} database as a native-order
+   * integer.
+   *
+   * <p>Behaves as {@link #put(Object, Object, PutFlagSet)}, but takes the key as a primitive, so no
+   * buffer need be allocated or encoded by the caller. Note that LMDB compares integer keys as
+   * <strong>unsigned</strong>, so negative keys sort after positive ones.
+   *
+   * @param key key to store
+   * @param val data to store
+   * @param flags options for this operation (may be null)
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean put(final long key, final T val, final PutFlagSet flags) {
+    Dbi.checkIntegerKey(integerKey, this);
+    if (SHOULD_CHECK) {
+      requireNonNull(val);
+      env.checkNotClosed();
+      checkNotClosed();
+      txn.checkReady();
+      txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
+      }
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
+    }
+    kv.keyIn(key);
+    return cursorPut(val, flags);
+  }
+
+  /** Puts using whatever key is already set on the <code>MDB_val</code>. */
+  private boolean cursorPut(final T val, final PutFlagSet flags) {
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final Pointer transientVal = kv.valIn(val);
     final int rc =
         LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
@@ -340,9 +453,7 @@ public final class Cursor<T> implements AutoCloseable {
       return false;
     }
     checkRc(rc);
-    ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(transientVal);
-    ReferenceUtil.reachabilityFence0(key);
     ReferenceUtil.reachabilityFence0(val);
     return true;
   }

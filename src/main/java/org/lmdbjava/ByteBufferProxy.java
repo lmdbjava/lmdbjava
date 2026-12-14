@@ -244,6 +244,23 @@ public final class ByteBufferProxy {
     }
 
     @Override
+    public ByteBuffer fromLong(final long value) {
+      final ByteBuffer buffer = allocateDirect(Long.BYTES).order(NATIVE_ORDER);
+      buffer.putLong(0, value);
+      return buffer;
+    }
+
+    @Override
+    public long toLong(final ByteBuffer buffer) {
+      requireNonNull(buffer);
+      if (buffer.remaining() != Long.BYTES) {
+        throw new IllegalArgumentException(
+            "Buffer holds " + buffer.remaining() + " bytes, so it is not a long");
+      }
+      return nativeLong(buffer);
+    }
+
+    @Override
     protected final void deallocate(final ByteBuffer buff) {
       buff.order(BIG_ENDIAN);
       final ArrayDeque<ByteBuffer> queue = BUFFERS.get();

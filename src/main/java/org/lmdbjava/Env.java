@@ -309,7 +309,7 @@ public final class Env<T> implements AutoCloseable {
       final Pointer cursorSlot = outSlot();
       checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorSlot));
       try (final Cursor<T> cursor =
-          new Cursor<>(cursorSlot.getAddress(0), readTxn, this, readTxn.newKeyVal())) {
+          new Cursor<>(cursorSlot.getAddress(0), readTxn, this, readTxn.newKeyVal(), false)) {
         if (!cursor.first()) {
           return Collections.emptyList();
         }
@@ -435,6 +435,19 @@ public final class Env<T> implements AutoCloseable {
    */
   public DbiBuilder<T> createDbi() {
     return new DbiBuilder<>(this, proxy, readOnly);
+  }
+
+  /**
+   * Returns the {@link BufferProxy} this environment was created with.
+   *
+   * <p>Useful for building buffers this environment can use without having to keep a reference to
+   * the proxy, such as {@link BufferProxy#fromLong(long)} for {@link KeyRange} bounds on a {@link
+   * DbiFlags#MDB_INTEGERKEY} database.
+   *
+   * @return the proxy (never null)
+   */
+  public BufferProxy<T> getProxy() {
+    return proxy;
   }
 
   /**
