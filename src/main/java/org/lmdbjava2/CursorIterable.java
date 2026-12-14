@@ -169,8 +169,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   }
 
   private void closeCursorAndComparator() {
-    cursor.close();
-    rangeComparator.close();
+    try {
+      cursor.close();
+    } finally {
+      rangeComparator.close();
+    }
   }
 
   /**

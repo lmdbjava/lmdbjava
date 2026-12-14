@@ -511,7 +511,7 @@ public final class Dbi {
 
   /**
    * Opens a cursor. A read-write transaction's cursor may be closed before or after the transaction
-   * ends.
+   * ends; a read-only transaction's cursor must be closed before it, see {@link Cursor#close()}.
    *
    * @param txn transaction
    * @return the cursor

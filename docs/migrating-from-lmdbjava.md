@@ -159,6 +159,8 @@ To keep one result while finding another, find each through its own cursor: `db.
 
 The lifetime rules are LmdbJava's: a key or value read from LMDB is valid until the transaction ends, or until the next write in a write transaction. Copy what must outlive that with `copyVal(byte[], int)`, `copyVal(MemorySegment, long)` or `val().toArray(JAVA_BYTE)`. With checks enabled, using a closed transaction or cursor throws; with them disabled, reading stale memory may crash the JVM, as it could with LmdbJava.
 
+Close a read-only transaction's cursors and `CursorIterable`s before the transaction commits or closes, as try-with-resources does when they are opened inside its block. LMDB 1.x reads the freed transaction when a read-only cursor is closed after it ([ITS#10791](https://bugs.openldap.org/show_bug.cgi?id=10791)), so on every LMDB version such a close throws `Cursor.TxnEndedException`. LmdbJava's master throws an `LmdbException` in the same case. Closing one while the transaction is reset is fine.
+
 ### Iterating
 
 `Dbi.stream` is gone. Each entry of an iteration is a view that the next entry replaces, and a `Stream` encourages code (collecting, sorting, `parallel()`) that holds entries past that point. Use a loop or a callback:

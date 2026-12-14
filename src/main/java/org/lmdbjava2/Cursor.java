@@ -97,17 +97,31 @@ public final class Cursor extends Entry implements AutoCloseable {
   }
 
   /**
-   * Closes this cursor and gives its slots back. A read-write transaction's cursor may be closed
-   * before or after the transaction ends. Closing it again does nothing.
+   * Closes this cursor and gives its slots back. Closing it again does nothing.
+   *
+   * <p>A read-write transaction's cursor may be closed before or after the transaction ends. A
+   * read-only transaction's cursor must be closed before the transaction commits or is closed,
+   * though it may be closed while the transaction is reset. LMDB 0.9 allows a later close, but LMDB
+   * 1.x then reads the freed transaction (ITS#10791), so on every version a later close throws
+   * {@link TxnEndedException}. The cursor is then closed, but LMDB's small allocation for it is not
+   * freed.
+   *
+   * @throws TxnEndedException if this is a read-only cursor whose transaction has ended
    */
   @Override
   public void close() {
     if (closed) {
       return;
     }
-    // LMDB does not track read-only cursors, so freeing one touches only the cursor itself and is
-    // safe after its transaction or environment has closed
-    if (!txn.isReadOnly()) {
+    if (txn.isReadOnly()) {
+      final Txn.State state = txn.getState();
+      if (state == Txn.State.DONE || state == Txn.State.RELEASED) {
+        // LMDB freed the transaction, and LMDB 1.x reads it in mdb_cursor_close (ITS#10791)
+        closed = true;
+        env.slots().give(block);
+        throw new TxnEndedException();
+      }
+    } else {
       if (txn.getState() != Txn.State.READY) {
         // LMDB freed a write cursor when its transaction committed or aborted, so this cursor has
         // nothing left to free: closing it after the commit, as try-with-resources does, is fine
@@ -546,6 +560,21 @@ public final class Cursor extends Entry implements AutoCloseable {
     /** Creates a new instance. */
     public ClosedException() {
       super("Cursor has already been closed");
+    }
+  }
+
+  /**
+   * A read-only cursor was closed after its transaction committed or was closed, which LMDB 1.x
+   * cannot do safely (ITS#10791). Close read-only cursors, and the iterables that hold them, before
+   * their transaction.
+   */
+  public static final class TxnEndedException extends LmdbException {
+
+    private static final long serialVersionUID = 1L;
+
+    /** Creates a new instance. */
+    public TxnEndedException() {
+      super("A read-only Cursor must be closed before its Txn commits or closes (ITS#10791)");
     }
   }
 

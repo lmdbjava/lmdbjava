@@ -81,14 +81,50 @@ public final class CursorTest {
   }
 
   @Test
-  void readOnlyCursorClosesAfterEnvClosed() {
+  void readOnlyCursorCloseAfterTxnClosedThrowsOnce() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
     final Txn txn = env.txnRead();
     final Cursor cursor = db.openCursor(txn);
+    cursor.first();
     txn.close();
-    env.close();
-    cursor.close();
+    assertThatThrownBy(cursor::close).isInstanceOf(Cursor.TxnEndedException.class);
+    // The cursor is closed and its slots are back, so a second close does nothing
+    assertThatCode(cursor::close).doesNotThrowAnyException();
+    assertThatThrownBy(cursor::first).isInstanceOf(ClosedException.class);
+  }
+
+  @Test
+  void readOnlyCursorCloseAfterTxnCommittedThrows() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn txn = env.txnRead()) {
+      final Cursor cursor = db.openCursor(txn);
+      txn.commit();
+      assertThatThrownBy(cursor::close).isInstanceOf(Cursor.TxnEndedException.class);
+    }
+  }
+
+  @Test
+  void readOnlyCursorClosesWhileTxnReset() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn txn = env.txnRead()) {
+      final Cursor cursor = db.openCursor(txn);
+      txn.reset();
+      assertThatCode(cursor::close).doesNotThrowAnyException();
+    }
+  }
+
+  @Test
+  void iterableClosedAfterReadTxnThrowsAndReleasesEverything() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Txn txn = env.txnRead();
+    final CursorIterable iterable = db.iterate(txn);
+    txn.close();
+    assertThatThrownBy(iterable::close).isInstanceOf(Cursor.TxnEndedException.class);
+    assertThatCode(iterable::close).doesNotThrowAnyException();
   }
 
   @Test
@@ -518,12 +554,12 @@ public final class CursorTest {
       txn.commit();
     }
 
+    // Renewing after the first transaction ended is safe, but the close must come before the end
     try (Txn txn = env.txnRead()) {
       c.renew(txn);
+      c.close();
       txn.commit();
     }
-
-    c.close();
   }
 
   @Test
