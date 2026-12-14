@@ -170,8 +170,9 @@ public final class Env implements AutoCloseable {
    * Closes this environment, after which no transaction, cursor or value from it may be used.
    *
    * <p>With checks enabled, throws {@link EnvInUseException} if a transaction is still open. An
-   * arena the environment created is closed too; one passed to {@link Builder#arena(Arena)} is not,
-   * and the caller closes it after this.
+   * arena the environment created is closed too, freeing the slots its cursors and entries read, so
+   * reading any of them afterwards may crash the JVM; one passed to {@link Builder#arena(Arena)} is
+   * not, and the caller closes it after this.
    */
   @Override
   public synchronized void close() {
@@ -537,6 +538,13 @@ public final class Env implements AutoCloseable {
       @SuppressWarnings("unchecked")
       final Comparator<MemorySegment> earlier = (Comparator<MemorySegment>) existing;
       return earlier;
+    }
+  }
+
+  /** Puts back the callback comparator LMDB still calls, after setting another one failed. */
+  void restoreDbiCallback(final byte[] name, final Comparator<MemorySegment> callback) {
+    synchronized (dbiComparators) {
+      dbiComparators.put(dbiKey(name), callback);
     }
   }
 

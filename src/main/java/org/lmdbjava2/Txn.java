@@ -139,7 +139,8 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     checkReady();
-    end();
+    // LMDB commits an open child into this transaction first, so its handles become this one's
+    end(true);
     try {
       final int rc = Library.mdb_txn_commit(ptr);
       if (rc != 0) {
@@ -260,14 +261,28 @@ public final class Txn implements AutoCloseable {
   }
 
   private void end() {
+    end(false);
+  }
+
+  /**
+   * Marks this transaction and any open child done. When this transaction is about to commit, LMDB
+   * commits the open child into it, so the child's opened databases become this one's; otherwise
+   * LMDB aborts the child and closes them.
+   */
+  private void end(final boolean committing) {
     state = DONE;
     // An ended transaction never uses its slots, so they go back now: a transaction that is
     // committed or aborted but never closed, or a child ended with its parent, holds nothing
     giveBack();
     final Txn open = child;
     if (open != null) {
-      open.end();
-      open.forgetOpenedDbis();
+      open.end(committing);
+      if (!committing) {
+        open.forgetOpenedDbis();
+      } else if (open.openedDbis != null) {
+        openedDbis(open.openedDbis);
+        open.openedDbis = null;
+      }
       open.release();
     }
     if (parent != null && parent.child == this) {

@@ -16,6 +16,7 @@
 package org.lmdbjava2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava2.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava2.TestUtils.bb;
 import static org.lmdbjava2.TestUtils.getInt;
@@ -24,6 +25,7 @@ import static org.lmdbjava2.TestUtils.getString;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -170,6 +172,43 @@ class DbiBuilderTest {
           assertThat(dbi.listFlags(readTxn))
               .containsExactlyInAnyOrder(DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_REVERSEKEY);
         });
+  }
+
+  @Test
+  public void eachStageKeepsItsName() {
+    final DbiBuilder builder = env.dbiBuilder();
+    final DbiBuilder.Stage3 stage = builder.name("foo").defaultComparator();
+    builder.name("bar");
+    stage.flags(DbiFlags.MDB_CREATE).open();
+    assertThat(env.getDbiNames()).hasSize(1);
+    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
+  }
+
+  @Test
+  public void callbackOpenedInAChildSurvivesItsParentsCommit() {
+    final Comparator<MemorySegment> lexical = KeyComparators.getComparator();
+    try (Txn parent = env.txnWrite()) {
+      final Txn child = env.txn(parent);
+      env.dbiBuilder()
+          .name("foo")
+          .callbackComparator(ignored -> lexical)
+          .flags(DbiFlags.MDB_CREATE)
+          .txn(child)
+          .open();
+      // Commits the open child into the parent, so LMDB keeps the handle and its comparator
+      parent.commit();
+    }
+    // A later Dbi on the database must take the callback comparator LMDB still calls
+    final Dbi again = env.dbiBuilder().name("foo").defaultComparator().open();
+    assertThat(again.critical()).isFalse();
+  }
+
+  @Test
+  public void flagSetsRefuseNullFlags() {
+    assertThatThrownBy(() -> DbiFlagSet.of(DbiFlags.MDB_CREATE, null))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> DbiFlagSet.of(Arrays.asList(DbiFlags.MDB_CREATE, null)))
+        .isInstanceOf(NullPointerException.class);
   }
 
   private void assertPutAndGet(Dbi dbi) {

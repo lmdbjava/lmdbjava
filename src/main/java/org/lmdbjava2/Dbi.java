@@ -152,9 +152,11 @@ public final class Dbi {
         checkRc(Library.mdb_set_compare(txn.pointer(), handle, stub));
       } catch (final RuntimeException | Error e) {
         // LMDB does not call this comparator, so later opens must not take it. If an earlier
-        // callback comparator was already set, LMDB still calls that one, so its entry stays.
+        // callback comparator was already set, LMDB still calls that one, so it goes back.
         if (inherited == null) {
           env.unregisterDbi(this.name);
+        } else {
+          env.restoreDbiCallback(this.name, inherited);
         }
         throw e;
       }
