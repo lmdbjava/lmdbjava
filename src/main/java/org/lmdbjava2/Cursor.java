@@ -53,6 +53,9 @@ import org.lmdbjava2.internal.SlotPool;
  */
 public final class Cursor extends Entry implements AutoCloseable {
 
+  // LMDB 0.9 frees a read-only cursor without touching its ended transaction; 1.x does not
+  private static final boolean LATE_CLOSE_IS_SAFE = Meta.version().major == 0;
+
   private boolean closed;
   private final boolean critical;
   private final SlotPool.Block block;
@@ -103,8 +106,8 @@ public final class Cursor extends Entry implements AutoCloseable {
    * read-only transaction's cursor must be closed before the transaction commits or is closed,
    * though it may be closed while the transaction is reset. LMDB 0.9 allows a later close, but LMDB
    * 1.x then reads the freed transaction (ITS#10791), so on every version a later close throws
-   * {@link TxnEndedException}. The cursor is then closed, but LMDB's small allocation for it is not
-   * freed.
+   * {@link TxnEndedException}. The cursor is then closed; with LMDB 1.x its small native allocation
+   * is not freed.
    *
    * @throws TxnEndedException if this is a read-only cursor whose transaction has ended
    */
@@ -117,6 +120,9 @@ public final class Cursor extends Entry implements AutoCloseable {
       final Txn.State state = txn.getState();
       if (state == Txn.State.DONE || state == Txn.State.RELEASED) {
         // LMDB freed the transaction, and LMDB 1.x reads it in mdb_cursor_close (ITS#10791)
+        if (LATE_CLOSE_IS_SAFE) {
+          Library.mdb_cursor_close(ptrCursor);
+        }
         closed = true;
         env.slots().give(block);
         throw new TxnEndedException();

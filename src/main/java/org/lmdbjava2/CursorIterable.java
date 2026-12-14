@@ -36,7 +36,8 @@ import org.lmdbjava2.internal.SlotPool;
  * {@link Iterable} that creates a single {@link Iterator} over a {@link Cursor}, as a {@link
  * KeyRange} specifies.
  *
- * <p>An instance opens and closes its own cursor, so it must be closed.
+ * <p>An instance opens and closes its own cursor, so it must be closed. In a read-only transaction
+ * it must be closed before the transaction commits or closes, as {@link Cursor#close()} explains.
  */
 public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
 
@@ -99,7 +100,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     try {
       this.rangeComparator = rangeComparator(cursor);
     } catch (final RuntimeException | Error e) {
-      cursor.close();
+      closeAfterFailure(cursor, e);
       throw e;
     }
   }
@@ -142,6 +143,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     return threshold;
   }
 
+  /**
+   * Closes the iterable's cursors. Closing it again does nothing.
+   *
+   * @throws Cursor.TxnEndedException if the transaction is read-only and has ended
+   */
   @Override
   public void close() {
     RuntimeException failure = null;
@@ -165,6 +171,15 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
     if (failure != null) {
       throw failure;
+    }
+  }
+
+  /** Closes a cursor while {@code failure} propagates, keeping any close failure as suppressed. */
+  private static void closeAfterFailure(final Cursor c, final Throwable failure) {
+    try {
+      c.close();
+    } catch (final RuntimeException e) {
+      failure.addSuppressed(e);
     }
   }
 
@@ -340,7 +355,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
         }
         address = found ? c.keyAddress() : 0;
       } catch (final RuntimeException | Error e) {
-        c.close();
+        closeAfterFailure(c, e);
         throw e;
       }
       stopCursor = c;

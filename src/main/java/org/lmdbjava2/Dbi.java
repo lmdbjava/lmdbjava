@@ -440,7 +440,8 @@ public final class Dbi {
    * Iterates the database from the first entry forwards.
    *
    * @param txn transaction
-   * @return the iterable, which must be closed
+   * @return the iterable, which must be closed, and in a read-only transaction before the
+   *     transaction commits or closes
    */
   public CursorIterable iterate(final Txn txn) {
     return iterate(txn, KeyRange.all());
@@ -456,7 +457,8 @@ public final class Dbi {
    *
    * @param txn transaction
    * @param range range of keys
-   * @return the iterable, which must be closed
+   * @return the iterable, which must be closed, and in a read-only transaction before the
+   *     transaction commits or closes
    * @throws IllegalArgumentException if the range is a prefix range and this database does not use
    *     LMDB's default key order: it has {@link DbiFlags#MDB_REVERSEKEY} or {@link
    *     DbiFlags#MDB_INTEGERKEY}, or a callback comparator.
