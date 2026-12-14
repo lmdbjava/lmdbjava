@@ -75,10 +75,12 @@ public final class Env<T> implements AutoCloseable {
    * instead.
    *
    * <ul>
-   *   <li>Not set: 32.
+   *   <li>Not set: 32, or 128 for a prefix range.
    *   <li>0: off for every range, whatever a range sets; a deployment-time off switch.
    *   <li>N &gt; 0: the default for every range. A range can set its own value, including 0 for
-   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
+   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}. A prefix range compares
+   *       four times as many, as testing an entry for a prefix costs less than comparing it with a
+   *       stop key, so it needs more entries left to repay finding its end.
    * </ul>
    *
    * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link

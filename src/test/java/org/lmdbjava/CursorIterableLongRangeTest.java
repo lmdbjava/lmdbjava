@@ -174,13 +174,13 @@ final class CursorIterableLongRangeTest {
   /**
    * Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
    * in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
-   * prefix covers 123 keys, each two-byte prefix 41: past the default threshold.
+   * prefix covers 390 keys, each two-byte prefix 130: past the default prefix threshold of 128.
    */
   private static List<byte[]> prefixKeys() {
     final List<byte[]> keys = new ArrayList<>();
     for (final int a : new int[] {0x00, 0x01, 0xFE, 0xFF}) {
       for (final int b : new int[] {0x00, 0x7F, 0xFF}) {
-        for (int c = 0; c <= 40; c++) {
+        for (int c = 0; c <= 129; c++) {
           keys.add(new byte[] {(byte) a, (byte) b, (byte) c});
         }
       }
@@ -351,6 +351,8 @@ final class CursorIterableLongRangeTest {
     assertThat(CursorIterable.ADDRESS_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(32);
+    assertThat(CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR)
+        .isEqualTo(128);
   }
 
   /**

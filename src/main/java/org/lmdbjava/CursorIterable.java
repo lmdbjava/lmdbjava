@@ -49,6 +49,14 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
    */
   static final int ADDRESS_THRESHOLD;
 
+  /**
+   * How many times {@link #ADDRESS_THRESHOLD} a prefix range compares before ending by address.
+   * Testing an entry for a prefix costs only a few nanoseconds more than comparing its address,
+   * against 5 to 10 for a stop key comparison, so a prefix range needs more entries left to repay
+   * the search for its end.
+   */
+  static final int PREFIX_THRESHOLD_FACTOR = 4;
+
   /** Why {@link Env#RANGE_ADDRESS_THRESHOLD_PROP} was rejected, or null if it was valid. */
   private static final IllegalArgumentException ADDRESS_THRESHOLD_ERROR;
 
@@ -208,7 +216,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     // stop key, or an empty prefix, which every key has
     private int comparisonsLeft =
         ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && hasEnd()
-            ? range.getAddressThreshold() < 0 ? ADDRESS_THRESHOLD : range.getAddressThreshold()
+            ? range.getAddressThreshold() < 0 ? defaultThreshold() : range.getAddressThreshold()
             : 0;
     // Key address of the first entry the stop test rejects, or 0 if there is none; set with
     // stopCursor
@@ -399,6 +407,13 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
       }
       return found;
+    }
+
+    /** The property's threshold, or a multiple of it for a prefix range, at most int's maximum. */
+    private int defaultThreshold() {
+      return prefixRange
+          ? (int) Math.min((long) ADDRESS_THRESHOLD * PREFIX_THRESHOLD_FACTOR, Integer.MAX_VALUE)
+          : ADDRESS_THRESHOLD;
     }
 
     /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
