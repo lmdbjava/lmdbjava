@@ -155,23 +155,6 @@ public final class DirectBufferProxy extends BufferProxy<DirectBuffer> {
   }
 
   @Override
-  public DirectBuffer fromLong(final long value) {
-    final MutableDirectBuffer buffer = new UnsafeBuffer(allocateDirect(Long.BYTES));
-    buffer.putLong(0, value, NATIVE_ORDER);
-    return buffer;
-  }
-
-  @Override
-  public long toLong(final DirectBuffer buffer) {
-    requireNonNull(buffer);
-    if (buffer.capacity() != Long.BYTES) {
-      throw new IllegalArgumentException(
-          "Buffer holds " + buffer.capacity() + " bytes, so it is not a long");
-    }
-    return buffer.getLong(0, NATIVE_ORDER);
-  }
-
-  @Override
   public Comparator<DirectBuffer> getComparator(final DbiFlagSet dbiFlagSet) {
     requireForwardKeyOrder(dbiFlagSet);
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {

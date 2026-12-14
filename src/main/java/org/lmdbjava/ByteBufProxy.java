@@ -211,30 +211,6 @@ public final class ByteBufProxy extends BufferProxy<ByteBuf> {
   }
 
   @Override
-  public ByteBuf fromLong(final long value) {
-    final ByteBuf buffer = nettyAllocator.directBuffer(Long.BYTES, Long.BYTES);
-    if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-      buffer.writeLongLE(value);
-    } else {
-      buffer.writeLong(value);
-    }
-    return buffer;
-  }
-
-  @Override
-  public long toLong(final ByteBuf buffer) {
-    requireNonNull(buffer);
-    if (buffer.readableBytes() != Long.BYTES) {
-      throw new IllegalArgumentException(
-          "Buffer holds " + buffer.readableBytes() + " bytes, so it is not a long");
-    }
-    final int index = buffer.readerIndex();
-    return ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
-        ? buffer.getLongLE(index)
-        : buffer.getLong(index);
-  }
-
-  @Override
   public Comparator<ByteBuf> getComparator(final DbiFlagSet dbiFlagSet) {
     requireForwardKeyOrder(dbiFlagSet);
     if (dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)) {

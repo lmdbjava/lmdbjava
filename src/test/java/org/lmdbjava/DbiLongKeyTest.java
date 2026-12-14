@@ -193,7 +193,7 @@ final class DbiLongKeyTest {
 
   /** Ranges still take buffers, which the proxy can mint from a long. */
   @Test
-  void keyRangesFromProxy() {
+  void keyRangesFromBufferUtils() {
     final Dbi<ByteBuffer> dbi = integerKeyDbi();
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       for (long key = 1; key <= 10; key++) {
@@ -202,12 +202,12 @@ final class DbiLongKeyTest {
       txn.commit();
     }
 
-    final BufferProxy<ByteBuffer> proxy = env.getProxy();
+    final BufferUtils<ByteBuffer> utils = BufferUtils.forBufferType(ByteBuffer.class);
     final List<Long> found = new ArrayList<>();
     try (Txn<ByteBuffer> txn = env.txnRead()) {
       dbi.forEach(
           txn,
-          closed(proxy.fromLong(3L), proxy.fromLong(6L)),
+          closed(utils.fromLong(3L), utils.fromLong(6L)),
           (key, val) -> found.add(getNativeLong(key)));
     }
     assertThat(found).containsExactly(3L, 4L, 5L, 6L);

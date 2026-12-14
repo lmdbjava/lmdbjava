@@ -60,12 +60,14 @@ try (Cursor<ByteBuffer> cursor = dbi.openCursor(txn)) {
 
 These overloads write the key straight into the native memory LMDB reads, so they work with every `BufferProxy`, including your own: the key never becomes a buffer. They throw `IllegalStateException` if the database does not have `MDB_INTEGERKEY`, because LMDB performs no key size validation of its own and would otherwise store and compare such a key incorrectly.
 
-`KeyRange` bounds are still buffers, as a range is not tied to a database. Use `BufferProxy.fromLong(long)` to make one of the right type, and `BufferProxy.toLong(T)` to read one back:
+`KeyRange` bounds are still buffers, as a range is not tied to a database. `BufferUtils` will make one of the right type, and read one back:
 
 ```java
-BufferProxy<ByteBuffer> proxy = env.getProxy();
-KeyRange<ByteBuffer> range = KeyRange.closed(proxy.fromLong(100L), proxy.fromLong(200L));
+BufferUtils<ByteBuffer> utils = BufferUtils.forBufferType(ByteBuffer.class);
+KeyRange<ByteBuffer> range = KeyRange.closed(utils.fromLong(100L), utils.fromLong(200L));
 ```
+
+`BufferUtils` always uses native byte order, which is the encoding `MDB_INTEGERKEY` requires and nothing else uses. Reach for it only for integer key databases; a database without that flag orders keys as unsigned bytes, where a native order buffer would sort by its least significant byte first on a little endian machine.
 
 These overloads exist for convenience and safety, not speed. They perform the same as encoding the key into a reused buffer yourself, because the cost of a lookup is dominated by the call into LMDB rather than by writing 8 bytes. They are substantially faster than allocating a buffer per call, which is the pattern they are most likely to replace, and they allocate nothing.
 

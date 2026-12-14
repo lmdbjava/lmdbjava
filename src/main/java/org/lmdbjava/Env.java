@@ -440,9 +440,8 @@ public final class Env<T> implements AutoCloseable {
   /**
    * Returns the {@link BufferProxy} this environment was created with.
    *
-   * <p>Useful for building buffers this environment can use without having to keep a reference to
-   * the proxy, such as {@link BufferProxy#fromLong(long)} for {@link KeyRange} bounds on a {@link
-   * DbiFlags#MDB_INTEGERKEY} database.
+   * <p>Useful for reaching the proxy's buffer handling without having to keep a separate reference
+   * to it.
    *
    * @return the proxy (never null)
    */

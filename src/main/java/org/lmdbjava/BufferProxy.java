@@ -144,33 +144,6 @@ public abstract class BufferProxy<T> {
   protected abstract T out(T buffer, Pointer ptr);
 
   /**
-   * Create a buffer holding {@code value} as a native-order integer, as {@link
-   * DbiFlags#MDB_INTEGERKEY} databases store their keys.
-   *
-   * <p>{@link Dbi} and {@link Cursor} take integer keys as primitives, so this is mainly for the
-   * places that still need a buffer, notably the {@link KeyRange} bounds passed to {@link
-   * Dbi#iterate(Txn, KeyRange)}.
-   *
-   * @param value the value to encode
-   * @return a new buffer of 8 bytes holding the value in native byte order
-   * @throws UnsupportedOperationException if this proxy cannot create such a buffer
-   */
-  public T fromLong(final long value) {
-    throw new UnsupportedOperationException(getClass() + " cannot create a long buffer");
-  }
-
-  /**
-   * Read a buffer holding a native-order integer, as written by {@link #fromLong(long)}.
-   *
-   * @param buffer the buffer to decode (not null)
-   * @return the value the buffer holds
-   * @throws UnsupportedOperationException if this proxy cannot read such a buffer
-   */
-  public long toLong(final T buffer) {
-    throw new UnsupportedOperationException(getClass() + " cannot read a long buffer");
-  }
-
-  /**
    * Create a new {@link KeyVal} to hold pointers for this buffer proxy.
    *
    * @return a non-null key value holder
