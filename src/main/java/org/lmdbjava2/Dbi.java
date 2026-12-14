@@ -234,6 +234,7 @@ public final class Dbi {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
+      env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
@@ -546,7 +547,9 @@ public final class Dbi {
    *
    * <p>With <code>MDB_NOOVERWRITE</code>, if the key exists this returns false: {@link
    * #putIfAbsent} also returns the existing value. With <code>MDB_NODUPDATA</code>, if the pair
-   * exists this returns false.
+   * exists this returns false. LMDB reports an out-of-order <code>MDB_APPEND</code> or <code>
+   * MDB_APPENDDUP</code> as an existing key, so combined with either flag, false can also mean the
+   * key or value was not in order.
    *
    * @param txn read-write transaction
    * @param key key

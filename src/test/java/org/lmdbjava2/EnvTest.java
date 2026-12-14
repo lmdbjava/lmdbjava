@@ -86,6 +86,17 @@ public final class EnvTest {
   }
 
   @Test
+  void builderCanOpenAgainAfterAFailedOpen() throws Exception {
+    final Path dir = tempDir.createTempDir().resolve("not-yet");
+    final Builder builder = Env.builder().maxReaders(1);
+    assertThatThrownBy(() -> builder.open(dir)).isNotInstanceOf(AlreadyOpenException.class);
+    Files.createDirectory(dir);
+    try (Env env = builder.open(dir)) {
+      assertThat(env.isClosed()).isFalse();
+    }
+  }
+
+  @Test
   void cannotChangePermissionsAfterOpen() {
     assertThatThrownBy(
             () -> {

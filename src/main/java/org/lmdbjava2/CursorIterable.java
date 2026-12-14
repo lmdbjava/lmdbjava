@@ -306,8 +306,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean positionForward() {
       boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
       if (!type.isStartKeyInclusive()) {
+        // MDB_NEXT_NODUP skips a key's duplicates in one call; a comparator that groups distinct
+        // keys can still leave the cursor on one equal to the start key
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+          found = cursor.seek(MDB_NEXT_NODUP);
         }
       }
       return found;
@@ -318,9 +320,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (!found) {
         found = cursor.last();
       } else if (type.isStartKeyInclusive()) {
-        // Move to the last duplicate of the start key, see issue 267
+        // Move past the start key's duplicates, then back to its last, see issue 267
         while (found && rangeComparator.compareToStartKey() == 0) {
-          found = cursor.next();
+          found = cursor.seek(MDB_NEXT_NODUP);
         }
         found = found ? cursor.prev() : cursor.last();
       }
@@ -519,11 +521,20 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       this.critical = dbi.critical();
       this.cursorKey = cursor.keySlot();
       this.range = range;
+      // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
+      final MemorySegment start = range.getType().isPrefix() ? null : range.getStart();
+      final MemorySegment stop = range.getStop();
+      if (start == null && stop == null) {
+        // All entries, forward or backward: nothing to compare, so no block
+        this.block = null;
+        this.startKey = null;
+        this.stopKey = null;
+        return;
+      }
       this.block = env.slots().take();
       try {
-        // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-        this.startKey = range.getType().isPrefix() ? null : val(block.key, range.getStart());
-        this.stopKey = val(block.val, range.getStop());
+        this.startKey = val(block.key, start);
+        this.stopKey = val(block.val, stop);
       } catch (final RuntimeException | Error e) {
         env.slots().give(block);
         throw e;
@@ -563,7 +574,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     public void close() {
       if (!closed) {
         closed = true;
-        env.slots().give(block);
+        if (block != null) {
+          env.slots().give(block);
+        }
       }
     }
   }

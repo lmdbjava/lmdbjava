@@ -173,6 +173,11 @@ public final class Env implements AutoCloseable {
    * arena the environment created is closed too, freeing the slots its cursors and entries read, so
    * reading any of them afterwards may crash the JVM; one passed to {@link Builder#arena(Arena)} is
    * not, and the caller closes it after this.
+   *
+   * <p>Only open transactions hold the environment open. Calls on the environment itself, such as
+   * {@link #copy}, {@link #sync}, {@link #stat}, {@link #info}, {@link #setMapSize} and {@link
+   * #readerCheck}, are not counted, so they must not run on another thread while this closes it:
+   * one that does may use the freed environment and crash the JVM.
    */
   @Override
   public synchronized void close() {
@@ -672,8 +677,9 @@ public final class Env implements AutoCloseable {
           throw new IllegalArgumentException(
               "The arena must be shared: Arena.ofShared(), Arena.global() or Arena.ofAuto()");
         }
+        final Env env = open(path, envArena, ownsArena, slots);
         opened = true;
-        return open(path, envArena, ownsArena, slots);
+        return env;
       } catch (final RuntimeException | Error e) {
         if (ownsArena) {
           envArena.close();

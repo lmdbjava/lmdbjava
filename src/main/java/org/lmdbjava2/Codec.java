@@ -97,10 +97,11 @@ public final class Codec {
    *
    * @param s the string
    * @return its UTF-8 length in bytes
+   * @throws IllegalArgumentException if it is more than {@link Integer#MAX_VALUE} bytes
    */
   public static int utf8Length(final String s) {
     final int n = s.length();
-    int bytes = n;
+    long bytes = n;
     for (int i = 0; i < n; i++) {
       final char c = s.charAt(i);
       if (c < 0x80) {
@@ -117,7 +118,10 @@ public final class Codec {
         bytes += 2;
       } // an unpaired surrogate is written as '?', one byte
     }
-    return bytes;
+    if (bytes > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("UTF-8 encoding of " + bytes + " bytes is too large");
+    }
+    return (int) bytes;
   }
 
   /**
