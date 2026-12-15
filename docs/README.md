@@ -9,6 +9,7 @@ These pages aim to assist the community - and in particular new users - better u
 * [Concurrency](concurrency.md)
 * [Storage Efficiency](storage-efficiency.md)
 * [Deployment](deployment.md)
+* [System Properties](system-properties.md)
 * [Useful Resources](useful-resources.md)
 * [Change Log](changelog.md)
 * [Release Notes 0.10.0](release-notes-0.10.0.md)

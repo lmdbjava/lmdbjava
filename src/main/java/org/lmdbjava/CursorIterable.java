@@ -49,31 +49,32 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   /**
    * Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
-   * always compare. See {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+   * always compare. See {@link SystemProperties#RANGE_THRESHOLD}.
    */
   static final int ADDRESS_THRESHOLD;
 
   /**
-   * How many times {@link #ADDRESS_THRESHOLD} a prefix range compares before ending by address.
-   * Testing an entry for a prefix costs only a few nanoseconds more than comparing its address,
-   * against 5 to 10 for a stop key comparison, so a prefix range needs more entries left to repay
-   * the search for its end.
+   * As {@link #ADDRESS_THRESHOLD}, for entries of a prefix range tested for the prefix. See {@link
+   * SystemProperties#PREFIX_THRESHOLD}.
    */
-  static final int PREFIX_THRESHOLD_FACTOR = 4;
+  static final int PREFIX_THRESHOLD;
 
-  /** Why {@link Env#RANGE_ADDRESS_THRESHOLD_PROP} was rejected, or null if it was valid. */
-  private static final IllegalArgumentException ADDRESS_THRESHOLD_ERROR;
+  /** Why either threshold property was rejected, or null if both were valid. */
+  private static final IllegalArgumentException THRESHOLD_ERROR;
 
   static {
-    int threshold = 0;
+    int range = 0;
+    int prefix = 0;
     IllegalArgumentException error = null;
     try {
-      threshold = addressThreshold();
+      range = threshold(SystemProperties.RANGE_THRESHOLD, 32);
+      prefix = threshold(SystemProperties.PREFIX_THRESHOLD, 128);
     } catch (final IllegalArgumentException e) {
       error = e;
     }
-    ADDRESS_THRESHOLD = threshold;
-    ADDRESS_THRESHOLD_ERROR = error;
+    ADDRESS_THRESHOLD = range;
+    PREFIX_THRESHOLD = prefix;
+    THRESHOLD_ERROR = error;
   }
 
   private final RangeComparator rangeComparator;
@@ -91,9 +92,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * and each entry is then recognised by its key's address. The cursor must stay open and
    * positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
    * pages come from a reference-counted cache, and a page keeps its address only while a cursor
-   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD}, times
-   * {@link #PREFIX_THRESHOLD_FACTOR} for a prefix range) is reached, and for good if the search for
-   * that entry fails or the iterable is closed.
+   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD} or {@link
+   * #PREFIX_THRESHOLD}) is reached, and for good if the search for that entry fails or the iterable
+   * is closed.
    */
   private Cursor stopCursor;
 
@@ -102,9 +103,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       final Dbi dbi,
       final KeyRange range,
       final Comparator<MemorySegment> comparator) {
-    if (ADDRESS_THRESHOLD_ERROR != null) {
-      throw new IllegalArgumentException(
-          ADDRESS_THRESHOLD_ERROR.getMessage(), ADDRESS_THRESHOLD_ERROR);
+    if (THRESHOLD_ERROR != null) {
+      throw new IllegalArgumentException(THRESHOLD_ERROR.getMessage(), THRESHOLD_ERROR);
     }
     this.cursor = dbi.openCursor(txn);
     this.range = range;
@@ -131,31 +131,28 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   }
 
   /**
-   * Reads {@link Env#RANGE_ADDRESS_THRESHOLD_PROP}. Ending a range by key address relies on a
-   * read-only transaction keeping its keys at fixed addresses, which LMDB 0.9.x and 1.x do, so it
-   * is off with any other native library version until that has been verified.
+   * Reads a threshold property. Ending a range by key address relies on a read-only transaction
+   * keeping its keys at fixed addresses, which LMDB 0.9.x and 1.x do, so it is off with any other
+   * native library version until that has been verified.
    */
-  private static int addressThreshold() {
-    final int threshold =
-        parseAddressThreshold(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP));
+  private static int threshold(final String property, final int unset) {
+    final int threshold = parseThreshold(property, System.getProperty(property), unset);
     final Meta.Version v = Meta.version();
     return v.major == 0 && v.minor == 9 || v.major == 1 ? threshold : 0;
   }
 
-  static int parseAddressThreshold(final String value) {
+  static int parseThreshold(final String property, final String value, final int unset) {
     if (value == null) {
-      return 32;
+      return unset;
     }
     final int threshold;
     try {
       threshold = Integer.parseInt(value.trim());
     } catch (final NumberFormatException e) {
-      throw new IllegalArgumentException(
-          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must be a whole number: " + value, e);
+      throw new IllegalArgumentException(property + " must be a whole number: " + value, e);
     }
     if (threshold < 0) {
-      throw new IllegalArgumentException(
-          Env.RANGE_ADDRESS_THRESHOLD_PROP + " must not be negative: " + value);
+      throw new IllegalArgumentException(property + " must not be negative: " + value);
     }
     return threshold;
   }
@@ -219,13 +216,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
-    // Comparisons left before the stop is found by address; 0 if it never is, because the property
-    // or the range's own threshold is 0, the transaction can write or the range has no end: no
-    // stop key, or an empty prefix, which every key has
-    private int comparisonsLeft =
-        ADDRESS_THRESHOLD > 0 && txn.isReadOnly() && hasEnd()
-            ? range.getAddressThreshold() < 0 ? defaultThreshold() : range.getAddressThreshold()
-            : 0;
+    // Comparisons left before the stop is found by address, or 0 if it never is
+    private int comparisonsLeft = initialComparisons();
     // Key address of the first entry the stop test rejects, or 0 if there is none; set with
     // stopCursor
     private long stopAddress;
@@ -465,11 +457,17 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return found;
     }
 
-    /** The property's threshold, or a multiple of it for a prefix range, at most int's maximum. */
-    private int defaultThreshold() {
-      return prefixRange
-          ? (int) Math.min((long) ADDRESS_THRESHOLD * PREFIX_THRESHOLD_FACTOR, Integer.MAX_VALUE)
-          : ADDRESS_THRESHOLD;
+    /**
+     * The range's own threshold, or the property's, or 0 if the stop is never found by address:
+     * when the property is 0, the transaction can write or the range has no end.
+     */
+    private int initialComparisons() {
+      final int property = prefixRange ? PREFIX_THRESHOLD : ADDRESS_THRESHOLD;
+      if (property == 0 || !txn.isReadOnly() || !hasEnd()) {
+        return 0;
+      }
+      final int own = range.getAddressThreshold();
+      return own < 0 ? property : own;
     }
 
     /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */

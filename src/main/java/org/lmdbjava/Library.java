@@ -41,18 +41,9 @@ import java.nio.file.Path;
 /** Foreign Function and Memory API binding to LMDB. */
 final class Library {
 
-  /**
-   * Java system property name that can be set to the path of an existing directory into which the
-   * LMDB system library will be extracted from the LmdbJava JAR. If unspecified the LMDB system
-   * library is extracted to the <code>java.io.tmpdir</code>. Ignored if the LMDB system library is
-   * not being extracted from the LmdbJava JAR (as would be the case if other system properties
-   * defined in <code>TargetName</code> have been set).
-   */
-  public static final String LMDB_EXTRACT_DIR_PROP = "lmdbjava.extract.dir";
-
   /** Indicates the directory where the LMDB system library will be extracted. */
   static final String EXTRACT_DIR =
-      getProperty(LMDB_EXTRACT_DIR_PROP, getProperty("java.io.tmpdir"));
+      getProperty(SystemProperties.LIBRARY_EXTRACT_DIR, getProperty("java.io.tmpdir"));
 
   static final Lmdb LIB = new Lmdb();
 

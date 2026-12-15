@@ -53,7 +53,7 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 Each LmdbJava release embeds the LMDB version shown below. Where the table shows LMDB
 1.x support, select it with a 1.x release of
 [`org.lmdbjava:native`](https://central.sonatype.com/artifact/org.lmdbjava/native/versions)
-or by setting the `lmdbjava.native.lib` system property to an LMDB 1.x library. LMDB 1.x
+or by setting the `lmdbjava.library.path` system property to an LMDB 1.x library. LMDB 1.x
 uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and cannot open LMDB
 0.9 databases, so migrate them first with LMDB's own
 [command line tools](https://github.com/lmdbjava/native#command-line-tools).
@@ -79,7 +79,7 @@ any questions.
 LmdbJava uses a standard Maven build. Its native libraries are provided by the
 [`org.lmdbjava:native`](https://github.com/lmdbjava/native) dependency.
 
-To use a different LMDB library, set `lmdbjava.native.lib` system property to the file path.
+To use a different LMDB library, set the `lmdbjava.library.path` system property to the file path. Every system property LmdbJava reads is listed in [System Properties](docs/system-properties.md).
 
 ### Contributing
 

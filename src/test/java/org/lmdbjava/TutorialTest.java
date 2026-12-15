@@ -493,7 +493,7 @@ public final class TutorialTest {
 
   // You've finished! There are lots of other neat things we could show you (eg
   // how to speed up inserts by appending them in key order, using integer
-  // or reverse ordered keys, using Env.DISABLE_CHECKS_PROP etc), but you now
+  // or reverse ordered keys, using SystemProperties.CHECKS etc), but you now
   // know enough to tackle the JavaDocs with confidence. Have fun!
   private Env createSimpleEnv(final Path path) {
     return Env.create().setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(1).setMaxReaders(1).open(path);

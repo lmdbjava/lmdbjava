@@ -31,10 +31,9 @@ import java.util.stream.Stream;
  * naming convention reflects the Zig target name plus a common filename extension. This simplifies
  * support for future Zig targets (eg with different toolchains etc).
  *
- * <p>Users can set two system properties to override the automatic resolution of an embedded
- * library. Setting {@link #LMDB_NATIVE_LIB_PROP} will force use of that external LMDB library.
- * Setting {@link #LMDB_EMBEDDED_LIB_PROP} will force use of that embedded LMDB library. If both are
- * set, the former property will take precedence. Most users do not need to set either property.
+ * <p>Users can set {@link SystemProperties#LIBRARY_PATH} to use an external LMDB library, or {@link
+ * SystemProperties#LIBRARY_EMBEDDED} to force use of an embedded one. If both are set, the former
+ * takes precedence. Most users do not need to set either property.
  */
 public final class TargetName {
 
@@ -44,26 +43,12 @@ public final class TargetName {
    */
   public static final boolean IS_EXTERNAL;
 
-  /**
-   * Java system property name that can be set to override the embedded library that will be used.
-   * This is likely to be required if automatic resolution fails but the user still prefers to use
-   * an LmdbJava-bundled library. This path must include the classpath prefix (usually <code>
-   * org/lmdbjava/native</code>).
-   */
-  public static final String LMDB_EMBEDDED_LIB_PROP = "lmdbjava.embedded.lib";
-
-  /**
-   * Java system property name that can be set to provide a custom path to an external LMDB system
-   * library.
-   */
-  public static final String LMDB_NATIVE_LIB_PROP = "lmdbjava.native.lib";
-
   /** Resolved target native filename or fully-qualified classpath location. */
   public static final String RESOLVED_FILENAME;
 
   private static final String ARCH = getProperty("os.arch");
-  private static final String EMBED = getProperty(LMDB_EMBEDDED_LIB_PROP);
-  private static final String EXTERNAL = getProperty(LMDB_NATIVE_LIB_PROP);
+  private static final String EMBED = getProperty(SystemProperties.LIBRARY_EMBEDDED);
+  private static final String EXTERNAL = getProperty(SystemProperties.LIBRARY_PATH);
   private static final String OS = getProperty("os.name");
 
   static {
@@ -133,11 +118,11 @@ public final class TargetName {
   private static String err(final String reason) {
     return reason
         + " (please set system property "
-        + LMDB_NATIVE_LIB_PROP
+        + SystemProperties.LIBRARY_PATH
         + " to the path of an external LMDB native library,"
         + " or simply 'lmdb' if LMDB is installed in standard system paths;"
         + " alternatively set property "
-        + LMDB_EMBEDDED_LIB_PROP
+        + SystemProperties.LIBRARY_EMBEDDED
         + " to the name of an LmdbJava embedded library;"
         + " os.arch='"
         + ARCH

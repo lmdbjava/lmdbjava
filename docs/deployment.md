@@ -29,7 +29,7 @@ This extracted native library file will be deleted on system exit.
 
 ### Custom Extraction Location
 
-To specify a different extraction location, set the system property `lmdbjava.extract.dir` to a suitable extraction directory that must already exist.
+To specify a different extraction location, set the system property `lmdbjava.library.extract.dir` to a suitable extraction directory that must already exist.
 Ensure this directory has not been mounted with `noexec`.
 
 
@@ -38,7 +38,7 @@ Ensure this directory has not been mounted with `noexec`.
 It is possible to use a pre-installed LMDB native library, e.g. if the bundled libraries are not compatible with your platform architecture.
 Care needs to be taken however, to ensure that the version of the LMDB native library is compatible with the version of LmdbJava in use.
 
-To use a provided library, set the system property `lmdbjava.native.lib` to the location of the native LMDB library.
+To use a provided library, set the system property `lmdbjava.library.path` to the location of the native LMDB library.
 If LMDB has been installed in standard system paths, e.g. by a package manage, then use the value `lmdb`.
 
 
