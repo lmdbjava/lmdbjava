@@ -311,6 +311,45 @@ final class CursorIterableLongKeyRangeTest {
     assertThat(viaLong).isEqualTo(viaBuffer).hasSize(KEYS.length);
   }
 
+  /** {@code forEachLongKey} must visit exactly what the buffer {@code forEach} does. */
+  @ParameterizedTest
+  @EnumSource(Setup.class)
+  void forEachLongKeyMatchesForEach(final Setup setup) {
+    final Dbi<ByteBuffer> dbi = openDbi(setup);
+    final KeyRange<ByteBuffer> range = KeyRange.closedLong(1L, Long.MIN_VALUE);
+    final List<Long> viaLong = new ArrayList<>();
+    final List<Long> viaBuffer = new ArrayList<>();
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      dbi.forEachLongKey(txn, range, (key, val) -> viaLong.add(key));
+      dbi.forEach(txn, range, (key, val) -> viaBuffer.add(UTILS.toLong(key)));
+    }
+    assertThat(viaLong)
+        .isEqualTo(viaBuffer)
+        .containsExactly(1L, 2L, 3L, Long.MAX_VALUE, Long.MIN_VALUE);
+  }
+
+  @ParameterizedTest
+  @EnumSource(Setup.class)
+  void forEachLongKeyVisitsEveryEntry(final Setup setup) {
+    final Dbi<ByteBuffer> dbi = openDbi(setup);
+    final List<Long> found = new ArrayList<>();
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      dbi.forEachLongKey(txn, (key, val) -> found.add(key));
+    }
+    assertThat(found).hasSize(KEYS.length);
+  }
+
+  @Test
+  void forEachLongKeyRejectsDatabaseWithoutIntegerKey() {
+    final Dbi<ByteBuffer> dbi =
+        env.createDbi().setDbName(DB_2).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn<ByteBuffer> txn = env.txnRead()) {
+      assertThatThrownBy(() -> dbi.forEachLongKey(txn, (key, val) -> {}))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("MDB_INTEGERKEY");
+    }
+  }
+
   /** A holder built by hand has no cursor behind it, so it cannot produce a key. */
   @Test
   @SuppressWarnings("deprecation")

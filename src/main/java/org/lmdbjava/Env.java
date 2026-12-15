@@ -438,18 +438,6 @@ public final class Env<T> implements AutoCloseable {
   }
 
   /**
-   * Returns the {@link BufferProxy} this environment was created with.
-   *
-   * <p>Useful for reaching the proxy's buffer handling without having to keep a separate reference
-   * to it.
-   *
-   * @return the proxy (never null)
-   */
-  public BufferProxy<T> getProxy() {
-    return proxy;
-  }
-
-  /**
    * @param name name of the database (or null if no name is required)
    * @param flags to open the database with
    * @return a database that is ready to use

@@ -552,6 +552,46 @@ public final class Dbi<T> {
   }
 
   /**
+   * Pass every entry in this database, forwards, to {@code entryConsumer} with its key as a
+   * primitive {@code long}. See {@link #forEachLongKey(Txn, KeyRange, LongKeyEntryConsumer)}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param entryConsumer receives each key and value (not null)
+   */
+  public void forEachLongKey(final Txn<T> txn, final LongKeyEntryConsumer<T> entryConsumer) {
+    forEachLongKey(txn, KeyRange.all(), entryConsumer);
+  }
+
+  /**
+   * Pass each entry in this database within the given {@link KeyRange}, in the range's order, to
+   * {@code entryConsumer} with its key as a primitive {@code long}, as {@link #forEach(Txn,
+   * KeyRange, EntryConsumer)} does with its key as a buffer.
+   *
+   * <p>Only for a {@link DbiFlags#MDB_INTEGERKEY} database whose keys are 8 bytes. The value buffer
+   * is reused for every entry and only valid during the call; the key is a primitive, so it may be
+   * kept.
+   *
+   * <p>This is a separate method rather than an overload of {@link #forEach(Txn, KeyRange,
+   * EntryConsumer)} because a lambda without declared parameter types would match both.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param range range of keys to visit (not null)
+   * @param entryConsumer receives each key and value (not null)
+   * @throws IllegalStateException if this database does not have {@link DbiFlags#MDB_INTEGERKEY},
+   *     or a key is not 8 bytes
+   */
+  public void forEachLongKey(
+      final Txn<T> txn, final KeyRange<T> range, final LongKeyEntryConsumer<T> entryConsumer) {
+    requireNonNull(entryConsumer);
+    checkIntegerKey();
+    try (CursorIterable<T> iterable = iterate(txn, range)) {
+      for (final CursorIterable.KeyVal<T> entry : iterable) {
+        entryConsumer.accept(entry.keyAsLong(), entry.val());
+      }
+    }
+  }
+
+  /**
    * Stream every entry in this database, forwards. See {@link #stream(Txn, KeyRange)}.
    *
    * @param txn transaction handle (not null; not committed)

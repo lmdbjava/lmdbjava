@@ -12,7 +12,8 @@ This is the log of changes made in each release of LMDBJava.
 * Add `Dbi.stream()` ([#304](https://github.com/lmdbjava/lmdbjava/pull/304))
 * Add a `KeyRange` builder ([#305](https://github.com/lmdbjava/lmdbjava/pull/305))
 * Add prefix key ranges with `KeyRange.prefix()` ([#307](https://github.com/lmdbjava/lmdbjava/pull/307))
-* Add primitive `long` key methods on `Dbi` and `Cursor` for `MDB_INTEGERKEY` databases, plus `BufferUtils` for `KeyRange` bounds and `Env.getProxy()`
+* Add primitive `long` key methods on `Dbi` and `Cursor` for `MDB_INTEGERKEY` databases, plus `BufferUtils` for building integer key buffers
+* Add primitive `long` `KeyRange` bounds, `CursorIterable.KeyVal.keyAsLong()` and `Dbi.forEachLongKey()`
 * Improve `CursorIterable` performance by about 25% ([#270](https://github.com/lmdbjava/lmdbjava/pull/270))
 * Improve performance by reusing native memory in `Txn` and `Cursor` ([020bc96](https://github.com/lmdbjava/lmdbjava/commit/020bc969753a7f103612b0b66fed9efc583dae84))
 * Improve `CursorIterable` performance by letting `next()` inline ([#310](https://github.com/lmdbjava/lmdbjava/pull/310))

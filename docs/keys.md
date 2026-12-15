@@ -60,14 +60,33 @@ try (Cursor<ByteBuffer> cursor = dbi.openCursor(txn)) {
 
 These overloads write the key straight into the native memory LMDB reads, so they work with every `BufferProxy`, including your own: the key never becomes a buffer. They throw `IllegalStateException` if the database does not have `MDB_INTEGERKEY`, because LMDB performs no key size validation of its own and would otherwise store and compare such a key incorrectly.
 
-`KeyRange` bounds are still buffers, as a range is not tied to a database. `BufferUtils` will make one of the right type, and read one back:
+`KeyRange` bounds take `long`s too, through either a `Long`-suffixed static factory or the builder:
 
 ```java
-BufferUtils<ByteBuffer> utils = BufferUtils.forBufferType(ByteBuffer.class);
-KeyRange<ByteBuffer> range = KeyRange.closed(utils.fromLong(100L), utils.fromLong(200L));
+KeyRange<ByteBuffer> range = KeyRange.closedLong(100L, 200L);
+KeyRange<ByteBuffer> same = KeyRange.builder()
+    .startInclusive(100L)
+    .stopInclusive(200L)
+    .build();
 ```
 
-`BufferUtils` always uses native byte order, which is the encoding `MDB_INTEGERKEY` requires and nothing else uses. Reach for it only for integer key databases; a database without that flag orders keys as unsigned bytes, where a native order buffer would sort by its least significant byte first on a little endian machine.
+A `long` bound gives a builder whose own bounds are all `long`, so a range cannot accidentally mix a `long` bound with a buffer one. Such a range holds two primitives rather than buffers, so it allocates nothing per bound, and `Dbi.iterate` rejects it unless the database has `MDB_INTEGERKEY`.
+
+Keys come back as `long`s as well, without decoding a buffer:
+
+```java
+try (CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, range)) {
+  for (CursorIterable.KeyVal<ByteBuffer> kv : iterable) {
+    long key = kv.keyAsLong();
+  }
+}
+
+dbi.forEachLongKey(txn, range, (key, val) -> System.out.println(key));
+```
+
+`forEachLongKey` is named rather than overloading `forEach`, because a lambda written without declared parameter types would match both.
+
+Where you do need a buffer holding an integer key, `BufferUtils` will make one of the right type and read one back. It always uses native byte order, which is the encoding `MDB_INTEGERKEY` requires and nothing else uses. Reach for it only for integer key databases; a database without that flag orders keys as unsigned bytes, where a native order buffer would sort by its least significant byte first on a little endian machine.
 
 These overloads exist for convenience and safety, not speed. They perform the same as encoding the key into a reused buffer yourself, because the cost of a lookup is dominated by the call into LMDB rather than by writing 8 bytes. They are substantially faster than allocating a buffer per call, which is the pattern they are most likely to replace, and they allocate nothing.
 
