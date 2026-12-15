@@ -90,7 +90,7 @@ final class Library {
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup LOOKUP = lookup();
 
-  private static final MethodHandle CURSOR_CLOSE = handle("mdb_cursor_close", ADDRESS);
+  private static final MethodHandle CURSOR_CLOSE = handle("mdb_cursor_close", JAVA_LONG);
   private static final MethodHandle CURSOR_COUNT =
       function("mdb_cursor_count", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle CURSOR_DEL =
@@ -98,11 +98,11 @@ final class Library {
   private static final MethodHandle CURSOR_GET =
       function("mdb_cursor_get", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
   private static final MethodHandle CURSOR_OPEN =
-      function("mdb_cursor_open", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+      function("mdb_cursor_open", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG);
   private static final MethodHandle CURSOR_PUT =
       function("mdb_cursor_put", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
   private static final MethodHandle CURSOR_RENEW =
-      function("mdb_cursor_renew", JAVA_INT, ADDRESS, ADDRESS);
+      function("mdb_cursor_renew", JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle CMP =
       function("mdb_cmp", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle DBI_CLOSE = handle("mdb_dbi_close", ADDRESS, JAVA_INT);
@@ -145,13 +145,13 @@ final class Library {
   // LMDB's and the C library's messages are far shorter, and getString stops at the NUL.
   private static final long MAX_ERROR_MESSAGE = 1_024;
   private static final MethodHandle STRERROR = function("mdb_strerror", ADDRESS, JAVA_INT);
-  private static final MethodHandle TXN_ABORT = handle("mdb_txn_abort", ADDRESS);
+  private static final MethodHandle TXN_ABORT = handle("mdb_txn_abort", JAVA_LONG);
   private static final MethodHandle TXN_BEGIN =
-      function("mdb_txn_begin", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS);
-  private static final MethodHandle TXN_COMMIT = function("mdb_txn_commit", JAVA_INT, ADDRESS);
+      function("mdb_txn_begin", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG);
+  private static final MethodHandle TXN_COMMIT = function("mdb_txn_commit", JAVA_INT, JAVA_LONG);
   private static final MethodHandle TXN_ID = function("mdb_txn_id", JAVA_LONG, ADDRESS);
-  private static final MethodHandle TXN_RENEW = function("mdb_txn_renew", JAVA_INT, ADDRESS);
-  private static final MethodHandle TXN_RESET = handle("mdb_txn_reset", ADDRESS);
+  private static final MethodHandle TXN_RENEW = function("mdb_txn_renew", JAVA_INT, JAVA_LONG);
+  private static final MethodHandle TXN_RESET = handle("mdb_txn_reset", JAVA_LONG);
   private static final MethodHandle VERSION =
       function("mdb_version", ADDRESS, ADDRESS, ADDRESS, ADDRESS);
 
@@ -228,7 +228,7 @@ final class Library {
 
     private Lmdb() {}
 
-    void mdb_cursor_close(final MemorySegment cursor) {
+    void mdb_cursor_close(final long cursor) {
       try {
         CURSOR_CLOSE.invokeExact(cursor);
       } catch (final Throwable t) {
@@ -260,7 +260,7 @@ final class Library {
       }
     }
 
-    int mdb_cursor_open(final MemorySegment txn, final int dbi, final MemorySegment cursorPtr) {
+    int mdb_cursor_open(final long txn, final int dbi, final long cursorPtr) {
       try {
         return (int) CURSOR_OPEN.invokeExact(txn, dbi, cursorPtr);
       } catch (final Throwable t) {
@@ -280,7 +280,7 @@ final class Library {
       }
     }
 
-    int mdb_cursor_renew(final MemorySegment txn, final MemorySegment cursor) {
+    int mdb_cursor_renew(final long txn, final long cursor) {
       try {
         return (int) CURSOR_RENEW.invokeExact(txn, cursor);
       } catch (final Throwable t) {
@@ -485,7 +485,7 @@ final class Library {
       }
     }
 
-    void mdb_txn_abort(final MemorySegment txn) {
+    void mdb_txn_abort(final long txn) {
       try {
         TXN_ABORT.invokeExact(txn);
       } catch (final Throwable t) {
@@ -493,11 +493,7 @@ final class Library {
       }
     }
 
-    int mdb_txn_begin(
-        final MemorySegment env,
-        final MemorySegment parent,
-        final int flags,
-        final MemorySegment txnPtr) {
+    int mdb_txn_begin(final long env, final long parent, final int flags, final long txnPtr) {
       try {
         return (int) TXN_BEGIN.invokeExact(env, parent, flags, txnPtr);
       } catch (final Throwable t) {
@@ -505,7 +501,7 @@ final class Library {
       }
     }
 
-    int mdb_txn_commit(final MemorySegment txn) {
+    int mdb_txn_commit(final long txn) {
       try {
         return (int) TXN_COMMIT.invokeExact(txn);
       } catch (final Throwable t) {
@@ -521,7 +517,7 @@ final class Library {
       }
     }
 
-    int mdb_txn_renew(final MemorySegment txn) {
+    int mdb_txn_renew(final long txn) {
       try {
         return (int) TXN_RENEW.invokeExact(txn);
       } catch (final Throwable t) {
@@ -529,7 +525,7 @@ final class Library {
       }
     }
 
-    void mdb_txn_reset(final MemorySegment txn) {
+    void mdb_txn_reset(final long txn) {
       try {
         TXN_RESET.invokeExact(txn);
       } catch (final Throwable t) {

@@ -553,7 +553,8 @@ public final class Dbi {
       checkTxn(txn);
     }
     final MemorySegment cursorPtr = txn.kv().pointerKey();
-    checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr));
+    checkRc(LIB.mdb_cursor_open(txn.pointer().address(), ptr, cursorPtr.address()));
+    reachabilityFence(cursorPtr);
     return new Cursor(cursorPtr.get(ADDRESS, 0), ptr, txn, env);
   }
 

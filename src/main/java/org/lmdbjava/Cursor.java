@@ -95,7 +95,7 @@ public final class Cursor implements AutoCloseable {
       // transaction when freeing a cursor
       if (ptrCursor != MemorySegment.NULL) {
         txn.detach(this);
-        LIB.mdb_cursor_close(ptrCursor);
+        LIB.mdb_cursor_close(ptrCursor.address());
         ptrCursor = MemorySegment.NULL;
       }
     } else {
@@ -103,7 +103,7 @@ public final class Cursor implements AutoCloseable {
         env.checkNotClosed();
         txn.checkReady();
       }
-      LIB.mdb_cursor_close(ptrCursor);
+      LIB.mdb_cursor_close(ptrCursor.address());
     }
     closed = true;
     kv.close();
@@ -398,10 +398,11 @@ public final class Cursor implements AutoCloseable {
     }
     if (ptrCursor == MemorySegment.NULL) {
       final MemorySegment cursorPtr = newTxn.kv().pointerKey();
-      checkRc(LIB.mdb_cursor_open(newTxn.pointer(), dbi, cursorPtr));
+      checkRc(LIB.mdb_cursor_open(newTxn.pointer().address(), dbi, cursorPtr.address()));
+      reachabilityFence(cursorPtr);
       ptrCursor = cursorPtr.get(ADDRESS, 0);
     } else {
-      checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
+      checkRc(LIB.mdb_cursor_renew(newTxn.pointer().address(), ptrCursor.address()));
       txn.detach(this);
     }
     newTxn.attach(this);
@@ -563,7 +564,7 @@ public final class Cursor implements AutoCloseable {
 
   /** Frees the native cursor while its read-only transaction is still allocated. */
   void freeWithTxn() {
-    LIB.mdb_cursor_close(ptrCursor);
+    LIB.mdb_cursor_close(ptrCursor.address());
     ptrCursor = MemorySegment.NULL;
   }
 }

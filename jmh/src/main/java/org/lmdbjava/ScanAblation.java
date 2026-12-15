@@ -93,7 +93,7 @@ public class ScanAblation {
     txn = env.txnRead();
     cursor = dbi.openCursor(txn);
     final MemorySegment cursorPtr = Arena.ofAuto().allocate(ADDRESS);
-    if (LIB.mdb_cursor_open(txn.pointer(), dbi.pointer(), cursorPtr) != 0) {
+    if (LIB.mdb_cursor_open(txn.pointer().address(), dbi.pointer(), cursorPtr.address()) != 0) {
       throw new IllegalStateException("mdb_cursor_open");
     }
     rawCursor = cursorPtr.get(ADDRESS, 0);
@@ -112,7 +112,7 @@ public class ScanAblation {
 
   @TearDown(Level.Trial)
   public void tearDown() throws IOException {
-    LIB.mdb_cursor_close(rawCursor);
+    LIB.mdb_cursor_close(rawCursor.address());
     cursor.close();
     txn.close();
     env.close();

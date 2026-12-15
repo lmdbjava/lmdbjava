@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.ref.Reference.reachabilityFence;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
@@ -81,7 +82,10 @@ public final class Txn implements AutoCloseable {
     final MemorySegment txnPtr = keyVal.pointerKey();
     final MemorySegment txnParentPtr = parent == null ? MemorySegment.NULL : parent.ptr;
     try {
-      checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
+      checkRc(
+          LIB.mdb_txn_begin(
+              env.pointer().address(), txnParentPtr.address(), flags.getMask(), txnPtr.address()));
+      reachabilityFence(keyVal);
     } catch (final RuntimeException e) {
       keyVal.close();
       release();
@@ -108,7 +112,7 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     end();
-    LIB.mdb_txn_abort(ptr);
+    LIB.mdb_txn_abort(ptr.address());
     release();
   }
 
@@ -126,7 +130,7 @@ public final class Txn implements AutoCloseable {
     }
     if (state == READY || state == RESET) {
       end();
-      LIB.mdb_txn_abort(ptr);
+      LIB.mdb_txn_abort(ptr.address());
     }
     keyVal.close();
     state = RELEASED;
@@ -146,7 +150,7 @@ public final class Txn implements AutoCloseable {
     checkReady();
     end();
     try {
-      checkRc(LIB.mdb_txn_commit(ptr));
+      checkRc(LIB.mdb_txn_commit(ptr.address()));
     } finally {
       release();
     }
@@ -211,7 +215,7 @@ public final class Txn implements AutoCloseable {
     if (state != RESET) {
       throw new NotResetException();
     }
-    checkRc(LIB.mdb_txn_renew(ptr));
+    checkRc(LIB.mdb_txn_renew(ptr.address()));
     openScope();
     state = READY;
   }
@@ -245,7 +249,7 @@ public final class Txn implements AutoCloseable {
     for (Cursor cursor = cursors; cursor != null; cursor = cursor.nextInTxn) {
       cursor.requireRenew();
     }
-    LIB.mdb_txn_reset(ptr);
+    LIB.mdb_txn_reset(ptr.address());
   }
 
   /**

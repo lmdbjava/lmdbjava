@@ -82,9 +82,9 @@ public class TxnAblation {
   /** The floor: {@code mdb_txn_begin} and {@code mdb_txn_abort} through the binding alone. */
   @Benchmark
   public void libTxnBeginAbort() {
-    if (LIB.mdb_txn_begin(env.pointer(), MemorySegment.NULL, 0x20000, rawTxn) != 0) {
+    if (LIB.mdb_txn_begin(env.pointer().address(), 0, 0x20000, rawTxn.address()) != 0) {
       throw new IllegalStateException("mdb_txn_begin");
     }
-    LIB.mdb_txn_abort(rawTxn.get(ADDRESS, 0));
+    LIB.mdb_txn_abort(rawTxn.get(ADDRESS, 0).address());
   }
 }

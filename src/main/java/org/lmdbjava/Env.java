@@ -19,6 +19,7 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.ref.Reference.reachabilityFence;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
@@ -233,7 +234,8 @@ public final class Env implements AutoCloseable {
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
     try (final Txn readTxn = txnRead()) {
       final MemorySegment cursorPtr = Arena.ofAuto().allocate(ADDRESS);
-      checkRc(LIB.mdb_cursor_open(readTxn.pointer(), MAIN_DBI, cursorPtr));
+      checkRc(LIB.mdb_cursor_open(readTxn.pointer().address(), MAIN_DBI, cursorPtr.address()));
+      reachabilityFence(cursorPtr);
       try (final Cursor cursor = new Cursor(cursorPtr.get(ADDRESS, 0), MAIN_DBI, readTxn, this)) {
         if (!cursor.first()) {
           return Collections.emptyList();
