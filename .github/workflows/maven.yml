@@ -96,8 +96,8 @@ jobs:
           key: ${{ steps.maven-cache.outputs.key }}
           status: ${{ job.status }}
 
-  lmdb-1-checks:
-    name: LMDB 1.x on ${{ matrix.os }}
+  lmdb-09-checks:
+    name: LMDB 0.9 on ${{ matrix.os }}
     needs: [build]
     runs-on: ${{ matrix.os }}
 
@@ -120,17 +120,17 @@ jobs:
         id: maven-cache
         uses: ./.github/actions/maven-cache-restore
         with:
-          kind: lmdb1
+          kind: lmdb09
 
-      - name: Test with LMDB 1.x
+      - name: Test with LMDB 0.9
         shell: bash
-        run: mvn -B -C -gs .github/maven-settings.xml test -Dlmdbjava-native.version=1.0.4-1 -DverificationSeconds=10
+        run: mvn -B -C -gs .github/maven-settings.xml test -Dlmdbjava-native.version=0.9.38-2 -DverificationSeconds=10
 
       - name: Upload Surefire reports on test failure
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: surefire-lmdb-1-${{ matrix.os }}
+          name: surefire-lmdb-09-${{ matrix.os }}
           path: target/surefire-reports
 
       - name: Save Maven repository
@@ -161,7 +161,7 @@ jobs:
         id: maven-cache
         uses: ./.github/actions/maven-cache-restore
         with:
-          kind: ${{ startsWith(matrix.lmdb, '1.') && 'lmdb1' || 'test' }}
+          kind: ${{ startsWith(matrix.lmdb, '0.') && 'lmdb09' || 'test' }}
 
       # JavaScript actions cannot run inside an Alpine container on arm64, so run Maven in one
       - name: Test in Alpine
@@ -187,7 +187,7 @@ jobs:
 
   deploy:
     name: Deploy to Central Portal
-    needs: [build, compatibility-checks, lmdb-1-checks, musl-checks]
+    needs: [build, compatibility-checks, lmdb-09-checks, musl-checks]
     if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
     runs-on: ubuntu-latest
 
