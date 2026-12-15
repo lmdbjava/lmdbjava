@@ -589,17 +589,21 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    */
   private static class LmdbRangeComparator implements RangeComparator {
 
-    private final MemorySegment txnPointer;
+    private final long txnPointer;
     private final int dbiPointer;
+    // The segments are kept so that the memory behind the addresses stays reachable.
     private final MemorySegment cursorKeyPointer;
+    private final long cursorKeyAddress;
     private final Key startKey;
     private final Key stopKey;
     private final MemorySegment startKeyPointer;
+    private final long startKeyAddress;
     private final MemorySegment stopKeyPointer;
+    private final long stopKeyAddress;
 
     public LmdbRangeComparator(
         final Txn txn, final Dbi dbi, final Cursor cursor, final KeyRange range) {
-      txnPointer = Objects.requireNonNull(txn).pointer();
+      txnPointer = Objects.requireNonNull(txn).pointer().address();
       dbiPointer = Objects.requireNonNull(dbi).pointer();
       cursorKeyPointer = Objects.requireNonNull(cursor).keyVal().pointerKey();
       // Allocate buffers for use with the start/stop keys if required.
@@ -610,16 +614,23 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       stopKey = createKey(range.getStop());
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
+      cursorKeyAddress = cursorKeyPointer.address();
+      startKeyAddress = startKeyPointer != null ? startKeyPointer.address() : 0;
+      stopKeyAddress = stopKeyPointer != null ? stopKeyPointer.address() : 0;
     }
 
     @Override
     public int compareToStartKey() {
-      return LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyPointer, startKeyPointer);
+      final int c = LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyAddress, startKeyAddress);
+      reachabilityFence(this);
+      return c;
     }
 
     @Override
     public int compareToStopKey() {
-      return LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyPointer, stopKeyPointer);
+      final int c = LIB.mdb_cmp(txnPointer, dbiPointer, cursorKeyAddress, stopKeyAddress);
+      reachabilityFence(this);
+      return c;
     }
 
     @Override

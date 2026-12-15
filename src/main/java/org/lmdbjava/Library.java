@@ -104,7 +104,7 @@ final class Library {
   private static final MethodHandle CURSOR_RENEW =
       function("mdb_cursor_renew", JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle CMP =
-      function("mdb_cmp", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+      function("mdb_cmp", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle DBI_CLOSE = handle("mdb_dbi_close", ADDRESS, JAVA_INT);
   private static final MethodHandle DBI_FLAGS =
       function("mdb_dbi_flags", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
@@ -284,8 +284,7 @@ final class Library {
       }
     }
 
-    int mdb_cmp(
-        final MemorySegment txn, final int dbi, final MemorySegment a, final MemorySegment b) {
+    int mdb_cmp(final long txn, final int dbi, final long a, final long b) {
       try {
         return (int) CMP.invokeExact(txn, dbi, a, b);
       } catch (final Throwable t) {
