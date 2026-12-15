@@ -177,6 +177,28 @@ final class SegmentLifetimeTest {
   }
 
   @Test
+  void noTlsWriteSegmentsEndWithTheTransaction() {
+    try (Env notls =
+        Env.create()
+            .setMapSize(1, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .setEnvFlags(MDB_NOTLS)
+            .open(tempDir.createTempDir())) {
+      final Dbi dbi =
+          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final MemorySegment val;
+      try (Txn txn = notls.txnWrite()) {
+        dbi.put(txn, bb(1), bb(10));
+        // A dirty page, which LMDB frees when the transaction ends
+        val = dbi.get(txn, bb(1));
+        assertThat(getInt(val)).isEqualTo(10);
+        txn.commit();
+      }
+      assertThatThrownBy(() -> getInt(val)).isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
   void noTlsSegmentsEndWithTheMapNotTheTransaction() {
     try (Env notls =
         Env.create()
