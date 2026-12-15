@@ -35,19 +35,18 @@ final class Key<T> implements AutoCloseable {
   private Pointer keyCopy;
   private final BufferProxy<T> proxy;
   private final Pointer ptrKey;
-  // Held so jnr-ffi keeps the scratch alive; the long key path works from its address
-  private final Pointer ptrKeyLong;
   private final long ptrKeyAddress;
-  private final long ptrKeyLongAddress;
+  // Allocated by the first long key written, as most keys are buffers and never need it; held so
+  // jnr-ffi keeps the scratch alive, while the long key path works from its address
+  private Pointer ptrKeyLong;
+  private long ptrKeyLongAddress;
 
   Key(final BufferProxy<T> proxy) {
     requireNonNull(proxy);
     this.proxy = proxy;
     this.k = proxy.allocate();
     ptrKey = MEM_MGR.allocateTemporary(MDB_VAL_STRUCT_SIZE, false);
-    ptrKeyLong = LongKeys.allocateScratch();
     ptrKeyAddress = ptrKey.address();
-    ptrKeyLongAddress = ptrKeyLong.address();
   }
 
   @Override
@@ -57,6 +56,7 @@ final class Key<T> implements AutoCloseable {
     }
     closed = true;
     keyCopy = null;
+    ptrKeyLong = null;
     proxy.deallocate(k);
   }
 
@@ -71,6 +71,10 @@ final class Key<T> implements AutoCloseable {
    * @param key the key to pass to LMDB
    */
   void keyIn(final long key) {
+    if (ptrKeyLong == null) {
+      ptrKeyLong = LongKeys.allocateScratch();
+      ptrKeyLongAddress = ptrKeyLong.address();
+    }
     keyCopy = null;
     LongKeys.INSTANCE.keyIn(key, ptrKeyLongAddress, ptrKeyAddress);
   }
