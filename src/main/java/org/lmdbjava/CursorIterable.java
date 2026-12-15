@@ -105,10 +105,17 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
   }
 
+  /** Off-heap memory holding {@code value} as a {@link DbiFlags#MDB_INTEGERKEY} key. */
+  private static <T> Key<T> longKey(final long value, final BufferProxy<T> proxy) {
+    final Key<T> key = proxy.key();
+    key.keyIn(value);
+    return key;
+  }
+
   private RangeComparator rangeComparator(final Cursor<T> c) {
     if (comparator != null) {
       // User supplied Java-side comparator so use that
-      return new JavaRangeComparator<>(range, comparator, c);
+      return new JavaRangeComparator<>(range, comparator, c, proxy);
     }
     // No Java-side comparator, so call down to LMDB to do the comparison
     return new LmdbRangeComparator<>(txn, dbi, c, range, proxy);
@@ -203,6 +210,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final KeyRangeType type = range.getType();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
+    private final boolean longKeys = range.hasLongKeys();
     // Comparisons left before the stop is found by address; 0 if it never is, because the property
     // or the range's own threshold is 0, the transaction can write or the range has no stop key
     private int comparisonsLeft =
@@ -263,6 +271,16 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     private boolean position() {
+      final boolean found = seekToFirst();
+      if (found && longKeys) {
+        // An MDB_INTEGERKEY database may hold 4 byte keys, which an 8 byte bound cannot be
+        // meaningfully compared with, so fail loudly rather than return the wrong entries
+        cursor.keyAsLong();
+      }
+      return found;
+    }
+
+    private boolean seekToFirst() {
       if (!type.isStartKeyRequired()) {
         return forward ? cursor.first() : cursor.last();
       }
@@ -294,8 +312,22 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       return cursor.last();
     }
 
+    /** Seek to the first key at or after the range's start key, whichever form it holds. */
+    private boolean seekToStart(final Cursor<T> c) {
+      return longKeys
+          ? c.get(range.getStartLong(), MDB_SET_RANGE)
+          : c.get(range.getStart(), MDB_SET_RANGE);
+    }
+
+    /** Seek to the first key at or after the range's stop key, whichever form it holds. */
+    private boolean seekToStop(final Cursor<T> c) {
+      return longKeys
+          ? c.get(range.getStopLong(), MDB_SET_RANGE)
+          : c.get(range.getStop(), MDB_SET_RANGE);
+    }
+
     private boolean positionForward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = seekToStart(cursor);
       if (!type.isStartKeyInclusive()) {
         // A Java comparator may treat several LMDB keys as equal to the start key, so skip
         // whole keys until one compares after it
@@ -307,7 +339,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     private boolean positionBackward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = seekToStart(cursor);
       if (!found) {
         found = cursor.last();
       } else if (type.isStartKeyInclusive()) {
@@ -341,7 +373,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
         // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
         // values.
-        boolean found = c.get(range.getStop(), MDB_SET_RANGE);
+        boolean found = seekToStop(c);
         if (!forward && !found) {
           found = c.last();
         }
@@ -445,13 +477,30 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private final Cursor<T> cursor;
     private final T start;
     private final T stop;
+    // Non-null only for a long range, whose bounds are materialised once into buffers the Java
+    // comparator can read, so its ordering is kept rather than replaced by unsigned long order
+    private final Key<T> startKey;
+    private final Key<T> stopKey;
 
     JavaRangeComparator(
-        final KeyRange<T> range, final Comparator<T> comparator, final Cursor<T> cursor) {
+        final KeyRange<T> range,
+        final Comparator<T> comparator,
+        final Cursor<T> cursor,
+        final BufferProxy<T> proxy) {
       this.comparator = comparator;
       this.cursor = cursor;
-      this.start = range.getStart();
-      this.stop = range.getStop();
+      if (range.hasLongKeys()) {
+        final KeyRangeType type = range.getType();
+        startKey = type.isStartKeyRequired() ? longKey(range.getStartLong(), proxy) : null;
+        stopKey = type.isStopKeyRequired() ? longKey(range.getStopLong(), proxy) : null;
+        this.start = startKey == null ? null : startKey.buffer();
+        this.stop = stopKey == null ? null : stopKey.buffer();
+      } else {
+        startKey = null;
+        stopKey = null;
+        this.start = range.getStart();
+        this.stop = range.getStop();
+      }
     }
 
     @Override
@@ -466,7 +515,12 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     @Override
     public void close() throws Exception {
-      // Nothing to close
+      if (startKey != null) {
+        startKey.close();
+      }
+      if (stopKey != null) {
+        stopKey.close();
+      }
     }
   }
 
@@ -496,9 +550,15 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       // Allocate buffers for use with the start/stop keys if required.
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
-      // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.getType().isPrefix() ? null : createKey(range.getStart(), proxy);
-      stopKey = createKey(range.getStop(), proxy);
+      final KeyRangeType type = range.getType();
+      if (range.hasLongKeys()) {
+        startKey = type.isStartKeyRequired() ? longKey(range.getStartLong(), proxy) : null;
+        stopKey = type.isStopKeyRequired() ? longKey(range.getStopLong(), proxy) : null;
+      } else {
+        // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
+        startKey = type.isPrefix() ? null : createKey(range.getStart(), proxy);
+        stopKey = createKey(range.getStop(), proxy);
+      }
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
     }

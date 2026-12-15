@@ -487,6 +487,8 @@ public final class Dbi<T> {
    *     DbiFlags#MDB_INTEGERKEY}, or this {@link Dbi} set a callback comparator. LMDB keeps one
    *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
    *     database is not detected, and prefix ranges must not be used on such a database.
+   * @throws IllegalStateException if the range {@link KeyRange#hasLongKeys()} and this database
+   *     does not have {@link DbiFlags#MDB_INTEGERKEY}
    */
   public CursorIterable<T> iterate(final Txn<T> txn, final KeyRange<T> range) {
     if (SHOULD_CHECK) {
@@ -494,6 +496,9 @@ public final class Dbi<T> {
       requireNonNull(range);
       env.checkNotClosed();
       checkTxn(txn);
+    }
+    if (range.hasLongKeys()) {
+      checkIntegerKey();
     }
     if (!defaultKeyOrder && range.getType().isPrefix()) {
       throw new IllegalArgumentException(
