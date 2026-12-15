@@ -294,6 +294,50 @@ final class CursorIterableLongKeyRangeTest {
     }
   }
 
+  /** Reading keys back as longs must agree with reading them through a buffer. */
+  @ParameterizedTest
+  @EnumSource(Setup.class)
+  void keyAsLongMatchesTheBufferKey(final Setup setup) {
+    final Dbi<ByteBuffer> dbi = openDbi(setup);
+    final List<Long> viaLong = new ArrayList<>();
+    final List<Long> viaBuffer = new ArrayList<>();
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, KeyRange.all())) {
+      for (final CursorIterable.KeyVal<ByteBuffer> keyVal : iterable) {
+        viaLong.add(keyVal.keyAsLong());
+        viaBuffer.add(UTILS.toLong(keyVal.key()));
+      }
+    }
+    assertThat(viaLong).isEqualTo(viaBuffer).hasSize(KEYS.length);
+  }
+
+  /** A holder built by hand has no cursor behind it, so it cannot produce a key. */
+  @Test
+  @SuppressWarnings("deprecation")
+  void keyAsLongRejectsAHandBuiltHolder() {
+    assertThatThrownBy(() -> new CursorIterable.KeyVal<ByteBuffer>().keyAsLong())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("not supplied by an iteration");
+  }
+
+  /** {@code keyAsLong} is only meaningful where LMDB reads the key as an integer. */
+  @Test
+  void keyAsLongRejectsDatabaseWithoutIntegerKey() {
+    final Dbi<ByteBuffer> dbi =
+        env.createDbi().setDbName(DB_2).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn<ByteBuffer> txn = env.txnWrite()) {
+      dbi.put(txn, bb(1), bb(1));
+      txn.commit();
+    }
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, KeyRange.all())) {
+      final CursorIterable.KeyVal<ByteBuffer> keyVal = iterable.iterator().next();
+      assertThatThrownBy(keyVal::keyAsLong)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("MDB_INTEGERKEY");
+    }
+  }
+
   @ParameterizedTest
   @EnumSource(Setup.class)
   void unboundedRangesAreUnaffected(final Setup setup) {

@@ -25,7 +25,6 @@ import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
-import static org.lmdbjava.KeyRange.closed;
 import static org.lmdbjava.PutFlags.MDB_APPEND;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.TestUtils.DB_1;
@@ -192,8 +191,9 @@ final class DbiLongKeyTest {
   }
 
   /** Ranges still take buffers, which the proxy can mint from a long. */
+  /** A long range and a long key read back, with no buffer built by hand on either side. */
   @Test
-  void keyRangesFromBufferUtils() {
+  void keyRangesFromLongs() {
     final Dbi<ByteBuffer> dbi = integerKeyDbi();
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       for (long key = 1; key <= 10; key++) {
@@ -202,13 +202,12 @@ final class DbiLongKeyTest {
       txn.commit();
     }
 
-    final BufferUtils<ByteBuffer> utils = BufferUtils.forBufferType(ByteBuffer.class);
     final List<Long> found = new ArrayList<>();
-    try (Txn<ByteBuffer> txn = env.txnRead()) {
-      dbi.forEach(
-          txn,
-          closed(utils.fromLong(3L), utils.fromLong(6L)),
-          (key, val) -> found.add(getNativeLong(key)));
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, KeyRange.closedLong(3L, 6L))) {
+      for (final CursorIterable.KeyVal<ByteBuffer> keyVal : iterable) {
+        found.add(keyVal.keyAsLong());
+      }
     }
     assertThat(found).containsExactly(3L, 4L, 5L, 6L);
   }

@@ -95,7 +95,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     this.txn = txn;
     this.dbi = dbi;
     this.comparator = comparator;
-    this.entry = new KeyVal<>();
+    this.entry = new KeyVal<>(cursor);
 
     try {
       this.rangeComparator = rangeComparator(cursor);
@@ -441,13 +441,36 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
   }
 
+  /**
+   * The key and value of the entry an iteration is currently on.
+   *
+   * <p>The same instance is returned for every entry, so its key and value change as the iteration
+   * advances and must be consumed before calling {@link Iterator#next()} again.
+   *
+   * @param <T> buffer type
+   */
   public static final class KeyVal<T> {
 
     private T k;
     private T v;
+    // Null only when built with the deprecated public constructor, which has no cursor to read
+    private final Cursor<T> cursor;
 
-    /** Explicitly-defined default constructor to avoid warnings. */
-    public KeyVal() {}
+    /**
+     * Create an empty holder.
+     *
+     * @deprecated A {@link KeyVal} is only meaningful while an iteration holds it, so one built
+     *     here has no key or value and cannot serve {@link #keyAsLong()}. {@link Dbi#iterate(Txn,
+     *     KeyRange)} supplies them instead.
+     */
+    @Deprecated
+    public KeyVal() {
+      this.cursor = null;
+    }
+
+    KeyVal(final Cursor<T> cursor) {
+      this.cursor = cursor;
+    }
 
     /**
      * The key.
@@ -456,6 +479,25 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      */
     public T key() {
       return k;
+    }
+
+    /**
+     * The key as a primitive long, for a {@link DbiFlags#MDB_INTEGERKEY} database, read without
+     * going through a buffer. Only read when called, so an iteration that does not want long keys
+     * pays nothing.
+     *
+     * <p>Like {@link #key()}, this reflects the entry the iteration is currently on.
+     *
+     * @return key as a long
+     * @throws IllegalStateException if the database does not have {@link DbiFlags#MDB_INTEGERKEY},
+     *     the key is not 8 bytes, or this holder was built with the deprecated {@link #KeyVal()}
+     */
+    public long keyAsLong() {
+      if (cursor == null) {
+        throw new IllegalStateException(
+            "This KeyVal was not supplied by an iteration, so it has no key to read");
+      }
+      return cursor.keyAsLong();
     }
 
     /**
