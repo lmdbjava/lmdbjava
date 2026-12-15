@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.Long.MAX_VALUE;
 import static java.lang.System.getProperty;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.nCopies;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -432,6 +433,28 @@ public final class DbiTest {
 
     try (Txn txn = env.txnWrite()) {
       assertThat(db.get(txn, bb(5))).isNull();
+    }
+  }
+
+  @Test
+  void getInto() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(5), bb(7L));
+    try (Txn txn = env.txnRead()) {
+      final MemorySegment into = Arena.ofAuto().allocate(16);
+      assertThat(db.get(txn, bb(5), into)).isEqualTo(Long.BYTES);
+      assertThat(getLong(into)).isEqualTo(7L);
+
+      final MemorySegment heap = MemorySegment.ofArray(new byte[Long.BYTES]);
+      assertThat(db.get(txn, bb(5), heap)).isEqualTo(Long.BYTES);
+      assertThat(getLong(heap)).isEqualTo(7L);
+
+      final MemorySegment small = MemorySegment.ofArray(new byte[Long.BYTES - 1]);
+      assertThat(db.get(txn, bb(5), small)).isEqualTo(Long.BYTES);
+      assertThat(small.toArray(JAVA_BYTE)).containsOnly((byte) 0);
+
+      assertThat(db.get(txn, bb(6), into)).isEqualTo(-1);
     }
   }
 

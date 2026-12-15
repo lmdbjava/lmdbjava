@@ -139,6 +139,10 @@ final class KeyVal implements AutoCloseable {
     return ptrVal;
   }
 
+  long copyVal(final MemorySegment into) {
+    return Segments.copyOut(ptrVal, into);
+  }
+
   MemorySegment val(final Arena scope) {
     return Segments.out(ptrVal, scope);
   }

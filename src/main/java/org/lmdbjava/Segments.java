@@ -109,6 +109,16 @@ final class Segments {
   }
 
   /** As {@link #out(MemorySegment, Arena)}, but writable, for space LMDB has reserved. */
+  static long copyOut(final MemorySegment val, final MemorySegment into) {
+    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
+    if (size <= into.byteSize()) {
+      // The source never leaves this method, so it needs no scope and is not allocated
+      MemorySegment.copy(MemorySegment.ofAddress(address).reinterpret(size), 0, into, 0, size);
+    }
+    return size;
+  }
+
   static MemorySegment writable(final MemorySegment val, final Arena scope) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);

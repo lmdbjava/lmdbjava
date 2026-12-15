@@ -293,6 +293,19 @@ public final class Dbi {
     return find(txn, key) ? txn.val() : null;
   }
 
+  /**
+   * Copies the value of a key into memory the caller owns, so nothing returned refers to LMDB's
+   * memory and nothing is allocated. If the value is larger than {@code into}, nothing is copied.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param key key to search for in the database (not null)
+   * @param into where to copy the value (not null)
+   * @return the size of the value, or -1 if the key was not found
+   */
+  public long get(final Txn txn, final MemorySegment key, final MemorySegment into) {
+    return find(txn, key) ? txn.kv().copyVal(into) : -1;
+  }
+
   private boolean find(final Txn txn, final MemorySegment key) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
