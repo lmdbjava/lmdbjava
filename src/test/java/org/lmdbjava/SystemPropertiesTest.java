@@ -43,10 +43,7 @@ final class SystemPropertiesTest {
         .isEqualTo("lmdbjava.native.lib is no longer read: set lmdbjava.library.path instead");
     assertThat(problem(Map.of("lmdbjava.disable.unsafe", "true")))
         .isEqualTo("lmdbjava.disable.unsafe is no longer read: LmdbJava no longer uses Unsafe");
-    for (final String retired :
-        new String[] {
-          "lmdbjava.embedded.lib", "lmdbjava.extract.dir", "lmdbjava.range.address.threshold"
-        }) {
+    for (final String retired : new String[] {"lmdbjava.embedded.lib", "lmdbjava.extract.dir"}) {
       assertThat(problem(Map.of(retired, "x"))).startsWith(retired + " is no longer read");
     }
   }

@@ -95,8 +95,7 @@ public final class SystemProperties {
               "lmdbjava.disable.unsafe", "LmdbJava no longer uses Unsafe",
               "lmdbjava.embedded.lib", "set " + LIBRARY_EMBEDDED + " instead",
               "lmdbjava.extract.dir", "set " + LIBRARY_EXTRACT_DIR + " instead",
-              "lmdbjava.native.lib", "set " + LIBRARY_PATH + " instead",
-              "lmdbjava.range.address.threshold", "set " + RANGE_THRESHOLD + " instead"));
+              "lmdbjava.native.lib", "set " + LIBRARY_PATH + " instead"));
 
   /** Why the properties were rejected, or null if they were valid. */
   private static final String PROBLEM = problem(System::getProperty);

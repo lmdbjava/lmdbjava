@@ -22,4 +22,3 @@ Setting a name LmdbJava 0.x read makes `Env.create()` throw, so a setting is nev
 | `lmdbjava.native.lib` | `lmdbjava.library.path` |
 | `lmdbjava.embedded.lib` | `lmdbjava.library.embedded` |
 | `lmdbjava.extract.dir` | `lmdbjava.library.extract.dir` |
-| `lmdbjava.range.address.threshold` | `lmdbjava.range.threshold`, and `lmdbjava.prefix.threshold` for prefix ranges |
