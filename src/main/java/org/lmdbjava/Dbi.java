@@ -15,9 +15,9 @@
  */
 package org.lmdbjava;
 
-import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.ref.Reference.reachabilityFence;
 import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.Dbi.KeyExistsException.MDB_KEYEXIST;
@@ -554,7 +554,7 @@ public final class Dbi {
     final MemorySegment cursorPtr = txn.kv().pointerKey();
     checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr.address()));
     reachabilityFence(cursorPtr);
-    return new Cursor(cursorPtr.get(ADDRESS, 0), ptr, txn, env);
+    return new Cursor(cursorPtr.get(JAVA_LONG, 0), ptr, txn, env);
   }
 
   /**

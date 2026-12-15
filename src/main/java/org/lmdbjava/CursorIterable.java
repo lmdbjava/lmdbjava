@@ -227,7 +227,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean removable;
     // Moves the native cursor itself, as C2 reloads fields after every native call and a chain
     // of them through Cursor costs more than LMDB's own step.
-    private final MemorySegment ptrCursor = cursor.pointer();
+    private final long ptrCursor = cursor.pointer();
     private final MemorySegment ptrKey = cursor.keyVal().pointerKey();
     private final MemorySegment ptrVal = cursor.keyVal().pointerVal();
 
@@ -294,8 +294,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (SHOULD_CHECK) {
         cursor.checkUsable();
       }
-      final int rc =
-          LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op);
+      final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op);
       reachabilityFence(cursor);
       return found(rc);
     }
@@ -306,9 +305,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       }
       cursor.keyVal().keyIn(key);
       final boolean found =
-          found(
-              LIB.mdb_cursor_get(
-                  ptrCursor.address(), ptrKey.address(), ptrVal.address(), SET_RANGE));
+          found(LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), SET_RANGE));
       // The cursor holds the scratch buffer a heap key is copied into.
       reachabilityFence(cursor);
       reachabilityFence(key);

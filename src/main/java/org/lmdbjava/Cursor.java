@@ -15,7 +15,6 @@
  */
 package org.lmdbjava;
 
-import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.ref.Reference.reachabilityFence;
 import static java.util.Objects.requireNonNull;
@@ -52,8 +51,8 @@ public final class Cursor implements AutoCloseable {
   // Held directly, as C2 reloads fields after every native call.
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
-  // NULL once a read-only transaction has ended and freed the native cursor with it.
-  private MemorySegment ptrCursor;
+  // 0 once a read-only transaction has ended and freed the native cursor with it.
+  private long ptrCursor;
   private final int dbi;
   // Links in the list of a read-only transaction's open cursors.
   Cursor nextInTxn;
@@ -63,8 +62,7 @@ public final class Cursor implements AutoCloseable {
   private boolean renewRequired;
   private final Env env;
 
-  Cursor(final MemorySegment ptr, final int dbi, final Txn txn, final Env env) {
-    requireNonNull(ptr);
+  Cursor(final long ptr, final int dbi, final Txn txn, final Env env) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.dbi = dbi;
@@ -93,17 +91,17 @@ public final class Cursor implements AutoCloseable {
     if (txn.isReadOnly()) {
       // Once the transaction has ended the native cursor was freed with it, as LMDB 1.x reads the
       // transaction when freeing a cursor
-      if (ptrCursor != MemorySegment.NULL) {
+      if (ptrCursor != 0) {
         txn.detach(this);
-        LIB.mdb_cursor_close(ptrCursor.address());
-        ptrCursor = MemorySegment.NULL;
+        LIB.mdb_cursor_close(ptrCursor);
+        ptrCursor = 0;
       }
     } else {
       if (SHOULD_CHECK) {
         env.checkNotClosed();
         txn.checkReady();
       }
-      LIB.mdb_cursor_close(ptrCursor.address());
+      LIB.mdb_cursor_close(ptrCursor);
     }
     closed = true;
     kv.close();
@@ -150,7 +148,7 @@ public final class Cursor implements AutoCloseable {
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    checkRc(LIB.mdb_cursor_del(ptrCursor.address(), putFlagSet.getMask()));
+    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
   }
 
   /**
@@ -178,8 +176,7 @@ public final class Cursor implements AutoCloseable {
     }
     kv.in(key, data);
 
-    final int rc =
-        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -207,8 +204,7 @@ public final class Cursor implements AutoCloseable {
     }
     kv.keyIn(key);
 
-    final int rc =
-        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -306,8 +302,7 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.in(key, val);
     final int rc =
-        LIB.mdb_cursor_put(
-            ptrCursor.address(), ptrKey.address(), ptrVal.address(), putFlagSet.getMask());
+        LIB.mdb_cursor_put(ptrCursor, ptrKey.address(), ptrVal.address(), putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
@@ -373,10 +368,7 @@ public final class Cursor implements AutoCloseable {
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
     final int rc =
         LIB.mdb_cursor_put(
-            ptrCursor.address(),
-            txnKv.pointerKey().address(),
-            dataPtr.address(),
-            putFlagSet.getMask());
+            ptrCursor, txnKv.pointerKey().address(), dataPtr.address(), putFlagSet.getMask());
     reachabilityFence(txnKv);
     checkRc(rc);
     reachabilityFence(key);
@@ -403,13 +395,13 @@ public final class Cursor implements AutoCloseable {
       newTxn.checkReady();
       newTxn.checkEnv(env);
     }
-    if (ptrCursor == MemorySegment.NULL) {
+    if (ptrCursor == 0) {
       final MemorySegment cursorPtr = newTxn.kv().pointerKey();
       checkRc(LIB.mdb_cursor_open(newTxn.pointer(), dbi, cursorPtr.address()));
       reachabilityFence(cursorPtr);
-      ptrCursor = cursorPtr.get(ADDRESS, 0);
+      ptrCursor = cursorPtr.get(JAVA_LONG, 0);
     } else {
-      checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor.address()));
+      checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor));
       txn.detach(this);
     }
     newTxn.attach(this);
@@ -459,8 +451,7 @@ public final class Cursor implements AutoCloseable {
     kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    final int rc =
-        LIB.mdb_cursor_put(ptrCursor.address(), ptrKey.address(), ptrVal.address(), flagsMask);
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey.address(), ptrVal.address(), flagsMask);
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
@@ -485,8 +476,7 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final int rc =
-        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -566,13 +556,13 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  MemorySegment pointer() {
+  long pointer() {
     return ptrCursor;
   }
 
   /** Frees the native cursor while its read-only transaction is still allocated. */
   void freeWithTxn() {
-    LIB.mdb_cursor_close(ptrCursor.address());
-    ptrCursor = MemorySegment.NULL;
+    LIB.mdb_cursor_close(ptrCursor);
+    ptrCursor = 0;
   }
 }
