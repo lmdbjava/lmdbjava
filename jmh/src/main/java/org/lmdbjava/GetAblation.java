@@ -119,7 +119,7 @@ public class GetAblation {
     nativeKey.set(LONG, 0, random.nextLong(ENTRIES));
     rawKey.set(JAVA_LONG, 0, Long.BYTES);
     rawKey.set(JAVA_LONG, 8, nativeKey.address());
-    LIB.mdb_get(txn.pointer().address(), dbi.pointer(), rawKey.address(), rawVal.address());
+    LIB.mdb_get(txn.pointer(), dbi.pointer(), rawKey.address(), rawVal.address());
     return MemorySegment.ofAddress(rawVal.get(JAVA_LONG, 8)).reinterpret(Long.BYTES).get(LONG, 0);
   }
 

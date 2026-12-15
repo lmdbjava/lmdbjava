@@ -107,13 +107,13 @@ final class Library {
       function("mdb_cmp", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle DBI_CLOSE = handle("mdb_dbi_close", ADDRESS, JAVA_INT);
   private static final MethodHandle DBI_FLAGS =
-      function("mdb_dbi_flags", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+      function("mdb_dbi_flags", JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS);
   private static final MethodHandle DBI_OPEN =
-      function("mdb_dbi_open", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS);
+      function("mdb_dbi_open", JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT, ADDRESS);
   private static final MethodHandle DEL =
       function("mdb_del", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle DROP =
-      function("mdb_drop", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT);
+      function("mdb_drop", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT);
   private static final MethodHandle ENV_CLOSE = handle("mdb_env_close", ADDRESS);
   private static final MethodHandle ENV_COPY2 =
       function("mdb_env_copy2", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT);
@@ -139,9 +139,9 @@ final class Library {
   private static final MethodHandle READER_CHECK =
       function("mdb_reader_check", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle SET_COMPARE =
-      function("mdb_set_compare", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+      function("mdb_set_compare", JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS);
   private static final MethodHandle STAT =
-      function("mdb_stat", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
+      function("mdb_stat", JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS);
   // LMDB's and the C library's messages are far shorter, and getString stops at the NUL.
   private static final long MAX_ERROR_MESSAGE = 1_024;
   private static final MethodHandle STRERROR = function("mdb_strerror", ADDRESS, JAVA_INT);
@@ -149,7 +149,7 @@ final class Library {
   private static final MethodHandle TXN_BEGIN =
       function("mdb_txn_begin", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_LONG);
   private static final MethodHandle TXN_COMMIT = function("mdb_txn_commit", JAVA_INT, JAVA_LONG);
-  private static final MethodHandle TXN_ID = function("mdb_txn_id", JAVA_LONG, ADDRESS);
+  private static final MethodHandle TXN_ID = function("mdb_txn_id", JAVA_LONG, JAVA_LONG);
   private static final MethodHandle TXN_RENEW = function("mdb_txn_renew", JAVA_INT, JAVA_LONG);
   private static final MethodHandle TXN_RESET = handle("mdb_txn_reset", JAVA_LONG);
   private static final MethodHandle VERSION =
@@ -300,7 +300,7 @@ final class Library {
       }
     }
 
-    int mdb_dbi_flags(final MemorySegment txn, final int dbi, final MemorySegment flags) {
+    int mdb_dbi_flags(final long txn, final int dbi, final MemorySegment flags) {
       try {
         return (int) DBI_FLAGS.invokeExact(txn, dbi, flags);
       } catch (final Throwable t) {
@@ -309,10 +309,7 @@ final class Library {
     }
 
     int mdb_dbi_open(
-        final MemorySegment txn,
-        final MemorySegment name,
-        final int flags,
-        final MemorySegment dbiPtr) {
+        final long txn, final MemorySegment name, final int flags, final MemorySegment dbiPtr) {
       try {
         return (int) DBI_OPEN.invokeExact(txn, name, flags, dbiPtr);
       } catch (final Throwable t) {
@@ -328,7 +325,7 @@ final class Library {
       }
     }
 
-    int mdb_drop(final MemorySegment txn, final int dbi, final int del) {
+    int mdb_drop(final long txn, final int dbi, final int del) {
       try {
         return (int) DROP.invokeExact(txn, dbi, del);
       } catch (final Throwable t) {
@@ -449,7 +446,7 @@ final class Library {
       }
     }
 
-    int mdb_set_compare(final MemorySegment txn, final int dbi, final MemorySegment cmp) {
+    int mdb_set_compare(final long txn, final int dbi, final MemorySegment cmp) {
       try {
         return (int) SET_COMPARE.invokeExact(txn, dbi, cmp);
       } catch (final Throwable t) {
@@ -457,7 +454,7 @@ final class Library {
       }
     }
 
-    int mdb_stat(final MemorySegment txn, final int dbi, final MemorySegment stat) {
+    int mdb_stat(final long txn, final int dbi, final MemorySegment stat) {
       try {
         return (int) STAT.invokeExact(txn, dbi, stat);
       } catch (final Throwable t) {
@@ -498,7 +495,7 @@ final class Library {
       }
     }
 
-    long mdb_txn_id(final MemorySegment txn) {
+    long mdb_txn_id(final long txn) {
       try {
         return (long) TXN_ID.invokeExact(txn);
       } catch (final Throwable t) {

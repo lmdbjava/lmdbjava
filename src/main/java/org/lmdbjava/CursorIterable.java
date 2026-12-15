@@ -603,7 +603,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     public LmdbRangeComparator(
         final Txn txn, final Dbi dbi, final Cursor cursor, final KeyRange range) {
-      txnPointer = Objects.requireNonNull(txn).pointer().address();
+      txnPointer = Objects.requireNonNull(txn).pointer();
       dbiPointer = Objects.requireNonNull(dbi).pointer();
       cursorKeyPointer = Objects.requireNonNull(cursor).keyVal().pointerKey();
       // Allocate buffers for use with the start/stop keys if required.

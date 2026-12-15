@@ -15,7 +15,7 @@
  */
 package org.lmdbjava;
 
-import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.ref.Reference.reachabilityFence;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.Library.LIB;
@@ -43,7 +43,7 @@ public final class Txn implements AutoCloseable {
 
   private final KeyVal keyVal;
   private final Txn parent;
-  private final MemorySegment ptr;
+  private final long ptr;
   private final boolean readOnly;
   private final Env env;
   private Txn child;
@@ -80,18 +80,18 @@ public final class Txn implements AutoCloseable {
       throw e;
     }
     final MemorySegment txnPtr = keyVal.pointerKey();
-    final MemorySegment txnParentPtr = parent == null ? MemorySegment.NULL : parent.ptr;
+    final long txnParentPtr = parent == null ? 0 : parent.ptr;
     try {
       checkRc(
           LIB.mdb_txn_begin(
-              env.pointer().address(), txnParentPtr.address(), flags.getMask(), txnPtr.address()));
+              env.pointer().address(), txnParentPtr, flags.getMask(), txnPtr.address()));
       reachabilityFence(keyVal);
     } catch (final RuntimeException e) {
       keyVal.close();
       release();
       throw e;
     }
-    ptr = txnPtr.get(ADDRESS, 0);
+    ptr = txnPtr.get(JAVA_LONG, 0);
     if (parent != null) {
       parent.child = this;
     }
@@ -112,7 +112,7 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     end();
-    LIB.mdb_txn_abort(ptr.address());
+    LIB.mdb_txn_abort(ptr);
     release();
   }
 
@@ -130,7 +130,7 @@ public final class Txn implements AutoCloseable {
     }
     if (state == READY || state == RESET) {
       end();
-      LIB.mdb_txn_abort(ptr.address());
+      LIB.mdb_txn_abort(ptr);
     }
     keyVal.close();
     state = RELEASED;
@@ -150,7 +150,7 @@ public final class Txn implements AutoCloseable {
     checkReady();
     end();
     try {
-      checkRc(LIB.mdb_txn_commit(ptr.address()));
+      checkRc(LIB.mdb_txn_commit(ptr));
     } finally {
       release();
     }
@@ -215,7 +215,7 @@ public final class Txn implements AutoCloseable {
     if (state != RESET) {
       throw new NotResetException();
     }
-    checkRc(LIB.mdb_txn_renew(ptr.address()));
+    checkRc(LIB.mdb_txn_renew(ptr));
     openScope();
     state = READY;
   }
@@ -249,7 +249,7 @@ public final class Txn implements AutoCloseable {
     for (Cursor cursor = cursors; cursor != null; cursor = cursor.nextInTxn) {
       cursor.requireRenew();
     }
-    LIB.mdb_txn_reset(ptr.address());
+    LIB.mdb_txn_reset(ptr);
   }
 
   /**
@@ -388,7 +388,7 @@ public final class Txn implements AutoCloseable {
     return KeyVal.obtain();
   }
 
-  MemorySegment pointer() {
+  long pointer() {
     return ptr;
   }
 

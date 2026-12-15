@@ -405,11 +405,11 @@ public final class Cursor implements AutoCloseable {
     }
     if (ptrCursor == MemorySegment.NULL) {
       final MemorySegment cursorPtr = newTxn.kv().pointerKey();
-      checkRc(LIB.mdb_cursor_open(newTxn.pointer().address(), dbi, cursorPtr.address()));
+      checkRc(LIB.mdb_cursor_open(newTxn.pointer(), dbi, cursorPtr.address()));
       reachabilityFence(cursorPtr);
       ptrCursor = cursorPtr.get(ADDRESS, 0);
     } else {
-      checkRc(LIB.mdb_cursor_renew(newTxn.pointer().address(), ptrCursor.address()));
+      checkRc(LIB.mdb_cursor_renew(newTxn.pointer(), ptrCursor.address()));
       txn.detach(this);
     }
     newTxn.attach(this);
