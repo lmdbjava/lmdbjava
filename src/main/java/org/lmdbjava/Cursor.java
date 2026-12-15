@@ -51,6 +51,9 @@ public final class Cursor implements AutoCloseable {
   // Held directly, as C2 reloads fields after every native call.
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
+  // Read once, as a KeyVal's MDB_vals never move.
+  private final long ptrKeyAddress;
+  private final long ptrValAddress;
   // 0 once a read-only transaction has ended and freed the native cursor with it.
   private long ptrCursor;
   private final int dbi;
@@ -70,6 +73,8 @@ public final class Cursor implements AutoCloseable {
     this.kv = txn.newKeyVal();
     this.ptrKey = kv.pointerKey();
     this.ptrVal = kv.pointerVal();
+    this.ptrKeyAddress = ptrKey.address();
+    this.ptrValAddress = ptrVal.address();
     this.env = env;
     if (txn.isReadOnly()) {
       txn.attach(this);
@@ -176,7 +181,7 @@ public final class Cursor implements AutoCloseable {
     }
     kv.in(key, data);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -204,7 +209,7 @@ public final class Cursor implements AutoCloseable {
     }
     kv.keyIn(key);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -302,7 +307,7 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.in(key, val);
     final int rc =
-        LIB.mdb_cursor_put(ptrCursor, ptrKey.address(), ptrVal.address(), putFlagSet.getMask());
+        LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
@@ -451,7 +456,7 @@ public final class Cursor implements AutoCloseable {
     kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey.address(), ptrVal.address(), flagsMask);
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, flagsMask);
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
@@ -476,7 +481,7 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {

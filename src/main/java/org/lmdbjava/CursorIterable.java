@@ -230,6 +230,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private final long ptrCursor = cursor.pointer();
     private final MemorySegment ptrKey = cursor.keyVal().pointerKey();
     private final MemorySegment ptrVal = cursor.keyVal().pointerVal();
+    // Read once, as a KeyVal's MDB_vals never move.
+    private final long ptrKeyAddress = ptrKey.address();
+    private final long ptrValAddress = ptrVal.address();
 
     @Override
     public boolean hasNext() {
@@ -294,7 +297,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (SHOULD_CHECK) {
         cursor.checkUsable();
       }
-      final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), op);
+      final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op);
       reachabilityFence(cursor);
       return found(rc);
     }
@@ -305,7 +308,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       }
       cursor.keyVal().keyIn(key);
       final boolean found =
-          found(LIB.mdb_cursor_get(ptrCursor, ptrKey.address(), ptrVal.address(), SET_RANGE));
+          found(LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, SET_RANGE));
       // The cursor holds the scratch buffer a heap key is copied into.
       reachabilityFence(cursor);
       reachabilityFence(key);
