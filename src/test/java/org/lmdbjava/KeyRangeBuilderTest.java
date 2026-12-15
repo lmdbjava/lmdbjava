@@ -37,6 +37,7 @@ final class KeyRangeBuilderTest {
 
   private static final Integer LOW = 2;
   private static final Integer HIGH = 8;
+  private static final Integer LOWEST = 1;
 
   /** Each builder range and the static factory range it must equal. */
   static Stream<Arguments> equivalents() {
@@ -149,7 +150,7 @@ final class KeyRangeBuilderTest {
   @Test
   void laterBoundReplacesEarlierOne() {
     final KeyRange<Integer> range =
-        KeyRange.builder().startInclusive(1).startExclusive(LOW).stopInclusive(HIGH).build();
+        KeyRange.builder().startInclusive(LOWEST).startExclusive(LOW).stopInclusive(HIGH).build();
     assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
     assertThat(range.getStart()).isEqualTo(LOW);
   }
@@ -217,21 +218,26 @@ final class KeyRangeBuilderTest {
   @Test
   void addressThresholdDefaultsToMinusOne() {
     assertThat(KeyRange.closed(1, 2).getAddressThreshold()).isEqualTo(-1);
-    assertThat(KeyRange.builder().startInclusive(1).stopInclusive(2).build().getAddressThreshold())
+    assertThat(
+            KeyRange.builder()
+                .startInclusive(LOWEST)
+                .stopInclusive(LOW)
+                .build()
+                .getAddressThreshold())
         .isEqualTo(-1);
   }
 
   @Test
   void addressThresholdIsKept() {
     final KeyRange<Integer> range =
-        KeyRange.builder().startInclusive(1).stopInclusive(2).addressThreshold(1).build();
+        KeyRange.builder().startInclusive(LOWEST).stopInclusive(LOW).addressThreshold(1).build();
     assertThat(range.getAddressThreshold()).isEqualTo(1);
     assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
   }
 
   @Test
   void addressThresholdRejectsNegative() {
-    assertThatThrownBy(() -> KeyRange.builder().stopInclusive(2).addressThreshold(-1))
+    assertThatThrownBy(() -> KeyRange.builder().stopInclusive(LOW).addressThreshold(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }
