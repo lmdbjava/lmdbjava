@@ -239,4 +239,24 @@ final class KeyRangeBuilderTest {
     assertThatThrownBy(() -> KeyRange.builder().stopInclusive(HIGH).addressThreshold(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  void prefixAddressThresholdDefaultsToMinusOne() {
+    assertThat(KeyRange.prefix(LOW).getAddressThreshold()).isEqualTo(-1);
+    assertThat(KeyRange.builder().prefix(LOW).build().getAddressThreshold()).isEqualTo(-1);
+  }
+
+  @Test
+  void prefixAddressThresholdIsKept() {
+    final KeyRange range = KeyRange.builder().prefix(LOW).reverse().addressThreshold(5).build();
+    assertThat(range.getAddressThreshold()).isEqualTo(5);
+    assertThat(range.getType()).isEqualTo(KeyRangeType.BACKWARD_PREFIX);
+    assertThat(range.getStart()).isEqualTo(LOW);
+  }
+
+  @Test
+  void prefixAddressThresholdRejectsNegative() {
+    assertThatThrownBy(() -> KeyRange.builder().prefix(LOW).addressThreshold(-1))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }

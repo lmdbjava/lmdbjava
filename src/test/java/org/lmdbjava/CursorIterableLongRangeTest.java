@@ -22,19 +22,24 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -172,6 +177,230 @@ final class CursorIterableLongRangeTest {
     }
   }
 
+  /**
+   * Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
+   * in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
+   * prefix covers 390 keys, each two-byte prefix 130: past the default prefix threshold of 128.
+   */
+  private static List<byte[]> prefixKeys() {
+    final List<byte[]> keys = new ArrayList<>();
+    for (final int a : new int[] {0x00, 0x01, 0xFE, 0xFF}) {
+      for (final int b : new int[] {0x00, 0x7F, 0xFF}) {
+        for (int c = 0; c <= 129; c++) {
+          keys.add(new byte[] {(byte) a, (byte) b, (byte) c});
+        }
+      }
+    }
+    return keys;
+  }
+
+  private static final byte[][] PREFIXES = {
+    {},
+    {0x00},
+    {0x01},
+    {0x02},
+    {(byte) 0x80},
+    {(byte) 0xFE},
+    {(byte) 0xFF},
+    {0x00, 0x7F},
+    {0x01, (byte) 0xFF},
+    {(byte) 0xFE, (byte) 0xFF},
+    {(byte) 0xFF, 0x00},
+    {(byte) 0xFF, (byte) 0xFF},
+    {(byte) 0xFF, (byte) 0xFF, 40},
+    {0x01, 0x7F, 5},
+    {0x01, 0x7F, 5, 0}
+  };
+
+  private static final int PADDING = 9;
+
+  private static boolean startsWith(final byte[] key, final byte[] prefix) {
+    return key.length >= prefix.length
+        && Arrays.equals(key, 0, prefix.length, prefix, 0, prefix.length);
+  }
+
+  private static String hex(final byte[] bytes) {
+    final StringBuilder sb = new StringBuilder();
+    for (final byte b : bytes) {
+      sb.append(String.format("%02x", b & 0xFF));
+    }
+    return sb.toString();
+  }
+
+  private static List<String> expectedWithPrefix(
+      final List<byte[]> keys, final byte[] prefix, final boolean forward, final boolean dupsort) {
+    final List<String> result = new ArrayList<>();
+    for (final byte[] k : keys) {
+      if (startsWith(k, prefix)) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          result.add(hex(k) + ":" + d);
+        }
+      }
+    }
+    if (!forward) {
+      Collections.reverse(result);
+    }
+    return result;
+  }
+
+  /** {@code bytes} after {@code padding} bytes of 0x5A. */
+  private static byte[] padded(final byte[] bytes, final int padding) {
+    final byte[] result = new byte[padding + bytes.length];
+    Arrays.fill(result, 0, padding, (byte) 0x5A);
+    System.arraycopy(bytes, 0, result, padding, bytes.length);
+    return result;
+  }
+
+  /** The prefix as a heap segment, or copied into native memory. */
+  private static MemorySegment prefixSegment(final byte[] prefix, final boolean heap) {
+    return heap
+        ? MemorySegment.ofArray(prefix)
+        : Arena.ofAuto().allocate(prefix.length).copyFrom(MemorySegment.ofArray(prefix));
+  }
+
+  /**
+   * Heap and native prefixes, with and without duplicates and with either comparator, on the
+   * three-byte keys and on the same keys after nine padding bytes, whose prefixes of 9 to 13 bytes
+   * are long enough to be compared a word at a time.
+   */
+  static Stream<Arguments> prefixCases() {
+    final List<Arguments> cases = new ArrayList<>();
+    for (final boolean heap : new boolean[] {false, true}) {
+      for (final int padding : new int[] {0, PADDING}) {
+        for (final boolean dupsort : new boolean[] {false, true}) {
+          for (final boolean nativeComparator : new boolean[] {false, true}) {
+            cases.add(Arguments.of(heap, padding, dupsort, nativeComparator));
+          }
+        }
+      }
+    }
+    return cases.stream();
+  }
+
+  /**
+   * The entries of {@code range}, then "stop cursor" if the range was ended by key address, checked
+   * before the iterable is closed, as closing it closes that cursor.
+   */
+  private static List<String> actualWithPrefix(final Dbi dbi, final Txn txn, final KeyRange range)
+      throws ReflectiveOperationException {
+    final List<String> result = new ArrayList<>();
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        result.add(hex(kv.key().toArray(JAVA_BYTE)) + ":" + kv.val().get(JAVA_BYTE, 0));
+      }
+      if (field(iterable, "stopCursor") != null) {
+        result.add("stop cursor");
+      }
+    }
+    return result;
+  }
+
+  private static Dbi prefixDbi(
+      final Env env,
+      final List<byte[]> keys,
+      final boolean dupsort,
+      final boolean nativeComparator) {
+    final DbiBuilder.Stage2 named = env.createDbi().setDbName("db");
+    final DbiBuilder.Stage3 compared =
+        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+    final Dbi dbi =
+        (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
+            .open();
+    try (Txn txn = env.txnWrite()) {
+      for (final byte[] k : keys) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          dbi.put(txn, MemorySegment.ofArray(k), val(d));
+        }
+      }
+      txn.commit();
+    }
+    return dbi;
+  }
+
+  @ParameterizedTest(name = "heap={0}, padding={1}, dupsort={2}, native={3}")
+  @MethodSource("prefixCases")
+  void matchesEveryEntryWithThePrefix(
+      final boolean heap, final int padding, final boolean dupsort, final boolean nativeComparator)
+      throws ReflectiveOperationException {
+    final List<byte[]> keys = new ArrayList<>();
+    for (final byte[] k : prefixKeys()) {
+      keys.add(padded(k, padding));
+    }
+    try (Env env =
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi = prefixDbi(env, keys, dupsort, nativeComparator);
+      for (final boolean readOnly : new boolean[] {true, false}) {
+        try (Txn txn = readOnly ? env.txnRead() : env.txnWrite()) {
+          for (final boolean forward : new boolean[] {true, false}) {
+            final KeyRangeType type =
+                forward ? KeyRangeType.FORWARD_PREFIX : KeyRangeType.BACKWARD_PREFIX;
+            for (final byte[] unpadded : PREFIXES) {
+              final byte[] prefix = padded(unpadded, padding);
+              // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
+              for (final int threshold : new int[] {-1, 1, 0}) {
+                final List<String> expected = expectedWithPrefix(keys, prefix, forward, dupsort);
+                // Ended by address once as many entries as the threshold have the prefix, unless
+                // the transaction can write, the prefix is empty or ending by address is off
+                final int entries =
+                    threshold < 0
+                        ? CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR
+                        : threshold;
+                if (readOnly
+                    && CursorIterable.ADDRESS_THRESHOLD > 0
+                    && entries > 0
+                    && prefix.length > 0
+                    && expected.size() >= entries) {
+                  expected.add("stop cursor");
+                }
+                final KeyRange range =
+                    new KeyRange(type, prefixSegment(prefix, heap), null, threshold);
+                assertThat(actualWithPrefix(dbi, txn, range))
+                    .as(
+                        "%s %s %s threshold %d",
+                        readOnly ? "read" : "write", type, hex(prefix), threshold)
+                    .containsExactlyElementsOf(expected);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void endsPrefixRangesByAddress() throws ReflectiveOperationException {
+    assumeAddressEnding();
+    try (Env env =
+        Env.create().setMapSize(4, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir())) {
+      final Dbi dbi = prefixDbi(env, prefixKeys(), false, false);
+      final MemorySegment one = MemorySegment.ofArray(new byte[] {0x01});
+      try (Txn txn = env.txnRead()) {
+        for (final KeyRangeType type :
+            new KeyRangeType[] {KeyRangeType.FORWARD_PREFIX, KeyRangeType.BACKWARD_PREFIX}) {
+          try (CursorIterable iterable = dbi.iterate(txn, new KeyRange(type, one, null, 1))) {
+            final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, threshold 1", type).isNotNull();
+          }
+          // Every key has the empty prefix, so there is no end to find
+          try (CursorIterable iterable =
+              dbi.iterate(txn, new KeyRange(type, MemorySegment.ofArray(new byte[0]), null, 1))) {
+            final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, empty prefix", type).isNull();
+          }
+        }
+      }
+      try (Txn txn = env.txnWrite()) {
+        try (CursorIterable iterable =
+            dbi.iterate(txn, new KeyRange(KeyRangeType.FORWARD_PREFIX, one, null, 1))) {
+          iterable.iterator().next();
+          assertThat(field(iterable, "stopCursor")).as("write transaction").isNull();
+        }
+      }
+    }
+  }
+
   @Test
   void endsRangesByAddressByDefault() {
     // Fails, rather than skipping the tests below, if ending by address is quietly turned off for
@@ -181,6 +410,8 @@ final class CursorIterableLongRangeTest {
     assertThat(CursorIterable.ADDRESS_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(32);
+    assertThat(CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR)
+        .isEqualTo(128);
   }
 
   /**

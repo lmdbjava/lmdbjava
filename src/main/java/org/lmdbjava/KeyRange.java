@@ -307,8 +307,9 @@ public final class KeyRange {
   }
 
   /**
-   * How many entries of this range are compared with its stop key, in a read-only transaction,
-   * before the rest is ended by key address, as set by {@link RangeBuilder#addressThreshold(int)}.
+   * How many entries of this range are compared with its stop key, or tested for its prefix, in a
+   * read-only transaction before the rest is ended by key address, as set by {@link
+   * RangeBuilder#addressThreshold(int)} or {@link PrefixBuilder#addressThreshold(int)}.
    *
    * @return the range's threshold, or -1 if it uses the default from {@link
    *     Env#RANGE_ADDRESS_THRESHOLD_PROP}
@@ -456,6 +457,7 @@ public final class KeyRange {
 
     private final MemorySegment prefix;
     private boolean forward;
+    private int addressThreshold = -1;
 
     private PrefixBuilder(final MemorySegment prefix, final boolean forward) {
       this.prefix = prefix;
@@ -483,13 +485,43 @@ public final class KeyRange {
     }
 
     /**
+     * Set how many entries are tested for the prefix, in a read-only transaction, before the rest
+     * of the range is ended by key address instead, overriding the default of four times {@link
+     * Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+     *
+     * <ul>
+     *   <li>0: off for this range; every entry is tested for the prefix.
+     *   <li>N &gt; 0: test the first N entries, then end the range by address.
+     * </ul>
+     *
+     * <p>It is ignored for an empty prefix, which every key has. It cannot turn ending by address
+     * on where it is off for every range: when the property is 0, or the native library is neither
+     * LMDB 0.9.x nor 1.x.
+     *
+     * @param entries entries to test first, or 0 for off (0 or more)
+     * @return this builder
+     * @throws IllegalArgumentException if entries is negative
+     */
+    public PrefixBuilder addressThreshold(final int entries) {
+      if (entries < 0) {
+        throw new IllegalArgumentException("Address threshold must not be negative: " + entries);
+      }
+      this.addressThreshold = entries;
+      return this;
+    }
+
+    /**
      * Build the range.
      *
      * @return {@link KeyRange#prefix(MemorySegment)} or {@link
      *     KeyRange#prefixBackward(MemorySegment)} (never null)
      */
     public KeyRange build() {
-      return forward ? KeyRange.prefix(prefix) : KeyRange.prefixBackward(prefix);
+      return new KeyRange(
+          forward ? KeyRangeType.FORWARD_PREFIX : KeyRangeType.BACKWARD_PREFIX,
+          prefix,
+          null,
+          addressThreshold);
     }
   }
 
@@ -607,9 +639,10 @@ public final class KeyRange {
      *       knows a range is long can set 1, so only the first entry is compared.
      * </ul>
      *
-     * <p>It applies only to ranges with a stop key, and is ignored for ranges built without one. It
-     * cannot turn ending by address on where it is off for every range: when the property is 0, or
-     * the native library is neither LMDB 0.9.x nor 1.x.
+     * <p>It is ignored for a range built without a stop key, which runs to the end of the database.
+     * Prefix ranges set theirs with {@link PrefixBuilder#addressThreshold(int)}. It cannot turn
+     * ending by address on where it is off for every range: when the property is 0, or the native
+     * library is neither LMDB 0.9.x nor 1.x.
      *
      * @param entries entries to compare first, or 0 for off (0 or more)
      * @return this builder
