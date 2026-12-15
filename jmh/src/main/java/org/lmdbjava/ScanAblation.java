@@ -163,7 +163,7 @@ public class ScanAblation {
   public long libAddresses() {
     long sum = 0;
     int op = FIRST;
-    while (LIB.mdb_cursor_get(rawCursor, autoKey, autoVal, op) == 0) {
+    while (LIB.mdb_cursor_get(rawCursor.address(), autoKey.address(), autoVal.address(), op) == 0) {
       op = NEXT;
       final MemorySegment k =
           MemorySegment.ofAddress(autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_DATA))
@@ -181,7 +181,7 @@ public class ScanAblation {
   public long libNoSegments() {
     long sum = 0;
     int op = FIRST;
-    while (LIB.mdb_cursor_get(rawCursor, autoKey, autoVal, op) == 0) {
+    while (LIB.mdb_cursor_get(rawCursor.address(), autoKey.address(), autoVal.address(), op) == 0) {
       op = NEXT;
       sum +=
           autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_SIZE)
@@ -193,7 +193,7 @@ public class ScanAblation {
   private long scan(final MemorySegment key, final MemorySegment val) {
     long sum = 0;
     int op = FIRST;
-    while (LIB.mdb_cursor_get(rawCursor, key, val, op) == 0) {
+    while (LIB.mdb_cursor_get(rawCursor.address(), key.address(), val.address(), op) == 0) {
       op = NEXT;
       sum += Segments.out(key, null).get(LONG, 0) + Segments.out(val, null).get(LONG, 0);
     }

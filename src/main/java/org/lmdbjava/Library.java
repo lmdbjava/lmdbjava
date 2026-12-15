@@ -96,7 +96,7 @@ final class Library {
   private static final MethodHandle CURSOR_DEL =
       function("mdb_cursor_del", JAVA_INT, ADDRESS, JAVA_INT);
   private static final MethodHandle CURSOR_GET =
-      function("mdb_cursor_get", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+      function("mdb_cursor_get", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
   private static final MethodHandle CURSOR_OPEN =
       function("mdb_cursor_open", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS);
   private static final MethodHandle CURSOR_PUT =
@@ -252,8 +252,7 @@ final class Library {
       }
     }
 
-    int mdb_cursor_get(
-        final MemorySegment cursor, final MemorySegment k, final MemorySegment v, final int op) {
+    int mdb_cursor_get(final long cursor, final long k, final long v, final int op) {
       try {
         return (int) CURSOR_GET.invokeExact(cursor, k, v, op);
       } catch (final Throwable t) {

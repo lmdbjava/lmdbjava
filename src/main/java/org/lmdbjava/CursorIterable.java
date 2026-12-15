@@ -294,7 +294,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       if (SHOULD_CHECK) {
         cursor.checkUsable();
       }
-      return found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op));
+      final int rc =
+          LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op);
+      reachabilityFence(cursor);
+      return found(rc);
     }
 
     private boolean seekRange(final MemorySegment key) {
@@ -302,7 +305,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
         cursor.checkUsable();
       }
       cursor.keyVal().keyIn(key);
-      final boolean found = found(LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, SET_RANGE));
+      final boolean found =
+          found(
+              LIB.mdb_cursor_get(
+                  ptrCursor.address(), ptrKey.address(), ptrVal.address(), SET_RANGE));
       // The cursor holds the scratch buffer a heap key is copied into.
       reachabilityFence(cursor);
       reachabilityFence(key);

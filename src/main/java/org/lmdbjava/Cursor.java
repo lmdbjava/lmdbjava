@@ -178,7 +178,8 @@ public final class Cursor implements AutoCloseable {
     }
     kv.in(key, data);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
+    final int rc =
+        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -206,7 +207,8 @@ public final class Cursor implements AutoCloseable {
     }
     kv.keyIn(key);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
+    final int rc =
+        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -474,7 +476,9 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKey, ptrVal, op.getCode());
+    final int rc =
+        LIB.mdb_cursor_get(ptrCursor.address(), ptrKey.address(), ptrVal.address(), op.getCode());
+    reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
       return false;
