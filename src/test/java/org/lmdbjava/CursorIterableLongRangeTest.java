@@ -457,12 +457,9 @@ final class CursorIterableLongRangeTest {
                 final List<String> expected = expectedWithPrefix(keys, prefix, forward, dupsort);
                 // Ended by address once as many entries as the threshold have the prefix, unless
                 // the transaction can write, the prefix is empty or ending by address is off
-                final int entries =
-                    threshold < 0
-                        ? CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR
-                        : threshold;
+                final int entries = threshold < 0 ? CursorIterable.PREFIX_THRESHOLD : threshold;
                 if (readOnly
-                    && CursorIterable.ADDRESS_THRESHOLD > 0
+                    && CursorIterable.PREFIX_THRESHOLD > 0
                     && entries > 0
                     && prefix.length > 0
                     && expected.size() >= entries) {
@@ -526,12 +523,14 @@ final class CursorIterableLongRangeTest {
   void endsRangesByAddressByDefault() {
     // Fails, rather than skipping the tests below, if ending by address is quietly turned off for
     // the native library under test, whether the bundled LMDB 0.9.x or a selected LMDB 1.x
-    assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
+    assumeTrue(System.getProperty(Env.RANGE_THRESHOLD_PROP) == null, "property unset");
+    assumeTrue(System.getProperty(Env.PREFIX_THRESHOLD_PROP) == null, "property unset");
     final Meta.Version v = Meta.version();
     assertThat(CursorIterable.ADDRESS_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(32);
-    assertThat(CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR)
+    assertThat(CursorIterable.PREFIX_THRESHOLD)
+        .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(128);
   }
 
@@ -706,18 +705,22 @@ final class CursorIterableLongRangeTest {
 
   @Test
   void parsesTheThresholdProperty() {
-    assertThat(CursorIterable.parseAddressThreshold(null)).isEqualTo(32);
-    assertThat(CursorIterable.parseAddressThreshold("0")).isEqualTo(0);
-    assertThat(CursorIterable.parseAddressThreshold(" 5 ")).isEqualTo(5);
-    assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("-1"))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> CursorIterable.parseAddressThreshold("many"))
-        .isInstanceOf(IllegalArgumentException.class);
+    final String p = Env.RANGE_THRESHOLD_PROP;
+    assertThat(CursorIterable.parseThreshold(p, null, 32)).isEqualTo(32);
+    assertThat(CursorIterable.parseThreshold(p, "0", 32)).isEqualTo(0);
+    assertThat(CursorIterable.parseThreshold(p, " 5 ", 32)).isEqualTo(5);
+    assertThatThrownBy(() -> CursorIterable.parseThreshold(p, "-1", 32))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining(p);
+    assertThatThrownBy(() -> CursorIterable.parseThreshold(p, "many", 32))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining(p);
   }
 
   /** These tests need the default threshold, so the property unset. */
   private static void assumeAddressEnding() {
-    assumeTrue(System.getProperty(Env.RANGE_ADDRESS_THRESHOLD_PROP) == null, "property unset");
+    assumeTrue(System.getProperty(Env.RANGE_THRESHOLD_PROP) == null, "property unset");
+    assumeTrue(System.getProperty(Env.PREFIX_THRESHOLD_PROP) == null, "property unset");
   }
 
   /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */

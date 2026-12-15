@@ -71,17 +71,14 @@ public final class Env<T> implements AutoCloseable {
 
   /**
    * Java system property name for how many entries of a range with a stop key are compared with
-   * that key, or of a prefix range are tested for the prefix, in a read-only transaction before the
-   * rest of the range is ended by key address instead.
+   * that key, in a read-only transaction, before the rest of the range is ended by key address
+   * instead.
    *
    * <ul>
-   *   <li>Not set: 32, or 128 for a prefix range.
-   *   <li>0: off for every range, whatever a range sets; a deployment-time off switch.
-   *   <li>N &gt; 0: the default for every range. A range can set its own value, including 0 for
-   *       off, with {@link KeyRange.RangeBuilder#addressThreshold(int)} or {@link
-   *       KeyRange.PrefixBuilder#addressThreshold(int)}. A prefix range's default is four times N,
-   *       as testing an entry for a prefix costs less than comparing it with a stop key, so it
-   *       needs more entries left to repay finding its end.
+   *   <li>Not set: 32.
+   *   <li>0: off for every such range, whatever a range sets; a deployment-time off switch.
+   *   <li>N &gt; 0: the default for every such range. A range can set its own value, including 0
+   *       for off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
    * </ul>
    *
    * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
@@ -89,7 +86,17 @@ public final class Env<T> implements AutoCloseable {
    * by address is used only with LMDB 0.9.x and 1.x, whose read-only transactions keep keys at
    * fixed addresses, so it is off with any other native library version.
    */
-  public static final String RANGE_ADDRESS_THRESHOLD_PROP = "lmdbjava.range.address.threshold";
+  public static final String RANGE_THRESHOLD_PROP = "lmdbjava.range.threshold";
+
+  /**
+   * Java system property name for how many entries of a prefix range are tested for the prefix, in
+   * a read-only transaction, before the rest of the range is ended by key address instead. As
+   * {@link #RANGE_THRESHOLD_PROP}, but not set: 128, as testing an entry for a prefix costs less
+   * than comparing it with a stop key, so a prefix range needs more entries left to repay finding
+   * its end. A range can set its own value with {@link
+   * KeyRange.PrefixBuilder#addressThreshold(int)}.
+   */
+  public static final String PREFIX_THRESHOLD_PROP = "lmdbjava.prefix.threshold";
 
   /**
    * The default {@link Charset} used to convert DB names from a byte[] to a String or to encode a

@@ -328,7 +328,7 @@ public final class KeyRange<T> {
    * RangeBuilder#addressThreshold(int)} or {@link PrefixBuilder#addressThreshold(int)}.
    *
    * @return the range's threshold, or -1 if it uses the default from {@link
-   *     Env#RANGE_ADDRESS_THRESHOLD_PROP}
+   *     Env#RANGE_THRESHOLD_PROP} or {@link Env#PREFIX_THRESHOLD_PROP}
    */
   int getAddressThreshold() {
     return addressThreshold;
@@ -518,8 +518,8 @@ public final class KeyRange<T> {
 
     /**
      * Set how many entries are tested for the prefix, in a read-only transaction, before the rest
-     * of the range is ended by key address instead, overriding the default of four times {@link
-     * Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+     * of the range is ended by key address instead, overriding the default from {@link
+     * Env#PREFIX_THRESHOLD_PROP}.
      *
      * <ul>
      *   <li>0: off for this range; every entry is tested for the prefix.
@@ -665,7 +665,7 @@ public final class KeyRange<T> {
     /**
      * Set how many entries are compared with the stop key, in a read-only transaction, before the
      * rest of the range is ended by key address instead, overriding the default from {@link
-     * Env#RANGE_ADDRESS_THRESHOLD_PROP}.
+     * Env#RANGE_THRESHOLD_PROP}.
      *
      * <ul>
      *   <li>0: off for this range; every entry is compared with the stop key.
