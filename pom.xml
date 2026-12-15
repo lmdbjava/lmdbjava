@@ -184,6 +184,7 @@
             </manifest>
             <manifestEntries>
               <Implementation-Build>${buildNumber}</Implementation-Build>
+              <Automatic-Module-Name>org.lmdbjava</Automatic-Module-Name>
             </manifestEntries>
           </archive>
         </configuration>
@@ -192,6 +193,10 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
         <version>${maven-javadoc-plugin.version}</version>
+        <configuration>
+          <!-- org.lmdbjava:native cannot be a module, as native is a keyword -->
+          <legacyMode>true</legacyMode>
+        </configuration>
         <executions>
           <execution>
             <id>attach-javadocs</id>
