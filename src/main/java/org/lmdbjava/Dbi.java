@@ -302,7 +302,9 @@ public final class Dbi {
     }
     final KeyVal kv = txn.kv();
     kv.keyIn(key);
-    final int rc = LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal());
+    final int rc =
+        LIB.mdb_get(
+            txn.pointer().address(), ptr, kv.pointerKey().address(), kv.pointerVal().address());
     reachabilityFence(kv);
     reachabilityFence(key);
     if (rc == MDB_NOTFOUND) {

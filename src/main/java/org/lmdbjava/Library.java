@@ -119,8 +119,10 @@ final class Library {
   private static final MethodHandle ENV_STAT = function("mdb_env_stat", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle ENV_SYNC =
       function("mdb_env_sync", JAVA_INT, ADDRESS, JAVA_INT);
+  // Addresses rather than segments keep Dbi.get small enough for C2 to inline, so its result
+  // segment is not allocated. Dbi.find keeps the segments reachable across the call.
   private static final MethodHandle GET =
-      function("mdb_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+      function("mdb_get", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle PUT =
       function("mdb_put", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT);
   private static final MethodHandle READER_CHECK =
@@ -419,8 +421,7 @@ final class Library {
       }
     }
 
-    int mdb_get(
-        final MemorySegment txn, final int dbi, final MemorySegment key, final MemorySegment data) {
+    int mdb_get(final long txn, final int dbi, final long key, final long data) {
       try {
         return (int) GET.invokeExact(txn, dbi, key, data);
       } catch (final Throwable t) {

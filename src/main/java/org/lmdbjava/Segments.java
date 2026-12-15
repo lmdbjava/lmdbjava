@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 
 import java.lang.foreign.Arena;
@@ -40,8 +41,10 @@ final class Segments {
    * @param val the {@code MDB_val}
    */
   static void point(final MemorySegment segment, final MemorySegment val) {
-    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE, segment.byteSize());
-    val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, segment.address());
+    // Unaligned access to the aligned MDB_val skips an alignment check, which keeps Dbi.get small
+    // enough for C2 to inline. Bounds are still checked.
+    val.set(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE, segment.byteSize());
+    val.set(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA, segment.address());
   }
 
   /**
@@ -107,8 +110,8 @@ final class Segments {
 
   /** As {@link #out(MemorySegment, Arena)}, but writable, for space LMDB has reserved. */
   static MemorySegment writable(final MemorySegment val, final Arena scope) {
-    final long address = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
-    final long size = val.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
+    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     final MemorySegment segment = MemorySegment.ofAddress(address);
     // SHOULD_CHECK is a constant, so when checks are off only the unscoped form is compiled.
     return SHOULD_CHECK && scope != null
