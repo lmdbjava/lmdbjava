@@ -19,21 +19,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
+import static org.lmdbjava.ByteBufProxy.PROXY_NETTY;
+import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
+import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import org.agrona.DirectBuffer;
+import org.agrona.concurrent.UnsafeBuffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -171,6 +186,342 @@ final class CursorIterableLongRangeTest {
     }
   }
 
+  /**
+   * Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
+   * in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
+   * prefix covers 390 keys, each two-byte prefix 130: past the default prefix threshold of 128.
+   */
+  private static List<byte[]> prefixKeys() {
+    final List<byte[]> keys = new ArrayList<>();
+    for (final int a : new int[] {0x00, 0x01, 0xFE, 0xFF}) {
+      for (final int b : new int[] {0x00, 0x7F, 0xFF}) {
+        for (int c = 0; c <= 129; c++) {
+          keys.add(new byte[] {(byte) a, (byte) b, (byte) c});
+        }
+      }
+    }
+    return keys;
+  }
+
+  private static final byte[][] PREFIXES = {
+    {},
+    {0x00},
+    {0x01},
+    {0x02},
+    {(byte) 0x80},
+    {(byte) 0xFE},
+    {(byte) 0xFF},
+    {0x00, 0x7F},
+    {0x01, (byte) 0xFF},
+    {(byte) 0xFE, (byte) 0xFF},
+    {(byte) 0xFF, 0x00},
+    {(byte) 0xFF, (byte) 0xFF},
+    {(byte) 0xFF, (byte) 0xFF, 40},
+    {0x01, 0x7F, 5},
+    {0x01, 0x7F, 5, 0}
+  };
+
+  private static boolean startsWith(final byte[] key, final byte[] prefix) {
+    if (key.length < prefix.length) {
+      return false;
+    }
+    for (int i = 0; i < prefix.length; i++) {
+      if (key[i] != prefix[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String hex(final byte[] bytes) {
+    final StringBuilder sb = new StringBuilder();
+    for (final byte b : bytes) {
+      sb.append(String.format("%02x", b & 0xFF));
+    }
+    return sb.toString();
+  }
+
+  private static List<String> expectedWithPrefix(
+      final List<byte[]> keys, final byte[] prefix, final boolean forward, final boolean dupsort) {
+    final List<String> result = new ArrayList<>();
+    for (final byte[] k : keys) {
+      if (startsWith(k, prefix)) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          result.add(hex(k) + ":" + d);
+        }
+      }
+    }
+    if (!forward) {
+      Collections.reverse(result);
+    }
+    return result;
+  }
+
+  /** Converts between byte arrays and one proxy's buffer type. */
+  private static final class Buffers<T> {
+    final String name;
+    final BufferProxy<T> proxy;
+    final Function<byte[], T> wrap;
+    final Function<T, byte[]> bytes;
+    // Frees a buffer from wrap, for buffers that are reference counted
+    final Consumer<T> release;
+
+    Buffers(
+        final String name,
+        final BufferProxy<T> proxy,
+        final Function<byte[], T> wrap,
+        final Function<T, byte[]> bytes) {
+      this(name, proxy, wrap, bytes, b -> {});
+    }
+
+    Buffers(
+        final String name,
+        final BufferProxy<T> proxy,
+        final Function<byte[], T> wrap,
+        final Function<T, byte[]> bytes,
+        final Consumer<T> release) {
+      this.name = name;
+      this.proxy = proxy;
+      this.wrap = wrap;
+      this.bytes = bytes;
+      this.release = release;
+    }
+
+    @Override
+    public String toString() {
+      return name;
+    }
+  }
+
+  private static final Buffers<byte[]> BYTE_ARRAYS =
+      new Buffers<>("byte[]", PROXY_BA, b -> b, byte[]::clone);
+
+  private static ByteBuffer directByteBuffer(final byte[] b) {
+    final ByteBuffer buffer = ByteBuffer.allocateDirect(b.length);
+    buffer.put(b).flip();
+    return buffer;
+  }
+
+  private static byte[] bytesOf(final ByteBuffer b) {
+    final byte[] array = new byte[b.remaining()];
+    b.duplicate().get(array);
+    return array;
+  }
+
+  static Stream<Buffers<?>> proxies() {
+    return Stream.of(
+        BYTE_ARRAYS,
+        new Buffers<>(
+            "ByteBuffer optimal",
+            PROXY_OPTIMAL,
+            CursorIterableLongRangeTest::directByteBuffer,
+            CursorIterableLongRangeTest::bytesOf),
+        new Buffers<>(
+            "ByteBuffer safe",
+            PROXY_SAFE,
+            CursorIterableLongRangeTest::directByteBuffer,
+            CursorIterableLongRangeTest::bytesOf),
+        new Buffers<DirectBuffer>(
+            "DirectBuffer",
+            PROXY_DB,
+            b -> {
+              final UnsafeBuffer buffer = new UnsafeBuffer(ByteBuffer.allocateDirect(b.length));
+              buffer.putBytes(0, b);
+              return buffer;
+            },
+            b -> {
+              final byte[] array = new byte[b.capacity()];
+              b.getBytes(0, array);
+              return array;
+            }),
+        new Buffers<ByteBuf>(
+            "ByteBuf",
+            PROXY_NETTY,
+            b -> Unpooled.directBuffer(b.length).writeBytes(b),
+            b -> {
+              final byte[] array = new byte[b.readableBytes()];
+              b.getBytes(b.readerIndex(), array);
+              return array;
+            },
+            ByteBuf::release));
+  }
+
+  /**
+   * Every proxy with and without duplicates and with either comparator, on the three-byte keys and
+   * on the same keys after nine padding bytes, whose prefixes of 9 to 13 bytes are long enough for
+   * a proxy to compare a word at a time.
+   */
+  static Stream<Arguments> prefixCases() {
+    return proxies()
+        .flatMap(
+            buffers ->
+                Stream.of(0, PADDING)
+                    .flatMap(
+                        padding ->
+                            Stream.of(false, true)
+                                .flatMap(
+                                    dupsort ->
+                                        Stream.of(false, true)
+                                            .map(
+                                                nativeComparator ->
+                                                    Arguments.of(
+                                                        buffers,
+                                                        padding,
+                                                        dupsort,
+                                                        nativeComparator)))));
+  }
+
+  private static final int PADDING = 9;
+
+  /** {@code bytes} after {@code padding} bytes of 0x5A. */
+  private static byte[] padded(final byte[] bytes, final int padding) {
+    final byte[] result = new byte[padding + bytes.length];
+    Arrays.fill(result, 0, padding, (byte) 0x5A);
+    System.arraycopy(bytes, 0, result, padding, bytes.length);
+    return result;
+  }
+
+  /**
+   * The entries of {@code range}, then "stop cursor" if the range was ended by key address, checked
+   * before the iterable is closed, as closing it closes that cursor.
+   */
+  private static <T> List<String> actualWithPrefix(
+      final Buffers<T> buffers, final Dbi<T> dbi, final Txn<T> txn, final KeyRange<T> range)
+      throws ReflectiveOperationException {
+    final List<String> result = new ArrayList<>();
+    try (CursorIterable<T> iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal<T> kv : iterable) {
+        result.add(hex(buffers.bytes.apply(kv.key())) + ":" + buffers.bytes.apply(kv.val())[0]);
+      }
+      if (field(iterable, "stopCursor") != null) {
+        result.add("stop cursor");
+      }
+    }
+    return result;
+  }
+
+  private static <T> Dbi<T> prefixDbi(
+      final Env<T> env,
+      final Buffers<T> buffers,
+      final List<byte[]> keys,
+      final boolean dupsort,
+      final boolean nativeComparator) {
+    final DbiBuilder.Stage2<T> named = env.createDbi().setDbName("db");
+    final DbiBuilder.Stage3<T> compared =
+        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+    final Dbi<T> dbi =
+        (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
+            .open();
+    try (Txn<T> txn = env.txnWrite()) {
+      for (final byte[] k : keys) {
+        for (int d = 0; d < (dupsort ? DUPLICATES : 1); d++) {
+          final T key = buffers.wrap.apply(k);
+          final T val = buffers.wrap.apply(new byte[] {(byte) d});
+          dbi.put(txn, key, val);
+          buffers.release.accept(key);
+          buffers.release.accept(val);
+        }
+      }
+      txn.commit();
+    }
+    return dbi;
+  }
+
+  @ParameterizedTest(name = "{0}, padding={1}, dupsort={2}, native={3}")
+  @MethodSource("prefixCases")
+  <T> void matchesEveryEntryWithThePrefix(
+      final Buffers<T> buffers,
+      final int padding,
+      final boolean dupsort,
+      final boolean nativeComparator)
+      throws ReflectiveOperationException {
+    final List<byte[]> keys = new ArrayList<>();
+    for (final byte[] k : prefixKeys()) {
+      keys.add(padded(k, padding));
+    }
+    try (Env<T> env =
+        Env.create(buffers.proxy)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<T> dbi = prefixDbi(env, buffers, keys, dupsort, nativeComparator);
+      for (final boolean readOnly : new boolean[] {true, false}) {
+        try (Txn<T> txn = readOnly ? env.txnRead() : env.txnWrite()) {
+          for (final boolean forward : new boolean[] {true, false}) {
+            final KeyRangeType type =
+                forward ? KeyRangeType.FORWARD_PREFIX : KeyRangeType.BACKWARD_PREFIX;
+            for (final byte[] unpadded : PREFIXES) {
+              final byte[] prefix = padded(unpadded, padding);
+              // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
+              for (final int threshold : new int[] {-1, 1, 0}) {
+                final List<String> expected = expectedWithPrefix(keys, prefix, forward, dupsort);
+                // Ended by address once as many entries as the threshold have the prefix, unless
+                // the transaction can write, the prefix is empty or ending by address is off
+                final int entries =
+                    threshold < 0
+                        ? CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR
+                        : threshold;
+                if (readOnly
+                    && CursorIterable.ADDRESS_THRESHOLD > 0
+                    && entries > 0
+                    && prefix.length > 0
+                    && expected.size() >= entries) {
+                  expected.add("stop cursor");
+                }
+                final T wrapped = buffers.wrap.apply(prefix);
+                final KeyRange<T> range = new KeyRange<>(type, wrapped, null, threshold);
+                assertThat(actualWithPrefix(buffers, dbi, txn, range))
+                    .as(
+                        "%s %s %s threshold %d",
+                        readOnly ? "read" : "write", type, hex(prefix), threshold)
+                    .containsExactlyElementsOf(expected);
+                buffers.release.accept(wrapped);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void endsPrefixRangesByAddress() throws ReflectiveOperationException {
+    assumeAddressEnding();
+    try (Env<byte[]> env =
+        Env.create(PROXY_BA)
+            .setMapSize(4, ByteUnit.MEBIBYTES)
+            .setMaxDbs(1)
+            .open(tempDir.createTempDir().toFile())) {
+      final Dbi<byte[]> dbi = prefixDbi(env, BYTE_ARRAYS, prefixKeys(), false, false);
+      try (Txn<byte[]> txn = env.txnRead()) {
+        for (final KeyRangeType type :
+            new KeyRangeType[] {KeyRangeType.FORWARD_PREFIX, KeyRangeType.BACKWARD_PREFIX}) {
+          try (CursorIterable<byte[]> iterable =
+              dbi.iterate(txn, new KeyRange<>(type, new byte[] {0x01}, null, 1))) {
+            final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, threshold 1", type).isNotNull();
+          }
+          // Every key has the empty prefix, so there is no end to find
+          try (CursorIterable<byte[]> iterable =
+              dbi.iterate(txn, new KeyRange<>(type, new byte[0], null, 1))) {
+            final Iterator<CursorIterable.KeyVal<byte[]>> it = iterable.iterator();
+            it.next();
+            assertThat(field(iterable, "stopCursor")).as("%s, empty prefix", type).isNull();
+          }
+        }
+      }
+      try (Txn<byte[]> txn = env.txnWrite()) {
+        try (CursorIterable<byte[]> iterable =
+            dbi.iterate(
+                txn, new KeyRange<>(KeyRangeType.FORWARD_PREFIX, new byte[] {1}, null, 1))) {
+          iterable.iterator().next();
+          assertThat(field(iterable, "stopCursor")).as("write transaction").isNull();
+        }
+      }
+    }
+  }
+
   @Test
   void endsRangesByAddressByDefault() {
     // Fails, rather than skipping the tests below, if ending by address is quietly turned off for
@@ -180,6 +531,8 @@ final class CursorIterableLongRangeTest {
     assertThat(CursorIterable.ADDRESS_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(32);
+    assertThat(CursorIterable.ADDRESS_THRESHOLD * CursorIterable.PREFIX_THRESHOLD_FACTOR)
+        .isEqualTo(128);
   }
 
   /**
