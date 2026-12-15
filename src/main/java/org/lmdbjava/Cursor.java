@@ -150,7 +150,7 @@ public final class Cursor implements AutoCloseable {
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
+    checkRc(LIB.mdb_cursor_del(ptrCursor.address(), putFlagSet.getMask()));
   }
 
   /**
@@ -305,7 +305,9 @@ public final class Cursor implements AutoCloseable {
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.in(key, val);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, putFlagSet.getMask());
+    final int rc =
+        LIB.mdb_cursor_put(
+            ptrCursor.address(), ptrKey.address(), ptrVal.address(), putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
@@ -369,7 +371,12 @@ public final class Cursor implements AutoCloseable {
 
     final KeyVal txnKv = txn.kv();
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, txnKv.pointerKey(), dataPtr, putFlagSet.getMask());
+    final int rc =
+        LIB.mdb_cursor_put(
+            ptrCursor.address(),
+            txnKv.pointerKey().address(),
+            dataPtr.address(),
+            putFlagSet.getMask());
     reachabilityFence(txnKv);
     checkRc(rc);
     reachabilityFence(key);
@@ -452,7 +459,8 @@ public final class Cursor implements AutoCloseable {
     kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
-    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKey, ptrVal, flagsMask);
+    final int rc =
+        LIB.mdb_cursor_put(ptrCursor.address(), ptrKey.address(), ptrVal.address(), flagsMask);
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);

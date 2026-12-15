@@ -230,7 +230,8 @@ public final class Dbi {
       kv.in(key, val);
       data = kv.pointerVal();
     }
-    final int rc = LIB.mdb_del(txn.pointer(), ptr, kv.pointerKey(), data);
+    final int rc =
+        LIB.mdb_del(txn.pointer().address(), ptr, kv.pointerKey().address(), data.address());
     reachabilityFence(kv);
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -622,7 +623,12 @@ public final class Dbi {
     final KeyVal kv = txn.kv();
     kv.in(key, val);
     final int rc =
-        LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
+        LIB.mdb_put(
+            txn.pointer().address(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
@@ -665,7 +671,13 @@ public final class Dbi {
     kv.keyIn(key);
     kv.valIn(size);
     final int flags = mask(op) | MDB_RESERVE.getMask();
-    final int rc = LIB.mdb_put(txn.pointer(), ptr, kv.pointerKey(), kv.pointerVal(), flags);
+    final int rc =
+        LIB.mdb_put(
+            txn.pointer().address(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            flags);
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);

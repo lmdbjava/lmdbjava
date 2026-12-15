@@ -94,13 +94,13 @@ final class Library {
   private static final MethodHandle CURSOR_COUNT =
       function("mdb_cursor_count", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle CURSOR_DEL =
-      function("mdb_cursor_del", JAVA_INT, ADDRESS, JAVA_INT);
+      function("mdb_cursor_del", JAVA_INT, JAVA_LONG, JAVA_INT);
   private static final MethodHandle CURSOR_GET =
       function("mdb_cursor_get", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
   private static final MethodHandle CURSOR_OPEN =
       function("mdb_cursor_open", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG);
   private static final MethodHandle CURSOR_PUT =
-      function("mdb_cursor_put", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT);
+      function("mdb_cursor_put", JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT);
   private static final MethodHandle CURSOR_RENEW =
       function("mdb_cursor_renew", JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle CMP =
@@ -111,7 +111,7 @@ final class Library {
   private static final MethodHandle DBI_OPEN =
       function("mdb_dbi_open", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS);
   private static final MethodHandle DEL =
-      function("mdb_del", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS);
+      function("mdb_del", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle DROP =
       function("mdb_drop", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT);
   private static final MethodHandle ENV_CLOSE = handle("mdb_env_close", ADDRESS);
@@ -135,7 +135,7 @@ final class Library {
   private static final MethodHandle GET =
       function("mdb_get", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle PUT =
-      function("mdb_put", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT);
+      function("mdb_put", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT);
   private static final MethodHandle READER_CHECK =
       function("mdb_reader_check", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle SET_COMPARE =
@@ -244,7 +244,7 @@ final class Library {
       }
     }
 
-    int mdb_cursor_del(final MemorySegment cursor, final int flags) {
+    int mdb_cursor_del(final long cursor, final int flags) {
       try {
         return (int) CURSOR_DEL.invokeExact(cursor, flags);
       } catch (final Throwable t) {
@@ -268,11 +268,7 @@ final class Library {
       }
     }
 
-    int mdb_cursor_put(
-        final MemorySegment cursor,
-        final MemorySegment key,
-        final MemorySegment data,
-        final int flags) {
+    int mdb_cursor_put(final long cursor, final long key, final long data, final int flags) {
       try {
         return (int) CURSOR_PUT.invokeExact(cursor, key, data, flags);
       } catch (final Throwable t) {
@@ -325,8 +321,7 @@ final class Library {
       }
     }
 
-    int mdb_del(
-        final MemorySegment txn, final int dbi, final MemorySegment key, final MemorySegment data) {
+    int mdb_del(final long txn, final int dbi, final long key, final long data) {
       try {
         return (int) DEL.invokeExact(txn, dbi, key, data);
       } catch (final Throwable t) {
@@ -439,12 +434,7 @@ final class Library {
       }
     }
 
-    int mdb_put(
-        final MemorySegment txn,
-        final int dbi,
-        final MemorySegment key,
-        final MemorySegment data,
-        final int flags) {
+    int mdb_put(final long txn, final int dbi, final long key, final long data, final int flags) {
       try {
         return (int) PUT.invokeExact(txn, dbi, key, data, flags);
       } catch (final Throwable t) {
