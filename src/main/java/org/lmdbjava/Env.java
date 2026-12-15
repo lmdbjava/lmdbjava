@@ -523,7 +523,7 @@ public final class Env<T> implements AutoCloseable {
    */
   @Deprecated()
   public Dbi<T> openDbi(final byte[] name, final DbiFlags... flags) {
-    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(proxy), false, flags);
+    return openDbiInOwnTxn(name, DbiBuilder.defaultComparatorFactory(proxy), false, true, flags);
   }
 
   /**
@@ -559,17 +559,26 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    return openDbiInOwnTxn(name, factory(comparator), nativeCb, flags);
+    return openDbiInOwnTxn(name, factory(comparator), nativeCb, false, flags);
   }
 
   private Dbi<T> openDbiInOwnTxn(
       final byte[] name,
       final ComparatorFactory<T> comparatorFactory,
       final boolean nativeCb,
+      final boolean defaultComparator,
       final DbiFlags... flags) {
     try (Txn<T> txn = readOnly ? txnRead() : txnWrite()) {
       final Dbi<T> dbi =
-          new Dbi<>(this, txn, name, comparatorFactory, nativeCb, proxy, DbiFlagSet.of(flags));
+          new Dbi<>(
+              this,
+              txn,
+              name,
+              comparatorFactory,
+              nativeCb,
+              defaultComparator,
+              proxy,
+              DbiFlagSet.of(flags));
       txn.commit(); // even RO Txns require a commit to retain Dbi in Env
       return dbi;
     }
@@ -605,7 +614,8 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    return new Dbi<>(this, txn, name, factory(comparator), nativeCb, proxy, DbiFlagSet.of(flags));
+    return new Dbi<>(
+        this, txn, name, factory(comparator), nativeCb, false, proxy, DbiFlagSet.of(flags));
   }
 
   /**

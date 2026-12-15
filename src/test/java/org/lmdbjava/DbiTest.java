@@ -231,6 +231,7 @@ public final class DbiTest {
                     "foo".getBytes(Env.DEFAULT_NAME_CHARSET),
                     null,
                     true,
+                    false,
                     PROXY_OPTIMAL,
                     DbiFlagSet.EMPTY);
               }

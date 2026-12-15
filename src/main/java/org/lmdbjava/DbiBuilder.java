@@ -396,6 +396,7 @@ public final class DbiBuilder<T> {
           dbiBuilder.name,
           getComparatorFactory(dbiBuilder, comparatorType),
           comparatorType == ComparatorType.CALLBACK,
+          comparatorType == ComparatorType.DEFAULT,
           dbiBuilder.proxy,
           flagSetBuilder.build());
     }

@@ -114,6 +114,11 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
   private RangeComparator rangeComparator(final Cursor<T> c) {
     if (comparator != null) {
+      if (range.hasLongKeys() && dbi.hasDefaultComparator()) {
+        // The default MDB_INTEGERKEY comparator is unsigned long order, so compare the keys as
+        // longs and skip materialising a buffer from the MDB_val on every comparison
+        return new LongRangeComparator(range, c);
+      }
       // User supplied Java-side comparator so use that
       return new JavaRangeComparator<>(range, comparator, c, proxy);
     }
@@ -468,6 +473,40 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     void setV(final T val) {
       this.v = val;
+    }
+  }
+
+  /**
+   * Compares a {@link DbiFlags#MDB_INTEGERKEY} database's keys with a long range's bounds without
+   * materialising a buffer, which is what the default comparator for such a database would do
+   * anyway. Only correct where that default comparator is in use, as a user's own comparator may
+   * order keys differently.
+   */
+  private static final class LongRangeComparator implements RangeComparator {
+
+    private final org.lmdbjava.KeyVal<?> keyVal;
+    private final long start;
+    private final long stop;
+
+    LongRangeComparator(final KeyRange<?> range, final Cursor<?> cursor) {
+      this.keyVal = cursor.keyVal();
+      this.start = range.getStartLong();
+      this.stop = range.getStopLong();
+    }
+
+    @Override
+    public int compareToStartKey() {
+      return Long.compareUnsigned(keyVal.keyOutLong(), start);
+    }
+
+    @Override
+    public int compareToStopKey() {
+      return Long.compareUnsigned(keyVal.keyOutLong(), stop);
+    }
+
+    @Override
+    public void close() {
+      // Nothing to close
     }
   }
 

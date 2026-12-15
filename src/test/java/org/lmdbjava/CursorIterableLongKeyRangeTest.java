@@ -25,6 +25,7 @@ import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.DB_2;
 import static org.lmdbjava.TestUtils.bb;
 
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -241,6 +242,55 @@ final class CursorIterableLongKeyRangeTest {
                 }
               })
           .isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  private static String comparatorOf(final CursorIterable<ByteBuffer> iterable)
+      throws ReflectiveOperationException {
+    final Field field = CursorIterable.class.getDeclaredField("rangeComparator");
+    field.setAccessible(true);
+    return field.get(iterable).getClass().getSimpleName();
+  }
+
+  /**
+   * The comparator is resolved once, when the iterable is built, so the choice must not depend on
+   * anything that varies per comparison.
+   */
+  @ParameterizedTest
+  @EnumSource(Setup.class)
+  void longRangeSelectsTheCheapestCorrectComparator(final Setup setup)
+      throws ReflectiveOperationException {
+    final Dbi<ByteBuffer> dbi = openDbi(setup);
+    final String expected;
+    switch (setup) {
+      case DEFAULT:
+        // Unsigned long order is exactly what the default MDB_INTEGERKEY comparator gives
+        expected = "LongRangeComparator";
+        break;
+      case NATIVE:
+        expected = "LmdbRangeComparator";
+        break;
+      default:
+        // A user's comparator cannot be substituted, so the bounds become buffers
+        expected = "JavaRangeComparator";
+        break;
+    }
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, KeyRange.closedLong(0L, 3L))) {
+      assertThat(comparatorOf(iterable)).isEqualTo(expected);
+    }
+  }
+
+  /** A buffer range must keep the comparator it had before long ranges existed. */
+  @ParameterizedTest
+  @EnumSource(Setup.class)
+  void bufferRangeComparatorIsUnchanged(final Setup setup) throws ReflectiveOperationException {
+    final Dbi<ByteBuffer> dbi = openDbi(setup);
+    final String expected = setup == Setup.NATIVE ? "LmdbRangeComparator" : "JavaRangeComparator";
+    final KeyRange<ByteBuffer> range = KeyRange.closed(UTILS.fromLong(0L), UTILS.fromLong(3L));
+    try (Txn<ByteBuffer> txn = env.txnRead();
+        CursorIterable<ByteBuffer> iterable = dbi.iterate(txn, range)) {
+      assertThat(comparatorOf(iterable)).isEqualTo(expected);
     }
   }
 

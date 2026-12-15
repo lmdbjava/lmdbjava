@@ -58,6 +58,9 @@ public final class Dbi<T> {
   private final boolean defaultKeyOrder;
   // Whether keys are native-order integers, which the long key overloads rely on
   private final boolean integerKey;
+  // Whether comparator is LmdbJava's own default for the stored flags, rather than a user's, so a
+  // long range may compare keys as unsigned longs instead of as buffers
+  private final boolean defaultComparator;
   private final Env<T> env;
   private final byte[] name;
   private final int handle;
@@ -70,7 +73,7 @@ public final class Dbi<T> {
       final byte[] name,
       final BufferProxy<T> proxy,
       final DbiFlagSet dbiFlagSet) {
-    this(env, txn, name, null, false, proxy, dbiFlagSet);
+    this(env, txn, name, null, false, false, proxy, dbiFlagSet);
   }
 
   Dbi(
@@ -79,6 +82,7 @@ public final class Dbi<T> {
       final byte[] name,
       final ComparatorFactory<T> comparatorFactory,
       final boolean nativeCb,
+      final boolean defaultComparator,
       final BufferProxy<T> proxy,
       final DbiFlagSet dbiFlagSet) {
 
@@ -107,6 +111,7 @@ public final class Dbi<T> {
     this.comparator =
         comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
     this.integerKey = storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+    this.defaultComparator = defaultComparator;
     this.defaultKeyOrder =
         !nativeCb && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY) && !this.integerKey;
     if (nativeCb) {
@@ -124,6 +129,10 @@ public final class Dbi<T> {
 
   boolean isIntegerKey() {
     return integerKey;
+  }
+
+  boolean hasDefaultComparator() {
+    return defaultComparator;
   }
 
   /**
