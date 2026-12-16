@@ -358,13 +358,7 @@ public final class Dbi {
     return name == null ? null : Arrays.copyOf(name, name.length);
   }
 
-  /**
-   * Convert the passed name into bytes using the default {@link Charset}.
-   *
-   * @param name The name to convert.
-   * @return The name as a byte[] or null if name is null.
-   */
-  public static byte[] getNameBytes(final String name) {
+  static byte[] getNameBytes(final String name) {
     return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
   }
 

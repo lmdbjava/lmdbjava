@@ -65,12 +65,7 @@ public enum SeekOp {
     this.code = code;
   }
 
-  /**
-   * Obtain the integer code for use by LMDB C API.
-   *
-   * @return the code
-   */
-  public int getCode() {
+  int getCode() {
     return code;
   }
 }
