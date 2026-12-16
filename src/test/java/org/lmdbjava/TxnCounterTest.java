@@ -263,11 +263,13 @@ final class TxnCounterTest {
       try {
         env.close();
       } catch (final EnvInUseException e) {
+        // Readers wait out a refused close rather than fail, so stop them starting more; those
+        // already past the stop check still race the close
         refused++;
         refusedOnce.countDown();
+        stop.set(true);
       }
     }
-    stop.set(true);
     holder.join();
     for (final Thread t : readers) {
       t.join();
