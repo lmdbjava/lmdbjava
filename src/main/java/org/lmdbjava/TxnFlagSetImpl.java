@@ -24,4 +24,9 @@ class TxnFlagSetImpl extends AbstractFlagSet<TxnFlags> implements TxnFlagSet {
   TxnFlagSetImpl(final EnumSet<TxnFlags> flags) {
     super(flags);
   }
+
+  static AbstractFlagSet.Builder<TxnFlags, TxnFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        TxnFlags.class, TxnFlagSetImpl::new, txnFlag -> txnFlag, () -> TxnFlagSetImpl.EMPTY);
+  }
 }

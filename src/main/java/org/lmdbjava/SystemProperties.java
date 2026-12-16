@@ -37,8 +37,6 @@ public final class SystemProperties {
    *   <li>{@code none}: only the checks that cost nothing on critical paths, for production or
    *       benchmarks once a system has been tested with {@code all}.
    * </ul>
-   *
-   * <p>See {@link Env#SHOULD_CHECK}.
    */
   public static final String CHECKS = "lmdbjava.checks";
 

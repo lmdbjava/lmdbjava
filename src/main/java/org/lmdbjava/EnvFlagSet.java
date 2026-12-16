@@ -51,7 +51,7 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
    * @return An immutable {@link EnvFlagSet} containing envFlags.
    */
   static EnvFlagSet of(final EnvFlags... envFlags) {
-    return builder().setFlags(envFlags).build();
+    return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }
 
   /**
@@ -61,16 +61,6 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
    * @return An immutable {@link EnvFlagSet} containing envFlags.
    */
   static EnvFlagSet of(final Collection<EnvFlags> envFlags) {
-    return builder().setFlags(envFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link EnvFlagSet}.
-   *
-   * @return A builder instance for building an {@link EnvFlagSet}.
-   */
-  static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
+    return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }
 }

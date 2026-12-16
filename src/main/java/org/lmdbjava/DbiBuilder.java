@@ -209,7 +209,7 @@ public final class DbiBuilder {
 
     private final Stage2 stage2;
     private final AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> flagSetBuilder =
-        DbiFlagSet.builder();
+        DbiFlagSetImpl.builder();
     private Txn txn = null;
 
     private Stage3(Stage2 stage2) {

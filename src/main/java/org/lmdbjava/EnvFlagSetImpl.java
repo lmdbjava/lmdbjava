@@ -24,4 +24,9 @@ class EnvFlagSetImpl extends AbstractFlagSet<EnvFlags> implements EnvFlagSet {
   EnvFlagSetImpl(final EnumSet<EnvFlags> flags) {
     super(flags);
   }
+
+  static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
+  }
 }

@@ -71,7 +71,7 @@ public final class Env implements AutoCloseable {
    * disabled in critical paths (see package-level JavaDocs). Non-critical paths have optional
    * checks performed at all times, regardless of this property.
    */
-  public static final boolean SHOULD_CHECK = SystemProperties.allChecks();
+  static final boolean SHOULD_CHECK = SystemProperties.allChecks();
 
   private static final int MAIN_DBI = 1;
   // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
@@ -692,7 +692,7 @@ public final class Env implements AutoCloseable {
     private boolean opened;
     private int mode = POSIX_MODE_DEFAULT;
     private final AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> flagSetBuilder =
-        EnvFlagSet.builder();
+        EnvFlagSetImpl.builder();
 
     Builder() {}
 

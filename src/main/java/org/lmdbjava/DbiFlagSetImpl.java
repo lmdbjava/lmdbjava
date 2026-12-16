@@ -24,4 +24,9 @@ class DbiFlagSetImpl extends AbstractFlagSet<DbiFlags> implements DbiFlagSet {
   DbiFlagSetImpl(final EnumSet<DbiFlags> flags) {
     super(flags);
   }
+
+  static AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        DbiFlags.class, DbiFlagSetImpl::new, dbiFlag -> dbiFlag, () -> DbiFlagSetImpl.EMPTY);
+  }
 }
