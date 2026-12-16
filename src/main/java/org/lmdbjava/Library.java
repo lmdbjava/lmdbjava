@@ -213,7 +213,7 @@ final class Library {
     return in != null ? in : Library.class.getClassLoader().getResourceAsStream(name);
   }
 
-  private static RuntimeException rethrow(final Throwable t) {
+  static RuntimeException rethrow(final Throwable t) {
     if (t instanceof RuntimeException e) {
       return e;
     }
@@ -463,6 +463,9 @@ final class Library {
     }
 
     String mdb_strerror(final int rc) {
+      if (WindowsMessages.IS_WINDOWS && WindowsMessages.fromStack(rc)) {
+        return WindowsMessages.message(rc);
+      }
       try {
         final MemorySegment msg = (MemorySegment) STRERROR.invokeExact(rc);
         return msg.reinterpret(MAX_ERROR_MESSAGE).getString(0);
