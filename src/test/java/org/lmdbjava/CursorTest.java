@@ -82,6 +82,36 @@ public final class CursorTest {
   }
 
   @Test
+  void heapKeyNotAliasedByKey() {
+    final Dbi db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .open();
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      assertThat(c.put(heapKey(1), bb(10))).isTrue();
+      final MemorySegment put = c.key();
+      assertThat(c.get(heapKey(1), GetOp.MDB_SET)).isTrue();
+      final MemorySegment set = c.key();
+      assertThat(c.get(heapKey(1), bb(10), MDB_GET_BOTH)).isTrue();
+      final MemorySegment both = c.key();
+      assertThat(c.put(heapKey(2), bb(20))).isTrue();
+      assertThat(getInt(put)).isEqualTo(1);
+      assertThat(getInt(set)).isEqualTo(1);
+      assertThat(getInt(both)).isEqualTo(1);
+      assertThat(put.isNative()).isTrue();
+    }
+  }
+
+  private static MemorySegment heapKey(final int value) {
+    final MemorySegment key = MemorySegment.ofArray(new byte[Integer.BYTES]);
+    key.set(INT_BE, 0, value);
+    return key;
+  }
+
+  @Test
   void keyAndValDeniedAfterClose() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();

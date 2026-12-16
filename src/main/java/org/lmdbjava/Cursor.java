@@ -189,6 +189,9 @@ public final class Cursor implements AutoCloseable {
     }
 
     checkRc(rc);
+    if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
+      keyFromLmdb(key);
+    }
     reachabilityFence(key);
     reachabilityFence(data);
     return true;
@@ -209,7 +212,9 @@ public final class Cursor implements AutoCloseable {
     }
     kv.keyIn(key);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
+    // MDB_SET leaves the key as given, while MDB_SET_KEY returns LMDB's stored key.
+    final int code = op == GetOp.MDB_SET ? GetOp.MDB_SET_KEY.getCode() : op.getCode();
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, code);
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -320,6 +325,7 @@ public final class Cursor implements AutoCloseable {
       return false;
     }
     checkRc(rc);
+    keyFromLmdb(key);
     reachabilityFence(key);
     reachabilityFence(val);
     return true;
@@ -462,8 +468,22 @@ public final class Cursor implements AutoCloseable {
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, flagsMask);
     reachabilityFence(kv);
     checkRc(rc);
+    keyFromLmdb(key);
     reachabilityFence(key);
     return Segments.writable(ptrVal, txn.scope());
+  }
+
+  /**
+   * Points the key {@code MDB_val} at LMDB's stored key after a call that left it on a heap key's
+   * scratch copy, which the next heap key would overwrite or free.
+   */
+  private void keyFromLmdb(final MemorySegment key) {
+    if (!key.isNative()) {
+      checkRc(
+          LIB.mdb_cursor_get(
+              ptrCursor, ptrKeyAddress, ptrValAddress, SeekOp.MDB_GET_CURRENT.getCode()));
+      reachabilityFence(kv);
+    }
   }
 
   /**
