@@ -35,6 +35,7 @@ final class TxnCounter {
   private final Stripe[] stripes;
   private final int mask;
   private volatile boolean closing;
+  private volatile boolean closed;
 
   TxnCounter() {
     final int count = stripeCount(Runtime.getRuntime().availableProcessors());
@@ -55,9 +56,15 @@ final class TxnCounter {
   Stripe acquire() {
     final Stripe stripe = stripes[index()];
     stripe.incrementAndGet();
-    if (closing) {
+    while (closing) {
+      // Back off while close() counts: it either closes, or finds a transaction open and lets
+      // others start again, so only a closed Env refuses
       stripe.decrementAndGet();
-      throw new Env.AlreadyClosedException();
+      if (closed) {
+        throw new Env.AlreadyClosedException();
+      }
+      Thread.onSpinWait();
+      stripe.incrementAndGet();
     }
     return stripe;
   }
@@ -81,6 +88,7 @@ final class TxnCounter {
       closing = false;
       throw new Env.EnvInUseException(open);
     }
+    closed = true;
   }
 
   // Java 19 replaced getId() with threadId(), so remove this once Java 19 is the minimum
