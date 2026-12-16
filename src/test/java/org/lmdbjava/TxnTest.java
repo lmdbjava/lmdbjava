@@ -95,6 +95,20 @@ public final class TxnTest {
   }
 
   @Test
+  void valClearedByReset() {
+    final Dbi dbi =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    dbi.put(bb(1), bb(10));
+    try (Txn txn = env.txnRead()) {
+      dbi.get(txn, bb(1));
+      txn.reset();
+      txn.renew();
+      assertThat(txn.key().byteSize()).isZero();
+      assertThat(txn.val().byteSize()).isZero();
+    }
+  }
+
+  @Test
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {
