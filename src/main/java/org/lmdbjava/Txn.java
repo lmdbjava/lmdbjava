@@ -60,14 +60,14 @@ public final class Txn implements AutoCloseable {
     }
     this.readOnly = flags.isSet(MDB_RDONLY_TXN);
     if (env.isReadOnly() && !this.readOnly) {
-      throw new EnvIsReadOnly();
+      throw new EnvIsReadOnlyException();
     }
     this.env = env;
     this.parent = parent;
     if (parent != null) {
       parent.checkReady();
       if (parent.env != env || parent.isReadOnly() != this.readOnly) {
-        throw new IncompatibleParent();
+        throw new IncompatibleParentException();
       }
     }
     if (SHOULD_CHECK) {
@@ -434,23 +434,23 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The proposed R-W transaction is incompatible with a R-O Env. */
-  public static class EnvIsReadOnly extends LmdbException {
+  public static final class EnvIsReadOnlyException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
     /** Creates a new instance. */
-    public EnvIsReadOnly() {
+    public EnvIsReadOnlyException() {
       super("Read-write Txn incompatible with read-only Env");
     }
   }
 
   /** The proposed transaction is incompatible with its parent transaction. */
-  public static class IncompatibleParent extends LmdbException {
+  public static final class IncompatibleParentException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
     /** Creates a new instance. */
-    public IncompatibleParent() {
+    public IncompatibleParentException() {
       super("Transaction incompatible with its parent transaction");
     }
   }
@@ -467,7 +467,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction has not been reset. */
-  public static class NotResetException extends LmdbException {
+  public static final class NotResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -478,7 +478,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction is not a read-only transaction. */
-  public static class ReadOnlyRequiredException extends LmdbException {
+  public static final class ReadOnlyRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -489,7 +489,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction is not a read-write transaction. */
-  public static class ReadWriteRequiredException extends LmdbException {
+  public static final class ReadWriteRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -500,7 +500,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction has already been reset. */
-  public static class ResetException extends LmdbException {
+  public static final class ResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 

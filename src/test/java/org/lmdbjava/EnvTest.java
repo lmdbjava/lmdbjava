@@ -51,7 +51,7 @@ import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.AlreadyOpenException;
 import org.lmdbjava.Env.Builder;
 import org.lmdbjava.Env.EnvInUseException;
-import org.lmdbjava.Env.InvalidCopyDestination;
+import org.lmdbjava.Env.InvalidCopyDestinationException;
 import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.Txn.BadReaderLockException;
 
@@ -325,7 +325,7 @@ public final class EnvTest {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
-        .isInstanceOf(InvalidCopyDestination.class);
+        .isInstanceOf(InvalidCopyDestinationException.class);
   }
 
   @Test
@@ -343,7 +343,7 @@ public final class EnvTest {
                 throw new UncheckedIOException(e);
               }
             })
-        .isInstanceOf(InvalidCopyDestination.class);
+        .isInstanceOf(InvalidCopyDestinationException.class);
   }
 
   @Test
@@ -363,7 +363,7 @@ public final class EnvTest {
                 throw new UncheckedIOException(e);
               }
             })
-        .isInstanceOf(InvalidCopyDestination.class);
+        .isInstanceOf(InvalidCopyDestinationException.class);
   }
 
   @Test
@@ -389,7 +389,7 @@ public final class EnvTest {
                 env.copy(dest, MDB_CP_COMPACT);
               }
             })
-        .isInstanceOf(InvalidCopyDestination.class);
+        .isInstanceOf(InvalidCopyDestinationException.class);
   }
 
   @Test

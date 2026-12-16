@@ -561,21 +561,21 @@ public final class Env implements AutoCloseable {
 
   private void validateDirectoryEmpty(final Path path) {
     if (!Files.exists(path)) {
-      throw new InvalidCopyDestination("Path does not exist");
+      throw new InvalidCopyDestinationException("Path does not exist");
     }
     if (!Files.isDirectory(path)) {
-      throw new InvalidCopyDestination("Path must be a directory");
+      throw new InvalidCopyDestinationException("Path must be a directory");
     }
     final long fileCount = FileUtil.count(path);
     if (fileCount > 0) {
-      throw new InvalidCopyDestination("Path must contain no files");
+      throw new InvalidCopyDestinationException("Path must contain no files");
     }
   }
 
   private void validatePath(final Path path) {
     if (noSubDir) {
       if (Files.exists(path)) {
-        throw new InvalidCopyDestination("Path must not exist for MDB_NOSUBDIR");
+        throw new InvalidCopyDestinationException("Path must not exist for MDB_NOSUBDIR");
       }
       return;
     }
@@ -893,7 +893,7 @@ public final class Env implements AutoCloseable {
   }
 
   /** The specified copy destination is invalid. */
-  public static final class InvalidCopyDestination extends LmdbException {
+  public static final class InvalidCopyDestinationException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -902,7 +902,7 @@ public final class Env implements AutoCloseable {
      *
      * @param message the reason
      */
-    public InvalidCopyDestination(final String message) {
+    public InvalidCopyDestinationException(final String message) {
       super(message);
     }
   }

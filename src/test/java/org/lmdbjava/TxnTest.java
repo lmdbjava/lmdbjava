@@ -48,8 +48,8 @@ import org.lmdbjava.Dbi.BadValueSizeException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.BadReaderLockException;
-import org.lmdbjava.Txn.EnvIsReadOnly;
-import org.lmdbjava.Txn.IncompatibleParent;
+import org.lmdbjava.Txn.EnvIsReadOnlyException;
+import org.lmdbjava.Txn.IncompatibleParentException;
 import org.lmdbjava.Txn.NotReadyException;
 import org.lmdbjava.Txn.NotResetException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
@@ -210,7 +210,7 @@ public final class TxnTest {
                 roEnv.txnWrite(); // error
               }
             })
-        .isInstanceOf(EnvIsReadOnly.class);
+        .isInstanceOf(EnvIsReadOnlyException.class);
   }
 
   @Test
@@ -490,7 +490,7 @@ public final class TxnTest {
                 env.txn(txRoot); // error
               }
             })
-        .isInstanceOf(IncompatibleParent.class);
+        .isInstanceOf(IncompatibleParentException.class);
   }
 
   @Test
@@ -506,7 +506,7 @@ public final class TxnTest {
     try (Env other =
             create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
         Txn txRoot = other.txnWrite()) {
-      assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
+      assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParentException.class);
     }
   }
 
@@ -518,7 +518,7 @@ public final class TxnTest {
                 env.txn(txRoot, MDB_RDONLY_TXN); // error
               }
             })
-        .isInstanceOf(IncompatibleParent.class);
+        .isInstanceOf(IncompatibleParentException.class);
   }
 
   @Test
