@@ -307,7 +307,7 @@ public final class Dbi {
   }
 
   /**
-   * Get items from a database, moving the {@link Txn#val()} to the value.
+   * Get items from a database.
    *
    * <p>This function retrieves key/data pairs from the database. The address and length of the data
    * associated with the specified \b key are returned in the structure to which \b data refers. If

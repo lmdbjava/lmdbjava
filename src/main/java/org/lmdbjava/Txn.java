@@ -201,15 +201,8 @@ public final class Txn implements AutoCloseable {
     return readOnly;
   }
 
-  /**
-   * Fetch the buffer which holds a read-only view of the LMDI allocated memory. Any use of this
-   * buffer must comply with the standard LMDB C "mdb_get" contract (ie do not modify, do not
-   * attempt to release the memory, do not use once the transaction or cursor closes, do not use
-   * after a write etc).
-   *
-   * @return the key buffer (never null)
-   */
-  public MemorySegment key() {
+  /** The key of the last {@link Dbi#get}. */
+  MemorySegment key() {
     if (SHOULD_CHECK) {
       checkReady();
     }
@@ -270,15 +263,8 @@ public final class Txn implements AutoCloseable {
     LIB.mdb_txn_reset(ptr);
   }
 
-  /**
-   * Fetch the buffer which holds a read-only view of the LMDI allocated memory. Any use of this
-   * buffer must comply with the standard LMDB C "mdb_get" contract (ie do not modify, do not
-   * attempt to release the memory, do not use once the transaction or cursor closes, do not use
-   * after a write etc).
-   *
-   * @return the value buffer (never null)
-   */
-  public MemorySegment val() {
+  /** The value of the last {@link Dbi#get}, which {@link Dbi#get} returns. */
+  MemorySegment val() {
     if (SHOULD_CHECK) {
       checkReady();
     }
