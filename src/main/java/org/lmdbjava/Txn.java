@@ -34,10 +34,10 @@ import java.util.Objects;
  * LMDB transaction.
  *
  * <p>When {@link Env#SHOULD_CHECK} is set, the segments a transaction returns cannot be read once
- * it ends. For a write transaction, or a read-only one unless the {@link Env} uses {@link
- * EnvFlags#MDB_NOTLS}, they also cannot be read on another thread, and the transaction cannot be
- * ended on another thread. Either throws {@link WrongThreadException} and leaves the transaction
- * open.
+ * it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOLOCK}, they also cannot be read on
+ * another thread, and the transaction cannot be ended on another thread, for a write transaction,
+ * and for a read-only one unless the {@link Env} uses {@link EnvFlags#MDB_NOTLS}. Either throws
+ * {@link WrongThreadException} and leaves the transaction open.
  */
 public final class Txn implements AutoCloseable {
 
@@ -340,8 +340,13 @@ public final class Txn implements AutoCloseable {
       // be in pages LMDB frees when it ends. A read-only one's stay mapped until the environment
       // closes or resizes the map, and with MDB_NOTLS closing a shared arena per transaction costs
       // a handshake with every thread, so those share the environment's scope.
-      ownsScope = !readOnly || !env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS);
-      scope = ownsScope ? Arena.ofConfined() : env.sharedScope();
+      // With MDB_NOLOCK LMDB ties no transaction to a thread, so a read-only one shares the
+      // environment's scope and a write one has a shared scope of its own, paying the close
+      // handshake only in that mode.
+      final EnvFlagSet flags = env.getEnvFlagSet();
+      final boolean noLock = flags.isSet(EnvFlags.MDB_NOLOCK);
+      ownsScope = !readOnly || !(noLock || flags.isSet(EnvFlags.MDB_NOTLS));
+      scope = !ownsScope ? env.sharedScope() : noLock ? Arena.ofShared() : Arena.ofConfined();
     }
   }
 
