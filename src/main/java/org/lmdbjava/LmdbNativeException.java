@@ -16,7 +16,28 @@
 package org.lmdbjava;
 
 /** Superclass for all exceptions that originate from a native C call. */
-public class LmdbNativeException extends LmdbException {
+public sealed class LmdbNativeException extends LmdbException
+    permits Cursor.FullException,
+        Dbi.BadDbiException,
+        Dbi.BadValueSizeException,
+        Dbi.DbFullException,
+        Dbi.IncompatibleException,
+        Dbi.KeyExistsException,
+        Dbi.KeyNotFoundException,
+        Dbi.MapResizedException,
+        Env.FileInvalidException,
+        Env.MapFullException,
+        Env.ReadersFullException,
+        Env.VersionMismatchException,
+        LmdbNativeException.ConstantDerivedException,
+        LmdbNativeException.PageCorruptedException,
+        LmdbNativeException.PageFullException,
+        LmdbNativeException.PageNotFoundException,
+        LmdbNativeException.PanicException,
+        LmdbNativeException.TlsFullException,
+        Txn.BadException,
+        Txn.BadReaderLockException,
+        Txn.TxFullException {
 
   private static final long serialVersionUID = 1L;
 
