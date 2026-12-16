@@ -65,7 +65,10 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `ByteBuffer`, `DirectBuffer`, `ByteBuf` or `byte[]` keys and values | `MemorySegment` keys and values |
 | `dbi.get(txn, key)` returning a buffer or null | The same, returning a read-only `MemorySegment` or null |
 | | New: `dbi.get(txn, key, into)` copies the value into your segment and returns its size, or -1 if not found |
-| `cursor.key()`, `cursor.val()`, `kv.key()`, `kv.val()`, `txn.key()`, `txn.val()` | The same, returning read-only `MemorySegment`s |
+| `cursor.key()`, `cursor.val()`, `kv.key()`, `kv.val()` | The same, returning read-only `MemorySegment`s |
+| `txn.key()`, `txn.val()` | Removed: use the segment `get` returns, or the cursor's `key()` and `val()` |
+| `Stat` and `EnvInfo` fields, such as `db.stat(txn).entries` | Records with the same names as methods, such as `db.stat(txn).entries()` |
+| `Txn.EnvIsReadOnly`, `Txn.IncompatibleParent`, `Env.InvalidCopyDestination` | `Txn.EnvIsReadOnlyException`, `Txn.IncompatibleParentException`, `Env.InvalidCopyDestinationException` |
 | `dbi.reserve(...)`, `cursor.reserve(...)` returning a buffer to fill | The same, returning a writable `MemorySegment` |
 | `EntryConsumer<T>.accept(T key, T val)` | `EntryConsumer.accept(MemorySegment key, MemorySegment val)` |
 | `ComparatorFactory<T>` returning `Comparator<T>` | `ComparatorFactory` returning `Comparator<MemorySegment>` |
@@ -73,7 +76,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `-Dlmdbjava.disable.checks=true` | `-Dlmdbjava.checks=none` |
 | Methods deprecated in 0.10.0, such as `Env.open(File, ...)`, `env.openDbi(...)` and flag varargs | Removed: use the replacements the [0.10.0 release notes](release-notes-0.10.0.md) give |
 
-Builders, flag sets, `KeyRange` factories and builder, `Env.read`, `write`, `readValue`, `writeValue`, `Dbi.forEach`, `Dbi.stream`, exceptions and the comparator choices are as in 0.10.0.
+Builders, flag sets, `KeyRange` factories and builder, `Env.read`, `write`, `readValue`, `writeValue`, `Dbi.forEach`, `Dbi.stream`, the other exceptions and the comparator choices are as in 0.10.0.
 
 ## Step by step
 
