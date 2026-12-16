@@ -18,6 +18,7 @@ package org.lmdbjava;
 import static java.lang.Long.BYTES;
 import static java.lang.Long.MIN_VALUE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPFIXED;
@@ -53,7 +54,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava.Cursor.ClosedException;
 import org.lmdbjava.Cursor.RenewRequiredException;
 import org.lmdbjava.Env.AlreadyClosedException;
-import org.lmdbjava.Txn.NotReadyException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
 
 /** Test {@link Cursor}. */
@@ -389,8 +389,8 @@ public final class CursorTest {
   }
 
   @Test
-  void cursorCannotCloseIfTransactionCommitted() {
-    assertThatThrownBy(
+  void cursorClosesAfterTransactionCommitted() {
+    assertThatCode(
             () -> {
               final Dbi db =
                   env.createDbi()
@@ -408,7 +408,19 @@ public final class CursorTest {
                 }
               }
             })
-        .isInstanceOf(NotReadyException.class);
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void cursorClosesAfterTransactionAborted() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = db.openCursor(txn);
+      c.put(bb(1), bb(2));
+      txn.abort();
+      assertThatCode(c::close).doesNotThrowAnyException();
+    }
   }
 
   @Test
