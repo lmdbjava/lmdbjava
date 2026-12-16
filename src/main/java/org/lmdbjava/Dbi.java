@@ -304,11 +304,8 @@ public final class Dbi {
   /**
    * Get items from a database.
    *
-   * <p>This function retrieves key/data pairs from the database. The address and length of the data
-   * associated with the specified \b key are returned in the structure to which \b data refers. If
-   * the database supports duplicate keys ({@link org.lmdbjava.DbiFlags#MDB_DUPSORT}) then the first
-   * data item for the key will be returned. Retrieval of other items requires the use of
-   * #mdb_cursor_get().
+   * <p>If the database supports duplicate keys ({@link DbiFlags#MDB_DUPSORT}) then the first data
+   * item for the key will be returned. Retrieval of other items requires a {@link Cursor}.
    *
    * @param txn transaction handle (not null; not committed)
    * @param key key to search for in the database (not null)

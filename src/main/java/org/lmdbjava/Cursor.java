@@ -148,7 +148,7 @@ public final class Cursor implements AutoCloseable {
    *
    * <p>This function deletes the key/data pair to which the cursor refers.
    *
-   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA}
+   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA})
    */
   public void delete(final PutFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -443,7 +443,7 @@ public final class Cursor implements AutoCloseable {
    * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    *
    * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database (not null)
+   * @param size size of the value to be stored in the database
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(final MemorySegment key, final int size) {
@@ -460,7 +460,7 @@ public final class Cursor implements AutoCloseable {
    * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    *
    * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database (not null)
+   * @param size size of the value to be stored in the database
    * @param flags options for this operation (may be null)
    * @return a buffer that can be used to modify the value
    */

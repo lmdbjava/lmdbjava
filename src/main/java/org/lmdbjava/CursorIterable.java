@@ -503,6 +503,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
+  /**
+   * The entry an iteration is on. The iterator returns the same instance each time, so its key and
+   * value are only those of the current entry until the next call to {@code next()}.
+   */
   public static final class KeyVal {
 
     private final Cursor cursor;

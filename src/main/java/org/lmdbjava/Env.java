@@ -106,9 +106,9 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Create an {@link Env}.
+   * Create a {@link Builder} for an {@link Env}.
    *
-   * @return the environment (never null)
+   * @return the builder (never null)
    * @throws IllegalStateException if a {@link SystemProperties} value is retired or invalid
    */
   public static Builder create() {
@@ -185,9 +185,8 @@ public final class Env implements AutoCloseable {
    * created, since it gets recreated at need.
    *
    * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
+   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
+   * destination path must be a directory that exists but contains no files.
    *
    * <p>Note: This call can trigger significant file size growth if run in parallel with write
    * transactions, because it employs a read-only transaction. See long-lived transactions under
@@ -206,9 +205,8 @@ public final class Env implements AutoCloseable {
    * created, since it gets recreated at need.
    *
    * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
+   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
+   * destination path must be a directory that exists but contains no files.
    *
    * <p>Note: This call can trigger significant file size growth if run in parallel with write
    * transactions, because it employs a read-only transaction. See long-lived transactions under
@@ -420,7 +418,7 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Obtain a transaction with the requested parent and flags.
+   * Obtain a read-write transaction with the requested parent.
    *
    * <p>A parent must be ready. LMDB frees a committed or aborted transaction, and the next
    * transaction may reuse its memory, so a child begun on it would be nested in that unrelated
@@ -443,9 +441,8 @@ public final class Env implements AutoCloseable {
    * transaction.
    *
    * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags, may be null (e.g. for a reusable, read-only transaction). If the
-   *     set of flags is used frequently it is recommended to hold a static instance of the {@link
-   *     TxnFlagSet} for re-use.
+   * @param flags applicable flags, may be null for none. If the set of flags is used frequently it
+   *     is recommended to hold a static instance of the {@link TxnFlagSet} for re-use.
    * @return a transaction (never null)
    * @throws Txn.NotReadyException if the parent has been committed or aborted
    */
@@ -480,8 +477,7 @@ public final class Env implements AutoCloseable {
    *
    * <p>Segments obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
    * MemorySegment)}, point into LMDB-owned memory that is only valid until the transaction closes,
-   * so copy any data needed afterwards inside {@code work}. {@code byte[]} buffers are already
-   * copies.
+   * so copy any data needed afterwards inside {@code work}.
    *
    * @param work the work to run (not null)
    */
@@ -498,8 +494,7 @@ public final class Env implements AutoCloseable {
    *
    * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
    * value returned by {@link Dbi#get(Txn, MemorySegment)}: that memory is only valid until the
-   * transaction closes, which happens before this method returns. Return a copy instead. {@code
-   * byte[]} buffers are already copies.
+   * transaction closes, which happens before this method returns. Return a copy instead.
    *
    * @param work the work to run (not null)
    * @param <R> result type
@@ -595,9 +590,9 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Check for stale entries in the reader lock table.
+   * Check for stale entries in the reader lock table, and clear them.
    *
-   * @return 0 on success, non-zero on failure
+   * @return the number of stale entries cleared
    */
   public int readerCheck() {
     checkNotClosed();
@@ -767,7 +762,7 @@ public final class Env implements AutoCloseable {
     }
 
     /**
-     * Sets the maximum number of databases (ie {@link Dbi}s permitted.
+     * Sets the maximum number of databases (ie {@link Dbi}s) permitted.
      *
      * @param dbs new limit
      * @return the builder
@@ -781,7 +776,7 @@ public final class Env implements AutoCloseable {
     }
 
     /**
-     * Sets the maximum number of databases permitted.
+     * Sets the maximum number of readers permitted.
      *
      * @param readers new limit
      * @return the builder
