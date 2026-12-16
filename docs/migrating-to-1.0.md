@@ -29,7 +29,12 @@ The simplest path is two steps:
 </dependency>
 ```
 
-Or set `lmdbjava.library.path` to an LMDB 0.9 library. Every test passes on both versions. To move to LMDB 1.x, migrate each environment with `mdb_dump` and `mdb_load`, as [Migrating data](release-notes-0.10.0.md#migrating-data) in the 0.10.0 release notes shows.
+Or set `lmdbjava.library.path` to an LMDB 0.9 library. Every test passes on both versions.
+
+To move to LMDB 1.x, migrate each environment with LMDB 0.9's `mdb_dump` and LMDB 1.x's `mdb_load`, as [Migrating data](release-notes-0.10.0.md#migrating-data) in the 0.10.0 release notes shows. Stop writing to the environment first, as changes made after the dump starts are not copied. Check the result before relying on it, because two kinds of environment do not survive the tools unchanged, and neither gives an error:
+
+* **Databases with a callback comparator.** `mdb_load` knows only LMDB's built-in orders, so it stores the keys of a database opened with `withCallbackComparator` in byte order. Opened again with the comparator, the migrated database finds none of its keys.
+* **Entries in the unnamed database beside named ones.** With named databases, `mdb_dump -a` dumps only those, so entries stored directly in the unnamed database are lost.
 
 **Keep your encoding.** Whichever LMDB you use, a key written by 0.10.0 is found only by the same bytes. Three FFM defaults differ from what `ByteBuffer` code stored, and each fails silently:
 
