@@ -23,14 +23,16 @@ import java.lang.foreign.MemorySegment;
 /** An {@code MDB_val} holding a key for {@code mdb_cmp}. */
 final class Key {
 
-  private MemorySegment keyCopy;
+  // The memory ptrKey points at, held for as long as this Key.
+  private MemorySegment keyMemory;
   private final MemorySegment ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
 
   void keyIn(final MemorySegment key) {
     if (key.isNative()) {
       Segments.point(key, ptrKey);
+      keyMemory = key;
     } else {
-      keyCopy = Segments.copyIn(key, ptrKey, MemorySegment.NULL);
+      keyMemory = Segments.copyIn(key, ptrKey, MemorySegment.NULL);
     }
   }
 
