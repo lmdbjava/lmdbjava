@@ -564,6 +564,25 @@ public final class CursorTest {
   }
 
   @Test
+  void putMultipleRejectsUnevenElements() {
+    final Dbi db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
+            .open();
+    final MemorySegment values = Arena.ofAuto().allocate(10);
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      assertThatThrownBy(() -> c.putMultiple(bb(100), values, 3))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> c.putMultiple(bb(100), values, 0))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(c.get(bb(100), GetOp.MDB_SET)).isFalse();
+    }
+  }
+
+  @Test
   void putMultipleWithoutFlags() {
     final Dbi db =
         env.createDbi()
