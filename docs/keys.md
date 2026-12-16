@@ -18,6 +18,8 @@ LMDB internally maintains a B+ Tree that reflects the order of your keys. To dec
 
 Most keys are more complex. Let's say you were using short strings as your key. For simple details like a name, "Catrina" would appear before "Sally". However "11" would appear **before** "2", which is probably undesirable. To resolve that you’d need to zero-pad the strings, so "02" would be a better choice so it appears before "11". Let’s ignore if you need negative values (one technique is to add a fixed offset to every number so the smallest-expected negative value is stored as "0", or more likely zero-padded like "00000000").
 
+Strings are usually stored as their UTF-8 bytes, which is what earlier LmdbJava versions stored for `String.getBytes(UTF_8)`. Use `Codec.utf8(arena, s)`, or `Codec.writeUtf8(buffer, 0, s)` to reuse a buffer, and `Codec.utf8(segment)` to read one back. Do not use `Arena.allocateFrom(String)` or `MemorySegment.setString` for keys: they are for C strings and add a terminating zero byte, so the key is one byte longer and does not match the same string stored without it.
+
 It is usually highly undesirable to encode numbers as decimal strings, zero-padded or otherwise. After all, the support for negative values is very error-prone, and once you reach "99999999", you are now equal to the 8 byte storage cost of a 64-bit binary number. A 64-bit binary number can store 18,446,744,073,709,552,000 different values (and with proper support for negative values as well).
 
 # Numeric Keys
@@ -33,7 +35,7 @@ There are four ways to resolve this Endianness issue:
 
 Avoiding the use of multi-byte numeric keys is unrealistic in the majority of cases. Nevertheless it is mentioned for completeness.
 
-Explicitly encoding numbers using Big Endian is easy. Most buffers allow you to nominate the byte order at a buffer level (eg `ByteBuffer.order(..)`) or method level (eg `MutableDirectBuffer.putInt(int, int, ByteOrder)`). Once the number has been encoded, the buffer’s bytes will reflect an order that LMDB will correctly sort in its default configuration.
+Explicitly encoding numbers using Big Endian is easy with the layouts in `Codec`: `key.set(Codec.BE_LONG, 0, id)` writes a big-endian `long`, and `val.get(Codec.BE_INT, 8)` reads a big-endian `int`. They are also unaligned, as LMDB's keys and values usually are. Take care with the Foreign Function and Memory API's own `ValueLayout.JAVA_LONG` and its kin: they are in the CPU's byte order (Little Endian on x86 and ARM) and require aligned addresses. Once the number has been encoded big-endian, its bytes reflect an order that LMDB will correctly sort in its default configuration, for numbers that are not negative.
 
 LMDB has special support for "native integers". These must be the same length as `size_t` and the same byte order as the CPU. In practical terms that means a Java `long`, as LmdbJava only supports 64-bit machines. You can therefore encode a `long` directly into an LMDB key using your machine’s native byte order (which is most likely Little Endian). To use this approach, create the `Dbi` with `DbiFlags.MDB_INTEGERKEY`. Note the resulting database can only be used on a machine of the same Endianness. However the resulting database will be more space efficient, as the keys are fixed-length.
 
