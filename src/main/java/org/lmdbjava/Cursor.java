@@ -227,6 +227,9 @@ public final class Cursor implements AutoCloseable {
    * @return the key that the cursor is located at.
    */
   public MemorySegment key() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Segments.out(ptrKey, txn.scope());
   }
 
@@ -498,6 +501,9 @@ public final class Cursor implements AutoCloseable {
    * @return the value that the cursor is located at.
    */
   public MemorySegment val() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
     return Segments.out(ptrVal, txn.scope());
   }
 
@@ -522,7 +528,7 @@ public final class Cursor implements AutoCloseable {
     kv.clearPointers();
   }
 
-  private void checkNotClosed() {
+  void checkNotClosed() {
     if (closed) {
       throw new ClosedException();
     }

@@ -111,7 +111,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     this.txn = txn;
     this.dbi = dbi;
     this.comparator = comparator;
-    this.entry = new KeyVal(txn, cursor.keyVal().pointerKey(), cursor.keyVal().pointerVal());
+    this.entry = new KeyVal(txn, cursor);
 
     try {
       this.rangeComparator = rangeComparator(cursor, entry);
@@ -415,7 +415,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return false if there is none
      */
     private boolean seekStop(final Cursor c) throws Exception {
-      final KeyVal kv = new KeyVal(txn, c.keyVal().pointerKey(), c.keyVal().pointerVal());
+      final KeyVal kv = new KeyVal(txn, c);
       try (RangeComparator cmp = rangeComparator(c, kv)) {
         // Start at the first key >= stop, or the last key going backward if there is none, then
         // step over every key that the stop test still accepts. This is the same test as
@@ -523,13 +523,15 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   public static final class KeyVal {
 
+    private final Cursor cursor;
     private final MemorySegment ptrKey;
     private final MemorySegment ptrVal;
     private final Txn txn;
 
-    KeyVal(final Txn txn, final MemorySegment ptrKey, final MemorySegment ptrVal) {
-      this.ptrKey = ptrKey;
-      this.ptrVal = ptrVal;
+    KeyVal(final Txn txn, final Cursor cursor) {
+      this.cursor = cursor;
+      this.ptrKey = cursor.keyVal().pointerKey();
+      this.ptrVal = cursor.keyVal().pointerVal();
       this.txn = txn;
     }
 
@@ -539,6 +541,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return key
      */
     public MemorySegment key() {
+      if (SHOULD_CHECK) {
+        cursor.checkNotClosed();
+      }
       return Segments.out(ptrKey, txn.scope());
     }
 
@@ -548,6 +553,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return value
      */
     public MemorySegment val() {
+      if (SHOULD_CHECK) {
+        cursor.checkNotClosed();
+      }
       return Segments.out(ptrVal, txn.scope());
     }
   }

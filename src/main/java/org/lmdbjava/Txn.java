@@ -196,6 +196,9 @@ public final class Txn implements AutoCloseable {
    * @return the key buffer (never null)
    */
   public MemorySegment key() {
+    if (SHOULD_CHECK) {
+      checkReady();
+    }
     return keyVal.key(scope);
   }
 
@@ -262,6 +265,9 @@ public final class Txn implements AutoCloseable {
    * @return the value buffer (never null)
    */
   public MemorySegment val() {
+    if (SHOULD_CHECK) {
+      checkReady();
+    }
     return keyVal.val(scope);
   }
 

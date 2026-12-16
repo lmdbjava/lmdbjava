@@ -109,6 +109,14 @@ public final class TxnTest {
   }
 
   @Test
+  void keyAndValDeniedAfterClose() {
+    final Txn txn = env.txnWrite();
+    txn.commit();
+    assertThatThrownBy(txn::key).isInstanceOf(NotReadyException.class);
+    assertThatThrownBy(txn::val).isInstanceOf(NotReadyException.class);
+  }
+
+  @Test
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {

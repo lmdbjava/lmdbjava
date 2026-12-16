@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava.Txn.NotReadyException;
 
 /** Tests a segment returned by a transaction cannot be read once the transaction ends. */
 final class SegmentLifetimeTest {
@@ -99,11 +100,11 @@ final class SegmentLifetimeTest {
   }
 
   @Test
-  void txnValAskedForAfterResetIsUnreadable() {
+  void txnValDeniedAfterReset() {
     try (Txn txn = env.txnRead()) {
       db.get(txn, bb(1));
       txn.reset();
-      assertThatThrownBy(() -> getInt(txn.val())).isInstanceOf(IllegalStateException.class);
+      assertThatThrownBy(txn::val).isInstanceOf(NotReadyException.class);
     }
   }
 

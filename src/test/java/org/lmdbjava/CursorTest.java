@@ -82,6 +82,43 @@ public final class CursorTest {
   }
 
   @Test
+  void keyAndValDeniedAfterClose() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+    db.put(bb(2), bb(20));
+    try (Txn txn = env.txnWrite()) {
+      final Cursor closed = db.openCursor(txn);
+      assertThat(closed.first()).isTrue();
+      closed.close();
+      try (Cursor open = db.openCursor(txn)) {
+        assertThat(open.last()).isTrue();
+        assertThatThrownBy(closed::key).isInstanceOf(ClosedException.class);
+        assertThatThrownBy(closed::val).isInstanceOf(ClosedException.class);
+      }
+    }
+  }
+
+  @Test
+  void iteratedEntryDeniedAfterIterableClosed() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    db.put(bb(1), bb(10));
+    db.put(bb(2), bb(20));
+    try (Txn txn = env.txnWrite()) {
+      final CursorIterable.KeyVal entry;
+      try (CursorIterable iterable = db.iterate(txn)) {
+        entry = iterable.iterator().next();
+      }
+      try (Cursor open = db.openCursor(txn)) {
+        assertThat(open.last()).isTrue();
+        assertThatThrownBy(entry::key).isInstanceOf(ClosedException.class);
+        assertThatThrownBy(entry::val).isInstanceOf(ClosedException.class);
+      }
+    }
+  }
+
+  @Test
   void readOnlyCursorClosesAfterEnvClosed() {
     final Dbi db =
         env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
