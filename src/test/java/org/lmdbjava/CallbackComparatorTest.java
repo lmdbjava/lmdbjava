@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
@@ -29,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.lmdbjava.Dbi.ComparatorException;
 
 /** Test callback comparators outlive the {@link Dbi} that set them. */
 public final class CallbackComparatorTest {
@@ -66,6 +68,40 @@ public final class CallbackComparatorTest {
         assertThat(getInt(cursor.key())).isEqualTo(199);
       }
       assertThat(natural).hasSize(30);
+    }
+  }
+
+  @Test
+  void throwingCallbackAbortsItsTxn() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setMaxDbs(1)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final Dbi db =
+          open(
+              env,
+              "db",
+              (a, b) -> {
+                if (a.byteSize() != Integer.BYTES || b.byteSize() != Integer.BYTES) {
+                  throw new IllegalArgumentException("not an int");
+                }
+                return NATURAL.compare(a, b);
+              });
+      db.put(bb(1), bb(10));
+      final Txn txn = env.txnWrite();
+      db.put(txn, bb(2), bb(20));
+      db.put(txn, MemorySegment.ofArray(new byte[] {3}), bb(30));
+      assertThatThrownBy(txn::commit)
+          .isInstanceOf(ComparatorException.class)
+          .hasCauseInstanceOf(IllegalArgumentException.class);
+      txn.close();
+      try (Txn read = env.txnRead()) {
+        assertThat(db.get(read, bb(1))).isNotNull();
+        assertThat(db.get(read, bb(2))).isNull();
+      }
     }
   }
 

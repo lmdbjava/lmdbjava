@@ -53,6 +53,10 @@ public final class Dbi {
 
   private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
+  private static final ThreadLocal<Throwable> COMPARATOR_FAILURE = new ThreadLocal<>();
+  // Set once any callback comparator has thrown, so ending transactions only look after that.
+  private static volatile boolean comparatorThrew;
+
   private final Comparator<MemorySegment> comparator;
   // Whether keys are in LMDB's default order, which prefix ranges rely on
   private final boolean defaultKeyOrder;
@@ -146,7 +150,26 @@ public final class Dbi {
   }
 
   private int compareCallback(final MemorySegment keyA, final MemorySegment keyB) {
-    return comparator.compare(Segments.out(keyA), Segments.out(keyB));
+    try {
+      return comparator.compare(Segments.out(keyA), Segments.out(keyB));
+    } catch (final Throwable t) {
+      // An exception cannot unwind through LMDB, so the transaction rethrows it when it ends.
+      if (COMPARATOR_FAILURE.get() == null) {
+        COMPARATOR_FAILURE.set(t);
+      }
+      comparatorThrew = true;
+      return 0;
+    }
+  }
+
+  /** Takes what a callback comparator threw on this thread, if anything. */
+  static Throwable takeComparatorFailure() {
+    if (!comparatorThrew) {
+      return null;
+    }
+    final Throwable failure = COMPARATOR_FAILURE.get();
+    COMPARATOR_FAILURE.remove();
+    return failure;
   }
 
   int pointer() {
@@ -713,6 +736,16 @@ public final class Dbi {
       name = "?";
     }
     return "Dbi{" + "name='" + name + "', dbiFlagSet=" + dbiFlagSet + '}';
+  }
+
+  /** A callback comparator threw, so its transaction was aborted. */
+  public static final class ComparatorException extends LmdbException {
+
+    private static final long serialVersionUID = 1L;
+
+    ComparatorException(final Throwable cause) {
+      super("Comparator threw, so the transaction was aborted", cause);
+    }
   }
 
   /** The specified DBI was changed unexpectedly. */

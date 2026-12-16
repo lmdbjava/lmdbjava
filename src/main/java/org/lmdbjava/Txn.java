@@ -114,6 +114,7 @@ public final class Txn implements AutoCloseable {
     end();
     LIB.mdb_txn_abort(ptr);
     release();
+    throwComparatorFailure(Dbi.takeComparatorFailure());
   }
 
   /**
@@ -135,6 +136,7 @@ public final class Txn implements AutoCloseable {
     keyVal.close();
     state = RELEASED;
     release();
+    throwComparatorFailure(Dbi.takeComparatorFailure());
   }
 
   /**
@@ -148,11 +150,23 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     checkReady();
+    final Throwable comparatorFailure = Dbi.takeComparatorFailure();
     end();
+    if (comparatorFailure != null) {
+      LIB.mdb_txn_abort(ptr);
+      release();
+      throwComparatorFailure(comparatorFailure);
+    }
     try {
       checkRc(LIB.mdb_txn_commit(ptr));
     } finally {
       release();
+    }
+  }
+
+  private static void throwComparatorFailure(final Throwable failure) {
+    if (failure != null) {
+      throw new Dbi.ComparatorException(failure);
     }
   }
 

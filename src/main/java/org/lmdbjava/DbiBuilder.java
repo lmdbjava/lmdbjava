@@ -160,6 +160,10 @@ public final class DbiBuilder {
      * default comparators, but allows for total control over the order in which entries are stored
      * in the database.
      *
+     * <p>An exception cannot pass back through LMDB. If the comparator throws, LMDB is given 0 and
+     * the transaction ends with a {@link Dbi.ComparatorException}: it is aborted rather than
+     * committed, as the comparisons it made can no longer be trusted.
+     *
      * @param comparatorFactory A factory to create a comparator. {@link
      *     ComparatorFactory#create(DbiFlagSet)} will be called once during the initialisation of
      *     the {@link Dbi}. It must not return null.
