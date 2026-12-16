@@ -169,14 +169,14 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * Reposition the key/value buffers based on the passed key and operation.
+   * Position at a key and value, in a {@link DbiFlags#MDB_DUPSORT} database.
    *
    * @param key to search for
    * @param data to search for
    * @param op options for this operation
    * @return false if key not found
    */
-  public boolean get(final MemorySegment key, final MemorySegment data, final SeekOp op) {
+  public boolean get(final MemorySegment key, final MemorySegment data, final GetBothOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
@@ -192,9 +192,7 @@ public final class Cursor implements AutoCloseable {
     }
 
     checkRc(rc);
-    if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
-      keyFromLmdb(key);
-    }
+    keyFromLmdb(key);
     reachabilityFence(key);
     reachabilityFence(data);
     return true;
@@ -498,9 +496,6 @@ public final class Cursor implements AutoCloseable {
   /**
    * Reposition the key/value buffers based on the passed operation.
    *
-   * <p>{@link SeekOp#MDB_GET_BOTH} and {@link SeekOp#MDB_GET_BOTH_RANGE} need a key and value, so
-   * use {@link #get(MemorySegment, MemorySegment, SeekOp)} for them.
-   *
    * @param op options for this operation
    * @return false if requested position not found
    */
@@ -508,9 +503,6 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(op);
       checkUsable();
-      if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
-        throw new IllegalArgumentException(op + " requires a key and value");
-      }
     }
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());

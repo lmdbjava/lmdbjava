@@ -25,13 +25,13 @@ import static org.lmdbjava.DbiFlags.MDB_DUPFIXED;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.GetBothOp.MDB_GET_BOTH;
 import static org.lmdbjava.PutFlags.MDB_APPENDDUP;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
 import static org.lmdbjava.SeekOp.MDB_FIRST;
-import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.TestUtils.DB_1;
@@ -49,8 +49,6 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava.Cursor.ClosedException;
 import org.lmdbjava.Cursor.RenewRequiredException;
 import org.lmdbjava.Env.AlreadyClosedException;
@@ -213,24 +211,6 @@ public final class CursorTest {
       c.close();
       assertThatThrownBy(() -> c.putMultiple(bb(1), bb(2), 1, MDB_MULTIPLE))
           .isInstanceOf(ClosedException.class);
-    }
-  }
-
-  @ParameterizedTest
-  @EnumSource(
-      value = SeekOp.class,
-      names = {"MDB_GET_BOTH", "MDB_GET_BOTH_RANGE"})
-  void seekRejectsOpsNeedingKeyAndValue(final SeekOp op) {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      c.put(bb(1), bb(2));
-      assertThatThrownBy(() -> c.seek(op)).isInstanceOf(IllegalArgumentException.class);
     }
   }
 
