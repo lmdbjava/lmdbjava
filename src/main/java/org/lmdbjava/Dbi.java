@@ -551,7 +551,7 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final MemorySegment cursorPtr = txn.kv().pointerKey();
+    final MemorySegment cursorPtr = txn.kv().pointerHandle();
     checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr.address()));
     reachabilityFence(cursorPtr);
     return new Cursor(cursorPtr.get(JAVA_LONG, 0), ptr, txn, env);

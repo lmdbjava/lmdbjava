@@ -39,6 +39,7 @@ final class KeyVal implements AutoCloseable {
   private boolean closed;
   private MemorySegment keyScratch = MemorySegment.NULL;
   private final MemorySegment ptrArray;
+  private final MemorySegment ptrHandle;
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
   private MemorySegment valScratch = MemorySegment.NULL;
@@ -48,6 +49,7 @@ final class KeyVal implements AutoCloseable {
     ptrKey = block.asSlice(0, MDB_VAL_STRUCT_SIZE);
     ptrArray = block.asSlice(MDB_VAL_STRUCT_SIZE, MDB_VAL_STRUCT_SIZE * 2);
     ptrVal = ptrArray.asSlice(0, MDB_VAL_STRUCT_SIZE);
+    ptrHandle = block.asSlice(MDB_VAL_STRUCT_SIZE * 3, Long.BYTES);
     clearPointers();
   }
 
@@ -124,6 +126,11 @@ final class KeyVal implements AutoCloseable {
       keyIn(key);
       valIn(val);
     }
+  }
+
+  /** Receives a handle LMDB creates, so the {@code MDB_val}s callers read stay untouched. */
+  MemorySegment pointerHandle() {
+    return ptrHandle;
   }
 
   MemorySegment pointerKey() {

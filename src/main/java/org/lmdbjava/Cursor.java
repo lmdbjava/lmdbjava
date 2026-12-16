@@ -401,7 +401,7 @@ public final class Cursor implements AutoCloseable {
       newTxn.checkEnv(env);
     }
     if (ptrCursor == 0) {
-      final MemorySegment cursorPtr = newTxn.kv().pointerKey();
+      final MemorySegment cursorPtr = newTxn.kv().pointerHandle();
       checkRc(LIB.mdb_cursor_open(newTxn.pointer(), dbi, cursorPtr.address()));
       reachabilityFence(cursorPtr);
       ptrCursor = cursorPtr.get(JAVA_LONG, 0);

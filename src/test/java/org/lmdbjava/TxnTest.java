@@ -81,6 +81,20 @@ public final class TxnTest {
   }
 
   @Test
+  void keyUntouchedByTxnBeginAndCursorOpen() {
+    final Dbi dbi =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    dbi.put(bb(1), bb(10));
+    try (Txn txn = env.txnRead()) {
+      assertThat(txn.key().byteSize()).isZero();
+      dbi.get(txn, bb(1));
+      try (Cursor cursor = dbi.openCursor(txn)) {
+        assertThat(txn.key().byteSize()).isEqualTo(Integer.BYTES);
+      }
+    }
+  }
+
+  @Test
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {

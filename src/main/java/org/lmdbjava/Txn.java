@@ -79,7 +79,7 @@ public final class Txn implements AutoCloseable {
       release();
       throw e;
     }
-    final MemorySegment txnPtr = keyVal.pointerKey();
+    final MemorySegment txnPtr = keyVal.pointerHandle();
     final long txnParentPtr = parent == null ? 0 : parent.ptr;
     try {
       checkRc(
