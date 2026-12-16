@@ -80,7 +80,7 @@ public final class EnvTest {
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file)) {
       final EnvInfo info = env.info();
-      assertThat(info.mapSize).isEqualTo(ByteUnit.MEBIBYTES.toBytes(1));
+      assertThat(info.mapSize()).isEqualTo(ByteUnit.MEBIBYTES.toBytes(1));
     }
   }
 
@@ -443,16 +443,16 @@ public final class EnvTest {
             .open(file)) {
       final EnvInfo info = env.info();
       assertThat(info).isNotNull();
-      assertThat(info.lastPageNumber).isEqualTo(1L);
-      assertThat(info.lastTransactionId).isEqualTo(0L);
+      assertThat(info.lastPageNumber()).isEqualTo(1L);
+      assertThat(info.lastTransactionId()).isEqualTo(0L);
       if (LMDB_1) {
-        assertThat(info.mapAddress).isNotZero();
+        assertThat(info.mapAddress()).isNotZero();
       } else {
-        assertThat(info.mapAddress).isZero();
+        assertThat(info.mapAddress()).isZero();
       }
-      assertThat(info.mapSize).isEqualTo(123_456L);
-      assertThat(info.maxReaders).isEqualTo(4);
-      assertThat(info.numReaders).isEqualTo(0);
+      assertThat(info.mapSize()).isEqualTo(123_456L);
+      assertThat(info.maxReaders()).isEqualTo(4);
+      assertThat(info.numReaders()).isEqualTo(0);
       assertThat(info.toString()).contains("maxReaders=");
       if (LMDB_1) {
         assertThat(env.getMaxKeySize()).isGreaterThan(511);
@@ -524,7 +524,7 @@ public final class EnvTest {
             .isInstanceOf(EnvInUseException.class);
       }
       env.setMapSize(512, ByteUnit.KIBIBYTES);
-      assertThat(env.info().mapSize).isEqualTo(512 * 1_024L);
+      assertThat(env.info().mapSize()).isEqualTo(512 * 1_024L);
     }
   }
 
@@ -593,12 +593,12 @@ public final class EnvTest {
     try (Env env = Env.create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(file)) {
       final Stat stat = env.stat();
       assertThat(stat).isNotNull();
-      assertThat(stat.branchPages).isEqualTo(0L);
-      assertThat(stat.depth).isEqualTo(0);
-      assertThat(stat.entries).isEqualTo(0L);
-      assertThat(stat.leafPages).isEqualTo(0L);
-      assertThat(stat.overflowPages).isEqualTo(0L);
-      assertThat(stat.pageSize % 4_096).isEqualTo(0);
+      assertThat(stat.branchPages()).isEqualTo(0L);
+      assertThat(stat.depth()).isEqualTo(0);
+      assertThat(stat.entries()).isEqualTo(0L);
+      assertThat(stat.leafPages()).isEqualTo(0L);
+      assertThat(stat.overflowPages()).isEqualTo(0L);
+      assertThat(stat.pageSize() % 4_096).isEqualTo(0);
       assertThat(stat.toString()).contains("pageSize=");
     }
   }
@@ -608,7 +608,7 @@ public final class EnvTest {
     final Path dir = tempDir.createTempDir();
     try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
-      assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
+      assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
       final Dbi db =
           env.createDbi().setDbName("test").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
       db.put(Arena.ofAuto().allocate(1), Arena.ofAuto().allocate(1));
@@ -620,7 +620,7 @@ public final class EnvTest {
     final Path dir = tempDir.createTempDir();
     try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
-      assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
+      assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
       final Dbi db =
           env.createDbi()
               .setDbName((String) null)
@@ -648,7 +648,7 @@ public final class EnvTest {
     final Path dir = tempDir.createTempDir();
     try (Env env = Env.create().setMapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
-      assertThat(info.maxReaders).isEqualTo(MAX_READERS_DEFAULT);
+      assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
       final Dbi db =
           env.createDbi()
               .setDbName((byte[]) null)

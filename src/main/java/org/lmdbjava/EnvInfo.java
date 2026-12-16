@@ -15,57 +15,20 @@
  */
 package org.lmdbjava;
 
-/** Environment information, as returned by {@link Env#info()}. */
-public final class EnvInfo {
-
-  /** ID of the last used page. */
-  public final long lastPageNumber;
-
-  /** ID of the last committed transaction. */
-  public final long lastTransactionId;
-
-  /** Address of map, if fixed. */
-  public final long mapAddress;
-
-  /** Size of the data memory map. */
-  public final long mapSize;
-
-  /** Max reader slots in the environment. */
-  public final int maxReaders;
-
-  /** Max reader slots used in the environment. */
-  public final int numReaders;
-
-  EnvInfo(
-      final long mapAddress,
-      final long mapSize,
-      final long lastPageNumber,
-      final long lastTransactionId,
-      final int maxReaders,
-      final int numReaders) {
-    this.mapAddress = mapAddress;
-    this.mapSize = mapSize;
-    this.lastPageNumber = lastPageNumber;
-    this.lastTransactionId = lastTransactionId;
-    this.maxReaders = maxReaders;
-    this.numReaders = numReaders;
-  }
-
-  @Override
-  public String toString() {
-    return "EnvInfo{"
-        + "lastPageNumber="
-        + lastPageNumber
-        + ", lastTransactionId="
-        + lastTransactionId
-        + ", mapAddress="
-        + mapAddress
-        + ", mapSize="
-        + mapSize
-        + ", maxReaders="
-        + maxReaders
-        + ", numReaders="
-        + numReaders
-        + '}';
-  }
-}
+/**
+ * Environment information, as returned by {@link Env#info()}.
+ *
+ * @param lastPageNumber ID of the last used page
+ * @param lastTransactionId ID of the last committed transaction
+ * @param mapAddress address of map, if fixed
+ * @param mapSize size of the data memory map
+ * @param maxReaders max reader slots in the environment
+ * @param numReaders max reader slots used in the environment
+ */
+public record EnvInfo(
+    long lastPageNumber,
+    long lastTransactionId,
+    long mapAddress,
+    long mapSize,
+    int maxReaders,
+    int numReaders) {}

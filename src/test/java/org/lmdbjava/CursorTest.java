@@ -384,7 +384,7 @@ public final class CursorTest {
       assertThat(c.put(bb(2), bb(2))).isTrue();
 
       final Stat stat = db.stat(txn);
-      assertThat(stat.entries).isEqualTo(2);
+      assertThat(stat.entries()).isEqualTo(2);
     }
   }
 

@@ -446,7 +446,7 @@ final class CursorIterableLongRangeTest {
         txn.commit();
       }
       try (Txn txn = env.txnRead()) {
-        assertThat(dbi.stat(txn).leafPages).as("leaf pages").isGreaterThan(40);
+        assertThat(dbi.stat(txn).leafPages()).as("leaf pages").isGreaterThan(40);
         final int[] bounds = {0, 1, 99, 1_000, 1_999, 2_000, 3_998, 3_999};
         for (final KeyRangeType type : KeyRangeType.values()) {
           if (!type.isStopKeyRequired()) {

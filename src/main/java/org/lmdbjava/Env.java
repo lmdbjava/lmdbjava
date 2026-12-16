@@ -348,10 +348,10 @@ public final class Env implements AutoCloseable {
       final MemorySegment info = arena.allocate(Library.MDB_ENVINFO);
       checkRc(LIB.mdb_env_info(ptr, info));
       return new EnvInfo(
-          info.get(JAVA_LONG, 0),
-          info.get(JAVA_LONG, 8),
           info.get(JAVA_LONG, 16),
           info.get(JAVA_LONG, 24),
+          info.get(JAVA_LONG, 0),
+          info.get(JAVA_LONG, 8),
           info.get(JAVA_INT, 32),
           info.get(JAVA_INT, 36));
     }
