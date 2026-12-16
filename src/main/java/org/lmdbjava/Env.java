@@ -276,10 +276,20 @@ public final class Env implements AutoCloseable {
   /**
    * Set the size of the data memory map.
    *
+   * <p>LMDB requires that no transaction is open in this process, as the map may move and leave
+   * their keys and values pointing at memory that is no longer mapped.
+   *
    * @param mapSize the new size, in bytes
+   * @throws EnvInUseException if checks are enabled and transactions are still open
    */
   public void setMapSize(final long mapSize) {
     checkNotClosed();
+    if (SHOULD_CHECK) {
+      final long open = txnCounter.open();
+      if (open != 0) {
+        throw new EnvInUseException(open);
+      }
+    }
     if (mapSize < 0) {
       throw new IllegalArgumentException("Negative value; overflow?");
     }

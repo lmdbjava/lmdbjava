@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.AlreadyOpenException;
 import org.lmdbjava.Env.Builder;
+import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Env.InvalidCopyDestination;
 import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.Txn.BadReaderLockException;
@@ -501,6 +502,18 @@ public final class EnvTest {
       try (Txn roTxn = roEnv.txnRead()) {
         assertThat(roDb.get(roTxn, bb(1))).isNotNull();
       }
+    }
+  }
+
+  @Test
+  void setMapSizeDeniedWithOpenTxn() {
+    try (Env env = Env.create().setMapSize(256, ByteUnit.KIBIBYTES).open(tempDir.createTempDir())) {
+      try (Txn txn = env.txnRead()) {
+        assertThatThrownBy(() -> env.setMapSize(512, ByteUnit.KIBIBYTES))
+            .isInstanceOf(EnvInUseException.class);
+      }
+      env.setMapSize(512, ByteUnit.KIBIBYTES);
+      assertThat(env.info().mapSize).isEqualTo(512 * 1_024L);
     }
   }
 

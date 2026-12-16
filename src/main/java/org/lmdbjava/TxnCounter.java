@@ -66,12 +66,17 @@ final class TxnCounter {
     stripe.decrementAndGet();
   }
 
-  void close() {
-    closing = true;
+  long open() {
     long open = 0;
     for (final Stripe stripe : stripes) {
       open += stripe.get();
     }
+    return open;
+  }
+
+  void close() {
+    closing = true;
+    final long open = open();
     if (open != 0) {
       closing = false;
       throw new Env.EnvInUseException(open);
