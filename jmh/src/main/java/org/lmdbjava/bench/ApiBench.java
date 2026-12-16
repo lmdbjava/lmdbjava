@@ -232,6 +232,17 @@ public class ApiBench {
     }
   }
 
+  /**
+   * One 7-byte prefix: 256 entries, the first 128 tested for the prefix one by one, then ended by
+   * key address.
+   */
+  @Benchmark
+  public long scanPrefix(final Db db, final Reader r, final Snapshot s) {
+    final long group = r.random.nextLong(ENTRIES / 256);
+    r.key.set(LONG, 0, group << 8);
+    return scan(db.dbi, s.txn, KeyRange.prefix(r.key.asSlice(0, 7)));
+  }
+
   @Benchmark
   public long scanShortRange(final Db db, final Reader r, final Snapshot s) {
     final long first = r.random.nextLong(ENTRIES - SHORT_RANGE);

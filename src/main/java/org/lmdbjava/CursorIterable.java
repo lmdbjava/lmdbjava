@@ -515,7 +515,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || Segments.containsPrefix(entry.key(), range.getStart());
+        return !prefixRange || Segments.startsWithInPlace(entry.ptrKey, range.getStart());
       }
       return stopAccepts(rangeComparator.compareToStopKey());
     }
@@ -564,6 +564,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     private final Comparator<MemorySegment> comparator;
     private final KeyVal entry;
+    // The default order is compared where LMDB holds the key, creating nothing per entry
+    private final boolean inPlace;
     private final MemorySegment start;
     private final MemorySegment stop;
 
@@ -571,18 +573,23 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
         final KeyRange range, final Comparator<MemorySegment> comparator, final KeyVal entry) {
       this.comparator = comparator;
       this.entry = entry;
+      this.inPlace = KeyComparators.isLexicographic(comparator);
       this.start = range.getStart();
       this.stop = range.getStop();
     }
 
     @Override
     public int compareToStartKey() {
-      return comparator.compare(entry.key(), start);
+      return inPlace
+          ? Segments.compareInPlace(entry.ptrKey, start)
+          : comparator.compare(entry.key(), start);
     }
 
     @Override
     public int compareToStopKey() {
-      return comparator.compare(entry.key(), stop);
+      return inPlace
+          ? Segments.compareInPlace(entry.ptrKey, stop)
+          : comparator.compare(entry.key(), stop);
     }
 
     @Override

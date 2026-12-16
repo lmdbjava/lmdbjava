@@ -30,7 +30,17 @@ public final class KeyComparators {
 
   private static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
+  // Shared instances, so the iterator can recognise the default order and compare in place
+  private static final Comparator<MemorySegment> LEXICOGRAPHIC =
+      KeyComparators::compareLexicographically;
+  private static final Comparator<MemorySegment> INTEGER_KEYS =
+      KeyComparators::compareAsIntegerKeys;
+
   private KeyComparators() {}
+
+  static boolean isLexicographic(final Comparator<MemorySegment> comparator) {
+    return comparator == LEXICOGRAPHIC;
+  }
 
   /**
    * Compares keys as unsigned bytes, as LMDB does by default.
@@ -99,9 +109,7 @@ public final class KeyComparators {
     if (dbiFlagSet.isSet(DbiFlags.MDB_REVERSEKEY)) {
       throw new IllegalArgumentException("No Java comparator for " + DbiFlags.MDB_REVERSEKEY);
     }
-    return dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY)
-        ? KeyComparators::compareAsIntegerKeys
-        : KeyComparators::compareLexicographically;
+    return dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY) ? INTEGER_KEYS : LEXICOGRAPHIC;
   }
 
   /**
@@ -110,6 +118,6 @@ public final class KeyComparators {
    * @return a comparator matching LMDB's default order
    */
   public static Comparator<MemorySegment> lexicographic() {
-    return KeyComparators::compareLexicographically;
+    return LEXICOGRAPHIC;
   }
 }
