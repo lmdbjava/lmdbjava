@@ -99,7 +99,6 @@ public final class Env implements AutoCloseable {
     this.readOnly = readOnly;
     this.noSubDir = noSubDir;
     this.ptr = ptr;
-    // cache max key size to avoid further JNI calls
     this.maxKeySize = LIB.mdb_env_get_maxkeysize(ptr);
     this.path = path;
     this.envFlagSet = envFlagSet;
@@ -341,9 +340,7 @@ public final class Env implements AutoCloseable {
    * @return an immutable information object.
    */
   public EnvInfo info() {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment info = arena.allocate(Library.MDB_ENVINFO);
       checkRc(LIB.mdb_env_info(ptr, info));
@@ -393,9 +390,7 @@ public final class Env implements AutoCloseable {
    * @return an immutable statistics object.
    */
   public Stat stat() {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment stat = arena.allocate(Library.MDB_STAT);
       checkRc(LIB.mdb_env_stat(ptr, stat));
@@ -410,9 +405,7 @@ public final class Env implements AutoCloseable {
    *     set the flushes will be omitted, and with MDB_MAPASYNC they will be asynchronous)
    */
   public void sync(final boolean force) {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     final int f = force ? 1 : 0;
     checkRc(LIB.mdb_env_sync(ptr, f));
   }

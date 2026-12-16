@@ -73,7 +73,7 @@ public final class KeyRange {
    * @return a key range (never null)
    */
   public static KeyRange all() {
-    return (KeyRange) FW;
+    return FW;
   }
 
   /**
@@ -82,7 +82,7 @@ public final class KeyRange {
    * @return a key range (never null)
    */
   public static KeyRange allBackward() {
-    return (KeyRange) BK;
+    return BK;
   }
 
   /**

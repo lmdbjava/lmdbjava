@@ -378,23 +378,14 @@ public final class Dbi {
    *     String}.
    * @return The name of the database. If this is the unnamed database an empty string will be
    *     returned.
-   * @throws RuntimeException if the name can't be decoded.
    */
   public String getNameAsString(final Charset charset) {
     return getNameAsString(this.name, charset);
   }
 
   static String getNameAsString(final byte[] name, final Charset charset) {
-    if (name == null) {
-      return "";
-    } else {
-      // Assume a UTF8 encoding as we don't know, thus swallow if it fails
-      try {
-        return new String(name, requireNonNull(charset));
-      } catch (Exception e) {
-        throw new RuntimeException("Unable to decode database name using charset " + charset);
-      }
-    }
+    requireNonNull(charset);
+    return name == null ? "" : new String(name, charset);
   }
 
   /**
