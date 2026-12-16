@@ -119,6 +119,92 @@ final class MigrateTest {
   }
 
   @Test
+  void copiesAcrossBatchBoundaries() throws Throwable {
+    final Path from = dir.resolve("old.db");
+    final Path to = dir.resolve("new.db");
+    OldEnvironment.write(from, MDB_NOSUBDIR, 100);
+
+    // 7 does not divide the 20 duplicates per key, so commits fall between a key's duplicates
+    final List<Migrate.Database> copied = Migrate.copy(from, to, withComparators().batch(7));
+
+    assertEquals(entries(copied), entries(Migrate.verify(from, to)));
+  }
+
+  @Test
+  void copiesOddNamesAndEntriesThatLookLikeDatabases() throws Throwable {
+    final Path from = dir.resolve("old.db");
+    final Path to = dir.resolve("new.db");
+    // LmdbJava's setDbName(byte[]) takes any bytes; 0xC3 0x28 is not UTF-8
+    final byte[] oddName = {'o', 'd', 'd', (byte) 0xC3, 0x28};
+    try (Arena arena = Arena.ofConfined()) {
+      final Lmdb lib = Migrate.Libraries.OLD;
+      final MemorySegment env = lib.envCreate(arena);
+      lib.envSetMaxdbs(env, 4);
+      lib.envOpen(env, from, MDB_NOSUBDIR, arena);
+      final MemorySegment txn = lib.txnBegin(env, 0, arena);
+      final OldEnvironment.Writer w = new OldEnvironment.Writer(lib, new Random(3), arena);
+      w.db(txn, cString(oddName, arena), "odd", 0, 10, null, null);
+      w.db(txn, "plain", 0, 10, null, null);
+      // A plain entry whose value is the size of a database's record
+      w.unnamedSized(txn, 48, "lookalike");
+      lib.txnCommit(txn);
+      lib.envClose(env);
+    }
+
+    Migrate.copy(from, to);
+
+    // Checked through LMDB 1.x directly, as verify shares copy's view of what is a database
+    try (Arena arena = Arena.ofConfined()) {
+      final Lmdb lib = Migrate.Libraries.NEW;
+      final MemorySegment env = lib.envCreate(arena);
+      lib.envSetMaxdbs(env, 4);
+      lib.envOpen(env, to, MDB_NOSUBDIR | Lmdb.MDB_RDONLY, arena);
+      final MemorySegment txn = lib.txnBegin(env, Lmdb.MDB_RDONLY, arena);
+      final int odd = lib.dbiOpen(txn, cString(oddName, arena), 0, arena);
+      assertTrue(odd >= 0, "the database with a non-UTF-8 name was not copied as a database");
+      assertEquals(10, lib.entries(txn, odd, arena));
+      assertTrue(lib.dbiOpen(txn, arena.allocateFrom("lookalike"), 0, arena) < 0);
+      // The unnamed database: two names and the plain entry
+      assertEquals(3, lib.entries(txn, lib.dbiOpen(txn, MemorySegment.NULL, 0, arena), arena));
+      lib.txnAbort(txn);
+      lib.envClose(env);
+    }
+    Migrate.verify(from, to);
+  }
+
+  private static MemorySegment cString(final byte[] bytes, final Arena arena) {
+    final MemorySegment s = arena.allocate(bytes.length + 1);
+    MemorySegment.copy(bytes, 0, s, java.lang.foreign.ValueLayout.JAVA_BYTE, 0, bytes.length);
+    return s;
+  }
+
+  @Test
+  void explainsAMapThatIsTooSmall() throws Throwable {
+    final Path from = dir.resolve("old.db");
+    final Path to = dir.resolve("new.db");
+    OldEnvironment.write(from, MDB_NOSUBDIR, 100);
+
+    final IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> Migrate.copy(from, to, withComparators().mapSize(256 * 1024)));
+
+    assertTrue(e.getMessage().contains("mapSize"), e.getMessage());
+    assertFalse(Files.exists(to));
+    assertFalse(Files.exists(dir.resolve("new.db.migrating")));
+    Migrate.copy(from, to, withComparators().mapSize(64L << 20));
+    Migrate.verify(from, to);
+  }
+
+  @Test
+  void reusesExtractedLibraries() {
+    final Path first = Lmdb.extract("1.0");
+    final Path second = Lmdb.extract("1.0");
+    assertEquals(first, second);
+    assertTrue(first.getFileName().toString().endsWith(Lmdb.platform()));
+  }
+
+  @Test
   void refusesAnExistingDestination() throws Throwable {
     final Path from = dir.resolve("old.db");
     OldEnvironment.write(from, MDB_NOSUBDIR, 10);

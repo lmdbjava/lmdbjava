@@ -45,7 +45,7 @@ final class Verifier {
     final int layout = Files.isDirectory(oldPath) ? 0 : MDB_NOSUBDIR;
     final List<Migrate.Database> compared = new ArrayList<>();
     try (Arena arena = Arena.ofConfined()) {
-      final List<String> names = Migrate.databaseNames(oldLib, oldPath, layout, arena);
+      final List<byte[]> names = Migrate.databaseNames(oldLib, oldPath, layout, arena);
       final MemorySegment a = oldLib.envCreate(arena);
       final MemorySegment b = newLib.envCreate(arena);
       try {
@@ -57,7 +57,7 @@ final class Verifier {
         final MemorySegment tb = newLib.txnBegin(b, MDB_RDONLY, arena);
         try {
           compared.add(compare(oldLib, ta, newLib, tb, null, arena));
-          for (final String name : names) {
+          for (final byte[] name : names) {
             compared.add(compare(oldLib, ta, newLib, tb, name, arena));
           }
         } finally {
@@ -77,11 +77,11 @@ final class Verifier {
       final MemorySegment ta,
       final Lmdb newLib,
       final MemorySegment tb,
-      final String name,
+      final byte[] name,
       final Arena arena)
       throws Throwable {
-    final String label = name == null ? "(unnamed)" : "\"" + name + "\"";
-    final MemorySegment n = name == null ? MemorySegment.NULL : arena.allocateFrom(name);
+    final String label = name == null ? "(unnamed)" : "\"" + Migrate.display(name) + "\"";
+    final MemorySegment n = name == null ? MemorySegment.NULL : Migrate.cString(name, arena);
     final int da = oldLib.dbiOpen(ta, n, 0, arena);
     final int db = newLib.dbiOpen(tb, n, 0, arena);
     if (db < 0) {
@@ -137,6 +137,6 @@ final class Verifier {
       oldLib.cursorClose(ca);
       newLib.cursorClose(cb);
     }
-    return new Migrate.Database(name, flags, entries);
+    return new Migrate.Database(Migrate.display(name), flags, entries);
   }
 }

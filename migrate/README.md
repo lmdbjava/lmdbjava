@@ -38,5 +38,5 @@ Unlike `mdb_dump` and `mdb_load`, it:
 ## Not done yet
 
 - Tested on Linux x86_64 only. Both libraries load privately there (the dynamic linker binds each one's internal calls to itself); macOS and Windows should behave the same but are untested.
-- The new map size is the old one's; a copy that fills it fails rather than growing it.
-- Database names are read as UTF-8.
+- The new map size is the old one's unless `Options.mapSize` gives another; a copy that fills it stops with an error saying so, rather than growing the map.
+- Comparators are given by database name decoded as UTF-8, so a database whose name is not UTF-8 is copied but cannot be given one.

@@ -22,6 +22,7 @@ import static org.lmdbjava.migrate.Lmdb.MDB_CREATE;
 import static org.lmdbjava.migrate.Lmdb.MDB_DUPSORT;
 import static org.lmdbjava.migrate.Lmdb.MDB_FIRST;
 import static org.lmdbjava.migrate.Lmdb.MDB_KEYEXIST;
+import static org.lmdbjava.migrate.Lmdb.MDB_MAP_FULL;
 import static org.lmdbjava.migrate.Lmdb.MDB_NEXT;
 import static org.lmdbjava.migrate.Lmdb.MDB_NEXT_DUP;
 import static org.lmdbjava.migrate.Lmdb.MDB_NEXT_NODUP;
@@ -33,6 +34,7 @@ import static org.lmdbjava.migrate.Lmdb.PERSISTENT_DB_FLAGS;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,11 +78,12 @@ public final class Migrate {
     private final Map<String, Comparator<MemorySegment>> keyOrder = new HashMap<>();
     private final Map<String, Comparator<MemorySegment>> dupOrder = new HashMap<>();
     private long batch = 100_000;
+    private long mapSize;
 
     /**
      * The order a database's keys are stored in, for one opened with a callback comparator.
      *
-     * @param database its name, or "" for the unnamed database
+     * @param database its name decoded as UTF-8, or "" for the unnamed database
      * @param order the comparator, given each key's bytes
      * @return these options
      */
@@ -115,12 +118,27 @@ public final class Migrate {
       batch = entries;
       return this;
     }
+
+    /**
+     * The new environment's map size. By default it is the old one's, which a copy usually fits
+     * in, as appending in order fills pages more fully than random writes did.
+     *
+     * @param bytes the size, as for {@code mdb_env_set_mapsize}
+     * @return these options
+     */
+    public Options mapSize(final long bytes) {
+      if (bytes <= 0) {
+        throw new IllegalArgumentException("mapSize must be positive");
+      }
+      mapSize = bytes;
+      return this;
+    }
   }
 
   /**
    * A database that was copied.
    *
-   * @param name its name, or null for the unnamed database
+   * @param name its name decoded as UTF-8, or null for the unnamed database
    * @param flags its LMDB flags, such as {@code MDB_DUPSORT}
    * @param entries entries copied, counting each duplicate; for the unnamed database, those
    *     beside the names of named databases
@@ -247,14 +265,15 @@ public final class Migrate {
     final int layout = noSubdir ? MDB_NOSUBDIR : 0;
     final List<Database> copied = new ArrayList<>();
     try (Arena arena = Arena.ofConfined()) {
-      final List<String> names = databaseNames(from, src, layout, arena);
+      final List<byte[]> names = databaseNames(from, src, layout, arena);
       final MemorySegment srcEnv = from.envCreate(arena);
       final MemorySegment dstEnv = to.envCreate(arena);
       try {
         from.envSetMaxdbs(srcEnv, Math.max(1, names.size()));
         from.envOpen(srcEnv, src, layout | MDB_RDONLY, arena);
         to.envSetMaxdbs(dstEnv, Math.max(1, names.size()));
-        to.envSetMapsize(dstEnv, from.mapSize(srcEnv, arena));
+        final long mapSize = options.mapSize > 0 ? options.mapSize : from.mapSize(srcEnv, arena);
+        to.envSetMapsize(dstEnv, mapSize);
         if (!noSubdir) {
           Files.createDirectories(dst);
         }
@@ -266,12 +285,24 @@ public final class Migrate {
         try {
           // The unnamed database first: its own entries, skipping the names of databases
           final int main = from.dbiOpen(srcTxn, MemorySegment.NULL, 0, arena);
-          copied.add(
-              copyDb(from, srcTxn, main, to, dstEnv, null, new HashSet<>(names), options, arena));
-          for (final String name : names) {
-            final int dbi = from.dbiOpen(srcTxn, arena.allocateFrom(name), 0, arena);
+          final Set<ByteBuffer> nameSet = new HashSet<>();
+          for (final byte[] name : names) {
+            nameSet.add(ByteBuffer.wrap(name));
+          }
+          copied.add(copyDb(from, srcTxn, main, to, dstEnv, null, nameSet, options, arena));
+          for (final byte[] name : names) {
+            final int dbi = from.dbiOpen(srcTxn, cString(name, arena), 0, arena);
             copied.add(copyDb(from, srcTxn, dbi, to, dstEnv, name, Set.of(), options, arena));
           }
+        } catch (final Lmdb.LmdbError e) {
+          if (e.rc == MDB_MAP_FULL) {
+            throw new IllegalStateException(
+                "The new environment's map of "
+                    + mapSize
+                    + " bytes is full: pass a larger one with Options.mapSize",
+                e);
+          }
+          throw e;
         } finally {
           from.txnAbort(srcTxn);
         }
@@ -286,11 +317,12 @@ public final class Migrate {
 
   /**
    * The named databases: keys of the unnamed database whose value is a database record and that
-   * LMDB opens as a database. In LMDB 0.9 a name is stored without a terminating zero byte.
+   * LMDB opens as a database. In LMDB 0.9 a name is stored without a terminating zero byte. Names
+   * are bytes, as LmdbJava's {@code setDbName(byte[])} allows any.
    */
-  static List<String> databaseNames(
+  static List<byte[]> databaseNames(
       final Lmdb lib, final Path path, final int layout, final Arena arena) throws Throwable {
-    final List<String> candidates = new ArrayList<>();
+    final List<byte[]> candidates = new ArrayList<>();
     final MemorySegment env = lib.envCreate(arena);
     try {
       lib.envOpen(env, path, layout | MDB_RDONLY, arena);
@@ -305,7 +337,7 @@ public final class Migrate {
           final byte[] bytes = Lmdb.bytes(key).toArray(JAVA_BYTE);
           // A database's record is its 48-byte MDB_db, and its name has no zero byte
           if (Lmdb.bytes(val).byteSize() == DB_RECORD_SIZE && indexOfZero(bytes) < 0) {
-            candidates.add(new String(bytes, StandardCharsets.UTF_8));
+            candidates.add(bytes);
           }
           more = lib.cursorGet(cursor, key, val, MDB_NEXT);
         }
@@ -320,15 +352,15 @@ public final class Migrate {
       return candidates;
     }
     // A plain entry can have a 48-byte value too: only names LMDB opens as databases count
-    final List<String> names = new ArrayList<>();
+    final List<byte[]> names = new ArrayList<>();
     final MemorySegment env2 = lib.envCreate(arena);
     try {
       lib.envSetMaxdbs(env2, candidates.size());
       lib.envOpen(env2, path, layout | MDB_RDONLY, arena);
       final MemorySegment txn = lib.txnBegin(env2, MDB_RDONLY, arena);
       try {
-        for (final String c : candidates) {
-          if (lib.dbiOpen(txn, arena.allocateFrom(c), 0, arena) >= 0) {
+        for (final byte[] c : candidates) {
+          if (lib.dbiOpen(txn, cString(c, arena), 0, arena) >= 0) {
             names.add(c);
           }
         }
@@ -339,6 +371,18 @@ public final class Migrate {
       lib.envClose(env2);
     }
     return names;
+  }
+
+  /** A name as the zero-terminated C string mdb_dbi_open takes. */
+  static MemorySegment cString(final byte[] name, final Arena arena) {
+    final MemorySegment s = arena.allocate(name.length + 1L);
+    MemorySegment.copy(name, 0, s, JAVA_BYTE, 0, name.length);
+    return s;
+  }
+
+  /** A name for messages and {@link Database#name()}, decoded as UTF-8. */
+  static String display(final byte[] name) {
+    return name == null ? null : new String(name, StandardCharsets.UTF_8);
   }
 
   /** The size of a named database's record in the unnamed database, an MDB_db. */
@@ -359,14 +403,14 @@ public final class Migrate {
       final int srcDbi,
       final Lmdb to,
       final MemorySegment dstEnv,
-      final String name,
-      final Set<String> names,
+      final byte[] name,
+      final Set<ByteBuffer> names,
       final Options options,
       final Arena arena)
       throws Throwable {
     final int flags = from.dbiFlags(srcTxn, srcDbi, arena) & PERSISTENT_DB_FLAGS;
-    final String key = name == null ? "" : name;
-    final MemorySegment dstName = name == null ? MemorySegment.NULL : arena.allocateFrom(name);
+    final String key = name == null ? "" : display(name);
+    final MemorySegment dstName = name == null ? MemorySegment.NULL : cString(name, arena);
     final Comparator<MemorySegment> keyOrder = options.keyOrder.get(key);
     final Comparator<MemorySegment> dupOrder = options.dupOrder.get(key);
     final MemorySegment keyFn = keyOrder == null ? null : Lmdb.upcall(keyOrder, arena);
@@ -403,7 +447,7 @@ public final class Migrate {
       if (e.rc == MDB_KEYEXIST) {
         throw new IllegalStateException(
             "Database "
-                + (name == null ? "(unnamed)" : "\"" + name + "\"")
+                + (name == null ? "(unnamed)" : "\"" + display(name) + "\"")
                 + " is not stored in LMDB's "
                 + (dupsort ? "key or duplicate " : "")
                 + "order, so it was likely written with a callback comparator: pass that"
@@ -418,14 +462,13 @@ public final class Migrate {
     } finally {
       from.cursorClose(srcCursor);
     }
-    return new Database(name, flags, entries);
+    return new Database(display(name), flags, entries);
   }
 
   private static boolean isName(
-      final MemorySegment key, final MemorySegment val, final Set<String> names) {
-    final MemorySegment b = Lmdb.bytes(key);
+      final MemorySegment key, final MemorySegment val, final Set<ByteBuffer> names) {
     return Lmdb.bytes(val).byteSize() == DB_RECORD_SIZE
-        && names.contains(new String(b.toArray(JAVA_BYTE), StandardCharsets.UTF_8));
+        && names.contains(ByteBuffer.wrap(Lmdb.bytes(key).toArray(JAVA_BYTE)));
   }
 
   /** A write transaction and cursor on the destination database, committed every few entries. */

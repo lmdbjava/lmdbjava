@@ -111,7 +111,20 @@ final class OldEnvironment {
         final MemorySegment keyFn,
         final MemorySegment dupFn)
         throws Throwable {
-      final int dbi = lib.dbiOpen(txn, arena.allocateFrom(name), flags | MDB_CREATE, arena);
+      db(txn, arena.allocateFrom(name), name, flags, keys, keyFn, dupFn);
+    }
+
+    /** As above, with the name as a C string of any bytes. */
+    void db(
+        final MemorySegment txn,
+        final MemorySegment cName,
+        final String name,
+        final int flags,
+        final int keys,
+        final MemorySegment keyFn,
+        final MemorySegment dupFn)
+        throws Throwable {
+      final int dbi = lib.dbiOpen(txn, cName, flags | MDB_CREATE, arena);
       if (keyFn != null) {
         lib.setCompare(txn, dbi, keyFn);
       }
@@ -153,13 +166,21 @@ final class OldEnvironment {
     }
 
     void unnamed(final MemorySegment txn, final String... keys) throws Throwable {
+      unnamedSized(txn, 8, keys);
+    }
+
+    /** Plain entries in the unnamed database, with values of the given size. */
+    void unnamedSized(final MemorySegment txn, final int valLen, final String... keys)
+        throws Throwable {
       final int main = lib.dbiOpen(txn, MemorySegment.NULL, 0, arena);
       final MemorySegment c = lib.cursorOpen(txn, main, arena);
       for (final String s : keys) {
         final byte[] b = s.getBytes(StandardCharsets.UTF_8);
         MemorySegment.copy(b, 0, kb, JAVA_BYTE, 0, b.length);
-        vb.set(JAVA_LONG, 0, 3);
-        put(c, b.length, 8, 0);
+        for (int j = 0; j < valLen; j++) {
+          vb.set(JAVA_BYTE, j, (byte) (j + 1));
+        }
+        put(c, b.length, valLen, 0);
       }
       lib.cursorClose(c);
     }

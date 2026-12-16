@@ -55,6 +55,7 @@ final class Lmdb {
   static final int MDB_NEXT_NODUP = 11;
   static final int MDB_NOTFOUND = -30_798;
   static final int MDB_KEYEXIST = -30_799;
+  static final int MDB_MAP_FULL = -30_792;
   static final int MDB_INCOMPATIBLE = -30_784;
   /** The flags a database keeps: REVERSEKEY, DUPSORT, INTEGERKEY, DUPFIXED, INTEGERDUP, REVERSEDUP. */
   static final int PERSISTENT_DB_FLAGS = 0x7E;
@@ -106,18 +107,56 @@ final class Lmdb {
    * @return its bindings
    */
   static Lmdb load(final String version, final Arena arena) {
+    return new Lmdb(extract(version), arena);
+  }
+
+  /**
+   * Extracts a bundled library to a file named for its content, in a directory of the system's
+   * temporary directory, reusing it if an earlier run extracted the same bytes. A loaded library
+   * cannot be deleted on Windows, so a new file on every run would pile up there.
+   *
+   * @param version "0.9" or "1.0"
+   * @return the library's file
+   */
+  static Path extract(final String version) {
     final String file = platform();
     final String resource = "lmdb-" + version + "/" + file;
+    final byte[] bytes;
     try (InputStream in = Lmdb.class.getResourceAsStream(resource)) {
       if (in == null) {
         throw new UnsupportedOperationException("No bundled LMDB " + version + " for " + file);
       }
-      final Path tmp = Files.createTempFile("lmdbjava-migrate-" + version + "-", "-" + file);
-      tmp.toFile().deleteOnExit();
-      Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-      return new Lmdb(tmp, arena);
+      bytes = in.readAllBytes();
     } catch (final IOException e) {
       throw new UncheckedIOException(e);
+    }
+    try {
+      final String hash =
+          java.util.HexFormat.of()
+              .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes), 0, 8);
+      final Path dir =
+          Files.createDirectories(
+              Path.of(System.getProperty("java.io.tmpdir"), "lmdbjava-migrate"));
+      final Path target = dir.resolve(version + "-" + hash + "-" + file);
+      if (Files.exists(target) && Files.size(target) == bytes.length) {
+        return target;
+      }
+      // Written aside and moved into place, so a concurrent run never loads a partial file
+      final Path tmp = Files.createTempFile(dir, "partial-", "-" + file);
+      Files.write(tmp, bytes);
+      try {
+        Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
+      } catch (final IOException e) {
+        Files.deleteIfExists(tmp);
+        if (!Files.exists(target)) {
+          throw e;
+        }
+      }
+      return target;
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    } catch (final java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
     }
   }
 
