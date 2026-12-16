@@ -51,7 +51,6 @@ public final class Dbi {
 
   private static final MethodHandle CALLBACK = callbackHandle();
 
-  private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private static final ThreadLocal<Throwable> COMPARATOR_FAILURE = new ThreadLocal<>();
   // Set once any callback comparator has thrown, so ending transactions only look after that.
@@ -194,7 +193,6 @@ public final class Dbi {
    * manage their own state accordingly.
    */
   public void close() {
-    clean();
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
@@ -298,9 +296,6 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
       txn.checkWritesAllowed();
-    }
-    if (delete) {
-      clean();
     }
     final int del = delete ? 1 : 0;
     checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
@@ -660,8 +655,7 @@ public final class Dbi {
             putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
-      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -726,13 +720,6 @@ public final class Dbi {
       checkRc(LIB.mdb_stat(txn.pointer(), ptr, stat));
       return Stat.of(stat);
     }
-  }
-
-  private void clean() {
-    if (cleaned) {
-      return;
-    }
-    cleaned = true;
   }
 
   @Override

@@ -170,7 +170,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       }
     }
     try {
-      closeCursorAndComparator();
+      cursor.close();
     } catch (final RuntimeException e) {
       if (failure == null) {
         failure = e;
@@ -180,15 +180,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
     if (failure != null) {
       throw failure;
-    }
-  }
-
-  private void closeCursorAndComparator() {
-    cursor.close();
-    try {
-      rangeComparator.close();
-    } catch (Exception e) {
-      throw new RuntimeException(e);
     }
   }
 
@@ -283,10 +274,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     private boolean moveLast() {
       return seek(LAST);
-    }
-
-    private boolean moveNext() {
-      return seek(NEXT);
     }
 
     private boolean movePrev() {
@@ -401,9 +388,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       } catch (final RuntimeException | Error e) {
         c.close();
         throw e;
-      } catch (final Exception e) {
-        c.close();
-        throw new IllegalStateException(e);
       }
       stopCursor = c;
       return address;
@@ -414,23 +398,21 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      *
      * @return false if there is none
      */
-    private boolean seekStop(final Cursor c) throws Exception {
-      final KeyVal kv = new KeyVal(txn, c);
-      try (RangeComparator cmp = rangeComparator(c, kv)) {
-        // Start at the first key >= stop, or the last key going backward if there is none, then
-        // step over every key that the stop test still accepts. This is the same test as
-        // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
-        // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
-        // values.
-        boolean found = c.get(range.getStop(), GetOp.MDB_SET_RANGE);
-        if (!forward && !found) {
-          found = c.last();
-        }
-        while (found && stopAccepts(cmp.compareToStopKey())) {
-          found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
-        }
-        return found;
+    private boolean seekStop(final Cursor c) {
+      final RangeComparator cmp = rangeComparator(c, new KeyVal(txn, c));
+      // Start at the first key >= stop, or the last key going backward if there is none, then
+      // step over every key that the stop test still accepts. This is the same test as
+      // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
+      // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
+      // values.
+      boolean found = c.get(range.getStop(), GetOp.MDB_SET_RANGE);
+      if (!forward && !found) {
+        found = c.last();
       }
+      while (found && stopAccepts(cmp.compareToStopKey())) {
+        found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+      }
+      return found;
     }
 
     /**
@@ -591,11 +573,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
           ? Segments.compareInPlace(entry.ptrKey, stop)
           : comparator.compare(entry.key(), stop);
     }
-
-    @Override
-    public void close() throws Exception {
-      // Nothing to close
-    }
   }
 
   /**
@@ -647,9 +624,6 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       reachabilityFence(this);
       return c;
     }
-
-    @Override
-    public void close() {}
 
     private Key createKey(final MemorySegment keyBuffer) {
       if (keyBuffer != null) {

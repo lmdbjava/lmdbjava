@@ -16,7 +16,7 @@
 package org.lmdbjava;
 
 /** For comparing a cursor's current key against a {@link KeyRange}'s start/stop key. */
-interface RangeComparator extends AutoCloseable {
+interface RangeComparator {
 
   /**
    * Compare the cursor's current key to the range start key. Equivalent to compareTo(currentKey,

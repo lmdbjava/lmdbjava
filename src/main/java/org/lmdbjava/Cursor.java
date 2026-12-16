@@ -321,8 +321,7 @@ public final class Cursor implements AutoCloseable {
         LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
-      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
