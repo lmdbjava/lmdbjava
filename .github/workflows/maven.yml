@@ -2,10 +2,10 @@ name: Maven Build and Deployment
 
 on:
   push:
-    branches: [ master, "0.9" ]
+    branches: [ master, "0.9", ffm-candidate ]
     tags: [ 'lmdbjava-*' ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, ffm-candidate ]
 
 jobs:
   build:
@@ -52,15 +52,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest]
-        java: [8, 11, 17, 21, 25]
-        include:
-          - os: windows-11-arm
-            java: 17
-          - os: windows-11-arm
-            java: 21
-          - os: windows-11-arm
-            java: 25
+        # The build targets Java 25 (maven.compiler.release), so older JDKs cannot compile it
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
+        java: [25]
 
     steps:
       - name: Check out Git repository
@@ -188,7 +182,10 @@ jobs:
   deploy:
     name: Deploy to Central Portal
     needs: [build, compatibility-checks, lmdb-09-checks, musl-checks]
-    if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
+    # Not from ffm-candidate, whose snapshots would replace master's of the same version
+    if: >
+      github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava' &&
+      github.ref != 'refs/heads/ffm-candidate'
     runs-on: ubuntu-latest
 
     steps:
@@ -199,8 +196,7 @@ jobs:
       uses: actions/setup-java@v5
       with:
         distribution: zulu
-        # Java version 8 required due to https://github.com/lmdbjava/lmdbjava/issues/116
-        java-version: 8
+        java-version: 25
         server-id: central
         server-username: MAVEN_CENTRAL_USERNAME
         server-password: MAVEN_CENTRAL_PASSWORD

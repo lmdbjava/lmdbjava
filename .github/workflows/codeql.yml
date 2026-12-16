@@ -2,9 +2,9 @@ name: "CodeQL"
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "ffm-candidate" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "ffm-candidate" ]
   schedule:
     - cron: "12 1 * * 0"
 
@@ -25,6 +25,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v3
+
+      # Autobuild uses the runner's default JDK otherwise, which cannot target Java 25
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 25
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
