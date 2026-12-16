@@ -145,6 +145,47 @@ final class TxnCounterTest {
   }
 
   @Test
+  void refusedCloseNeverRefusesOtherTxns() throws InterruptedException {
+    final Txn held = env.txnRead();
+    final AtomicBoolean stop = new AtomicBoolean();
+    final AtomicLong refused = new AtomicLong();
+    final List<Thread> threads = new ArrayList<>();
+    threads.add(
+        new Thread(
+            () -> {
+              while (!stop.get()) {
+                try {
+                  env.close();
+                } catch (final EnvInUseException expected) {
+                  // held is open
+                }
+              }
+            }));
+    for (int i = 0; i < 2; i++) {
+      threads.add(
+          new Thread(
+              () -> {
+                while (!stop.get()) {
+                  try (Txn txn = env.txnRead()) {
+                    assertThat(txn.getId()).isNotNegative();
+                  } catch (final AlreadyClosedException e) {
+                    refused.incrementAndGet();
+                  }
+                }
+              }));
+    }
+    threads.forEach(Thread::start);
+    Thread.sleep(500);
+    stop.set(true);
+    for (final Thread t : threads) {
+      t.join();
+    }
+    held.close();
+    assertThat(env.isClosed()).isFalse();
+    assertThat(refused.get()).isZero();
+  }
+
+  @Test
   void txnAfterCloseRejected() {
     env.close();
     assertThatThrownBy(env::txnRead).isInstanceOf(AlreadyClosedException.class);
