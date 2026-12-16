@@ -26,7 +26,6 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.MaskedFlag.isSet;
-import static org.lmdbjava.MaskedFlag.mask;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
@@ -655,16 +654,30 @@ public final class Dbi {
    * later. LMDB does nothing else with this memory, the caller is expected to modify all of the
    * space requested.
    *
-   * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
+   * <p>The database must not have been opened with {@link DbiFlags#MDB_DUPSORT}.
    *
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param size size of the value to be stored in the database
-   * @param op options for this operation
+   * @return a buffer that can be used to modify the value
+   */
+  public MemorySegment reserve(final Txn txn, final MemorySegment key, final int size) {
+    return reserve(txn, key, size, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Reserve space for data of the given size, as {@link #reserve(Txn, MemorySegment, int)}, with
+   * flags. {@link PutFlags#MDB_RESERVE} is added to them.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database (not null)
+   * @param size size of the value to be stored in the database
+   * @param flags options for this operation, either a {@link PutFlagSet} or a single {@link
+   *     PutFlags} (may be null for none)
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(
-      final Txn txn, final MemorySegment key, final int size, final PutFlags... op) {
+      final Txn txn, final MemorySegment key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -675,10 +688,14 @@ public final class Dbi {
     final KeyVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(size);
-    final int flags = mask(op) | MDB_RESERVE.getMask();
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final int rc =
         LIB.mdb_put(
-            txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address(), flags);
+            txn.pointer(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            putFlagSet.getMaskWith(MDB_RESERVE));
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);

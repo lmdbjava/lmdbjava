@@ -348,7 +348,7 @@ public final class Cursor implements AutoCloseable {
    * @param elements number of elements contained in the passed value buffer
    */
   public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
-    putMultiple(key, val, elements, MDB_MULTIPLE);
+    putMultiple(key, val, elements, PutFlagSet.EMPTY);
   }
 
   /**
@@ -364,8 +364,8 @@ public final class Cursor implements AutoCloseable {
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
    * @param elements number of elements contained in the passed value buffer
-   * @param flags options for operation (must set <code>MDB_MULTIPLE</code>) Either a {@link
-   *     PutFlagSet} or a single {@link PutFlags}.
+   * @param flags options for operation, either a {@link PutFlagSet} or a single {@link PutFlags}
+   *     (may be null for none). {@link PutFlags#MDB_MULTIPLE} is added to them.
    */
   public void putMultiple(
       final MemorySegment key,
@@ -379,9 +379,6 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(val);
       checkUsable();
       txn.checkWritesAllowed();
-      if (!putFlagSet.isSet(MDB_MULTIPLE)) {
-        throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
-      }
       if (elements <= 0 || val.byteSize() % elements != 0) {
         throw new IllegalArgumentException(
             val.byteSize() + " bytes are not " + elements + " elements of equal size");
@@ -392,7 +389,10 @@ public final class Cursor implements AutoCloseable {
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
     final int rc =
         LIB.mdb_cursor_put(
-            ptrCursor, txnKv.pointerKey().address(), dataPtr.address(), putFlagSet.getMask());
+            ptrCursor,
+            txnKv.pointerKey().address(),
+            dataPtr.address(),
+            putFlagSet.getMaskWith(MDB_MULTIPLE));
     reachabilityFence(txnKv);
     checkRc(rc);
     reachabilityFence(key);
@@ -473,7 +473,6 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.keyIn(key);
     kv.valIn(size);
-    // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, flagsMask);
     reachabilityFence(kv);

@@ -614,38 +614,25 @@ public final class CursorTest {
   }
 
   @Test
-  void putMultipleWithoutMdbMultipleFlag2() {
+  void putMultipleAddsMdbMultipleFlag() {
     final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
+    final MemorySegment values = Arena.ofAuto().allocate(Integer.BYTES * 2);
+    values.set(INT_BE, 0, 1);
+    values.set(INT_BE, Integer.BYTES, 2);
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, PutFlags.EMPTY);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-  }
-
-  @Test
-  void putMultipleWithoutMdbMultipleFlag3() {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, (PutFlags) null);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
+      c.putMultiple(bb(100), values, 2, PutFlags.EMPTY);
+      c.putMultiple(bb(101), values, 2, (PutFlags) null);
+      c.putMultiple(bb(102), values, 2, MDB_MULTIPLE);
+      for (int key = 100; key <= 102; key++) {
+        assertThat(c.get(bb(key), GetOp.MDB_SET)).isTrue();
+        assertThat(c.count()).isEqualTo(2L);
+      }
     }
   }
 
