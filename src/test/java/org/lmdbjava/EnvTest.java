@@ -162,6 +162,17 @@ public final class EnvTest {
   }
 
   @Test
+  void builderOpensAfterFailedOpen() throws IOException {
+    final Path dir = tempDir.createTempFile();
+    final Builder builder = Env.create().setMaxReaders(1);
+    assertThatThrownBy(() -> builder.open(dir)).isInstanceOf(LmdbNativeException.class);
+    Files.createDirectory(dir);
+    try (Env env = builder.open(dir)) {
+      assertThat(env.isClosed()).isFalse();
+    }
+  }
+
+  @Test
   void cannotOpenTwice() {
     assertThatThrownBy(
             () -> {

@@ -696,7 +696,6 @@ public final class Env implements AutoCloseable {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      opened = true;
       final MemorySegment ptr;
       try (Arena arena = Arena.ofConfined()) {
         final MemorySegment envPtr = arena.allocate(ADDRESS);
@@ -714,7 +713,10 @@ public final class Env implements AutoCloseable {
           final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
           checkRc(LIB.mdb_env_open(ptr, nativePath, flags.getMask(), mode));
         }
-        return new Env(ptr, readOnly, noSubDir, path, flags);
+        final Env env = new Env(ptr, readOnly, noSubDir, path, flags);
+        // Only now, so a failed open, such as on a missing directory, can be retried
+        opened = true;
+        return env;
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
         throw e;
