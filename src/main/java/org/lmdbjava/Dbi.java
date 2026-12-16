@@ -101,17 +101,25 @@ public final class Dbi {
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
-    this.comparator =
-        comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
+    // keys are in its order and ranges must be checked in it too
+    final Comparator<MemorySegment> inherited = nativeCb ? null : env.callbackOrder(ptr);
+    if (inherited != null) {
+      this.comparator = inherited;
+    } else {
+      this.comparator =
+          comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    }
     this.defaultKeyOrder =
         !nativeCb
+            && inherited == null
             && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
             && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final MemorySegment callback = Library.upcall(CALLBACK.bindTo(this), Arena.ofAuto());
-      LIB.mdb_set_compare(txn.pointer(), ptr, callback);
-      env.keepComparator(ptr, callback);
+      checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, callback));
+      env.keepComparator(ptr, callback, comparator);
     }
   }
 

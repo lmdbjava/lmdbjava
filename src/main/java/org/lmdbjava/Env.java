@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -81,7 +82,7 @@ public final class Env implements AutoCloseable {
   // Scope shared by transactions that do not own one, replaced on remapping and closed with this
   // environment, so their segments never outlive the memory map they point into.
   private volatile Arena sharedScope = SHOULD_CHECK ? Arena.ofShared() : null;
-  private final Map<Integer, MemorySegment> comparators = new ConcurrentHashMap<>();
+  private final Map<Integer, Callback> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final MemorySegment ptr;
@@ -115,8 +116,18 @@ public final class Env implements AutoCloseable {
     return new Builder();
   }
 
-  void keepComparator(final int dbi, final MemorySegment comparator) {
-    comparators.put(dbi, comparator);
+  void keepComparator(
+      final int dbi, final MemorySegment upcall, final Comparator<MemorySegment> order) {
+    comparators.put(dbi, new Callback(upcall, order));
+  }
+
+  /**
+   * The order of the callback comparator LMDB uses for a database, set by an earlier {@link Dbi},
+   * or null if it has none.
+   */
+  Comparator<MemorySegment> callbackOrder(final int dbi) {
+    final Callback callback = comparators.get(dbi);
+    return callback == null ? null : callback.order();
   }
 
   void releaseComparator(final int dbi) {
@@ -938,4 +949,7 @@ public final class Env implements AutoCloseable {
       super(MDB_VERSION_MISMATCH, "Environment version mismatch");
     }
   }
+
+  /** A callback comparator's upcall, kept reachable while LMDB may call it, and its order. */
+  private record Callback(MemorySegment upcall, Comparator<MemorySegment> order) {}
 }
