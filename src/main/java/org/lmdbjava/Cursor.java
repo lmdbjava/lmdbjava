@@ -340,7 +340,9 @@ public final class Cursor implements AutoCloseable {
    * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
    * contain fixed-sized values to be inserted. The size of each element is calculated from the
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10.
+   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
+   * count that is not positive or does not divide the buffer's size throws {@link
+   * IllegalArgumentException}; without them, the remainder is silently dropped.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
@@ -356,7 +358,9 @@ public final class Cursor implements AutoCloseable {
    * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
    * contain fixed-sized values to be inserted. The size of each element is calculated from the
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10.
+   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
+   * count that is not positive or does not divide the buffer's size throws {@link
+   * IllegalArgumentException}; without them, the remainder is silently dropped.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
@@ -378,6 +382,10 @@ public final class Cursor implements AutoCloseable {
       txn.checkWritesAllowed();
       if (!putFlagSet.isSet(MDB_MULTIPLE)) {
         throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
+      }
+      if (elements <= 0 || val.byteSize() % elements != 0) {
+        throw new IllegalArgumentException(
+            val.byteSize() + " bytes are not " + elements + " elements of equal size");
       }
     }
 
