@@ -6,6 +6,8 @@ As mentioned on the [Is LMDB A Good Fit?](is-lmdb-a-good-fit.md) page, LMDB is a
 
 Any `MemorySegment` can be passed as a key or value. A native segment, such as one allocated from an `Arena` or made with `MemorySegment.ofBuffer` over a direct `ByteBuffer`, is passed to LMDB as it is. A heap segment, such as one made with `MemorySegment.ofArray`, is first copied into native memory LmdbJava holds for the transaction or cursor. Heap segments are therefore convenient but a little slower.
 
+Encode strings with `MemorySegment.ofArray(string.getBytes(UTF_8))` or similar. `Arena.allocateFrom(String)` adds a terminating zero byte for C, which would become part of the key or value.
+
 # Reading Keys and Values
 
 The keys and values LmdbJava returns, from `Dbi.get`, a `Cursor` or a `CursorIterable`, point into LMDB's memory map. Each is read-only and bounded to its entry. It is only valid until its transaction ends, and in a write transaction only until the next write. Copy anything needed for longer, for example with `segment.toArray(ValueLayout.JAVA_BYTE)` or `MemorySegment.copy`. `Dbi.get(txn, key, into)` copies a value straight into memory you own.

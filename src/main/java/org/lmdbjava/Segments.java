@@ -33,7 +33,9 @@ final class Segments {
   private static final long MIN_SCRATCH = 64;
 
   // Every address, so the iterator can compare LMDB's keys where they are without creating a
-  // segment per entry. Only read here, for the length LMDB gives; never returned.
+  // segment per entry. Only read here, for the length LMDB gives; never returned. It has no scope,
+  // which loses nothing: with checks on it is read straight after a checked cursor move, and an
+  // Env with open transactions cannot close.
   private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
 
   private Segments() {}
