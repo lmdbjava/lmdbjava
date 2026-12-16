@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
@@ -443,6 +444,17 @@ public final class Dbi {
   }
 
   /**
+   * Pass every entry in this database, forwards, to {@code action}. See {@link #forEach(Txn,
+   * KeyRange, Consumer)}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param action receives each entry (not null)
+   */
+  public void forEach(final Txn txn, final Consumer<CursorIterable.KeyVal> action) {
+    forEach(txn, KeyRange.all(), action);
+  }
+
+  /**
    * Pass each entry in this database within the given {@link KeyRange}, in the range's order, to
    * {@code entryConsumer}.
    *
@@ -460,6 +472,28 @@ public final class Dbi {
     try (CursorIterable iterable = iterate(txn, range)) {
       for (final CursorIterable.KeyVal entry : iterable) {
         entryConsumer.accept(entry.key(), entry.val());
+      }
+    }
+  }
+
+  /**
+   * Pass each entry in this database within the given {@link KeyRange}, in the range's order, to
+   * {@code action} as the iteration's reused {@link CursorIterable.KeyVal}.
+   *
+   * <p>As {@link #forEach(Txn, KeyRange, EntryConsumer)}, but the action reads only the key and
+   * value it needs, so nothing is allocated per entry even where the JIT cannot inline the action.
+   * The entry is the same instance each time and only valid during the call.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param range range of keys to visit (not null)
+   * @param action receives each entry (not null)
+   */
+  public void forEach(
+      final Txn txn, final KeyRange range, final Consumer<CursorIterable.KeyVal> action) {
+    requireNonNull(action);
+    try (CursorIterable iterable = iterate(txn, range)) {
+      for (final CursorIterable.KeyVal entry : iterable) {
+        action.accept(entry);
       }
     }
   }

@@ -27,11 +27,12 @@ import static org.lmdbjava.TestUtils.getInt;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link Dbi#forEach(Txn, EntryConsumer)} and its {@link KeyRange} overload. */
+/** Tests for {@link Dbi#forEach(Txn, EntryConsumer)} and its overloads. */
 final class DbiForEachTest {
 
   private TempDir tempDir;
@@ -124,9 +125,37 @@ final class DbiForEachTest {
   @Test
   void nullConsumerIsRejected() {
     try (Txn txn = env.txnRead()) {
-      assertThatThrownBy(() -> dbi.forEach(txn, null)).isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> dbi.forEach(txn, KeyRange.all(), null))
+      assertThatThrownBy(() -> dbi.forEach(txn, (EntryConsumer) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> dbi.forEach(txn, KeyRange.all(), (EntryConsumer) null))
+          .isInstanceOf(NullPointerException.class);
+      assertThatThrownBy(() -> dbi.forEach(txn, (Consumer<CursorIterable.KeyVal>) null))
           .isInstanceOf(NullPointerException.class);
     }
+  }
+
+  @Test
+  void entryActionVisitsEveryEntry() {
+    final List<Integer> keys = new ArrayList<>();
+    final List<Integer> vals = new ArrayList<>();
+    try (Txn txn = env.txnRead()) {
+      dbi.forEach(
+          txn,
+          kv -> {
+            keys.add(getInt(kv.key()));
+            vals.add(getInt(kv.val()));
+          });
+    }
+    assertThat(keys).containsExactly(1, 2, 3, 4, 5);
+    assertThat(vals).containsExactly(10, 20, 30, 40, 50);
+  }
+
+  @Test
+  void entryActionHonoursKeyRange() {
+    final List<Integer> keys = new ArrayList<>();
+    try (Txn txn = env.txnRead()) {
+      dbi.forEach(txn, KeyRange.closedBackward(bb(4), bb(2)), kv -> keys.add(getInt(kv.key())));
+    }
+    assertThat(keys).containsExactly(4, 3, 2);
   }
 }
