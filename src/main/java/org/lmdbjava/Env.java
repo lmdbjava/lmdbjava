@@ -277,7 +277,9 @@ public final class Env implements AutoCloseable {
    * Set the size of the data memory map.
    *
    * <p>LMDB requires that no transaction is open in this process, as the map may move and leave
-   * their keys and values pointing at memory that is no longer mapped.
+   * their keys and values pointing at memory that is no longer mapped. With checks enabled, this
+   * method refuses while any is open. With checks disabled, nothing stops the call, and reading a
+   * key or value that an open transaction returned may then crash the JVM.
    *
    * @param mapSize the new size, in bytes
    * @throws EnvInUseException if checks are enabled and transactions are still open
@@ -307,7 +309,8 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Set the size of the data memory map.
+   * Set the size of the data memory map. No transaction may be open in this process, as for {@link
+   * #setMapSize(long)}.
    *
    * @param mapSize new map size in the units of byteUnit.
    * @param byteUnit The unit that mapSize is in.
