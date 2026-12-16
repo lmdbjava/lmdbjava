@@ -38,7 +38,29 @@ import java.lang.invoke.MethodHandle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Foreign Function and Memory API binding to LMDB. */
+/**
+ * Foreign Function and Memory API binding to LMDB.
+ *
+ * <p>Functions on the hot path take their pointers as {@code JAVA_LONG} addresses rather than
+ * {@link MemorySegment}s bound to {@code ADDRESS}, which is not idiomatic. For an {@code ADDRESS}
+ * argument the linker checks that the segment is native and keeps its arena alive until the call
+ * returns, on every call and whether or not checks are disabled. Here that protects nothing that
+ * needs it:
+ *
+ * <ul>
+ *   <li>Transaction and cursor handles are LMDB's own memory, which Java never reads.
+ *   <li>{@code MDB_val}s and out-parameters are LmdbJava's own memory from automatic arenas, freed
+ *       only once unreachable, so a {@code reachabilityFence} on their owner after the call keeps
+ *       them alive instead.
+ *   <li>LMDB reads keys and values through the address held in an {@code MDB_val}, which the linker
+ *       never sees, so they have always relied on those fences.
+ * </ul>
+ *
+ * <p>The checks also cost more than their own time: in cursor loops they push callers past C2's
+ * inlining limits, so iterator methods stay out of line and their results are allocated. A pointer
+ * and a {@code long} are passed the same way on every 64-bit platform LmdbJava supports. The
+ * environment handle and the other pointers of cold functions keep {@code ADDRESS}.
+ */
 final class Library {
 
   /** Indicates the directory where the LMDB system library will be extracted. */
@@ -110,8 +132,6 @@ final class Library {
   private static final MethodHandle ENV_STAT = function("mdb_env_stat", JAVA_INT, ADDRESS, ADDRESS);
   private static final MethodHandle ENV_SYNC =
       function("mdb_env_sync", JAVA_INT, ADDRESS, JAVA_INT);
-  // Addresses rather than segments keep Dbi.get small enough for C2 to inline, so its result
-  // segment is not allocated. Dbi.find keeps the segments reachable across the call.
   private static final MethodHandle GET =
       function("mdb_get", JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG);
   private static final MethodHandle PUT =
