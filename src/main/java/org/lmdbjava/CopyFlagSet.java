@@ -52,7 +52,7 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
    * @return An immutable {@link CopyFlagSet} containing copyFlags.
    */
   static CopyFlagSet of(final CopyFlags... copyFlags) {
-    return builder().setFlags(copyFlags).build();
+    return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }
 
   /**
@@ -62,16 +62,6 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
    * @return An immutable {@link CopyFlagSet} containing copyFlags.
    */
   static CopyFlagSet of(final Collection<CopyFlags> copyFlags) {
-    return builder().setFlags(copyFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link CopyFlagSet}.
-   *
-   * @return A builder instance for building an {@link CopyFlagSet}.
-   */
-  static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
+    return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }
 }

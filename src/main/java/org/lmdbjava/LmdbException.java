@@ -16,7 +16,22 @@
 package org.lmdbjava;
 
 /** Superclass for all LmdbJava custom exceptions. */
-public class LmdbException extends RuntimeException {
+public sealed class LmdbException extends RuntimeException
+    permits Cursor.ClosedException,
+        Cursor.RenewRequiredException,
+        Dbi.ComparatorException,
+        Env.AlreadyClosedException,
+        Env.AlreadyOpenException,
+        Env.EnvInUseException,
+        Env.InvalidCopyDestinationException,
+        LmdbNativeException,
+        Txn.EnvIsReadOnlyException,
+        Txn.IncompatibleParentException,
+        Txn.NotReadyException,
+        Txn.NotResetException,
+        Txn.ReadOnlyRequiredException,
+        Txn.ReadWriteRequiredException,
+        Txn.ResetException {
 
   private static final long serialVersionUID = 1L;
 

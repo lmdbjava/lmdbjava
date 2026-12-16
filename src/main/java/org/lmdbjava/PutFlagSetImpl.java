@@ -24,4 +24,9 @@ class PutFlagSetImpl extends AbstractFlagSet<PutFlags> implements PutFlagSet {
   PutFlagSetImpl(final EnumSet<PutFlags> flags) {
     super(flags);
   }
+
+  static AbstractFlagSet.Builder<PutFlags, PutFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        PutFlags.class, PutFlagSetImpl::new, putFlag -> putFlag, PutFlagSetEmpty::new);
+  }
 }

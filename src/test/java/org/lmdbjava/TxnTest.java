@@ -19,12 +19,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.create;
+import static org.lmdbjava.EnvFlags.MDB_NOLOCK;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.KeyRange.closed;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.getInt;
 import static org.lmdbjava.TestUtils.getString;
 import static org.lmdbjava.Txn.State.DONE;
 import static org.lmdbjava.Txn.State.READY;
@@ -37,6 +39,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,8 +48,8 @@ import org.lmdbjava.Dbi.BadValueSizeException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.EnvInUseException;
 import org.lmdbjava.Txn.BadReaderLockException;
-import org.lmdbjava.Txn.EnvIsReadOnly;
-import org.lmdbjava.Txn.IncompatibleParent;
+import org.lmdbjava.Txn.EnvIsReadOnlyException;
+import org.lmdbjava.Txn.IncompatibleParentException;
 import org.lmdbjava.Txn.NotReadyException;
 import org.lmdbjava.Txn.NotResetException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
@@ -78,6 +81,32 @@ public final class TxnTest {
   void afterEach() {
     env.close();
     tempDir.cleanup();
+  }
+
+  @Test
+  void noLockTxnEndsOnAnotherThread() throws Exception {
+    try (Env noLock =
+        create()
+            .setMapSize(256, ByteUnit.KIBIBYTES)
+            .setMaxDbs(1)
+            .setEnvFlags(MDB_NOSUBDIR, MDB_NOLOCK)
+            .open(tempDir.createTempFile())) {
+      final Dbi dbi =
+          noLock.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Txn txn = noLock.txnWrite();
+      dbi.put(txn, bb(1), bb(2));
+      CompletableFuture.runAsync(
+              () -> {
+                txn.commit();
+                txn.close();
+              })
+          .get();
+      try (Txn read = noLock.txnRead()) {
+        final MemorySegment found = dbi.get(read, bb(1));
+        CompletableFuture.runAsync(() -> assertThat(getInt(found)).isEqualTo(2)).get();
+        assertThat(CompletableFuture.supplyAsync(read::getId).get()).isNotNegative();
+      }
+    }
   }
 
   @Test
@@ -181,7 +210,7 @@ public final class TxnTest {
                 roEnv.txnWrite(); // error
               }
             })
-        .isInstanceOf(EnvIsReadOnly.class);
+        .isInstanceOf(EnvIsReadOnlyException.class);
   }
 
   @Test
@@ -461,7 +490,7 @@ public final class TxnTest {
                 env.txn(txRoot); // error
               }
             })
-        .isInstanceOf(IncompatibleParent.class);
+        .isInstanceOf(IncompatibleParentException.class);
   }
 
   @Test
@@ -477,7 +506,7 @@ public final class TxnTest {
     try (Env other =
             create().setMaxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
         Txn txRoot = other.txnWrite()) {
-      assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
+      assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParentException.class);
     }
   }
 
@@ -489,7 +518,7 @@ public final class TxnTest {
                 env.txn(txRoot, MDB_RDONLY_TXN); // error
               }
             })
-        .isInstanceOf(IncompatibleParent.class);
+        .isInstanceOf(IncompatibleParentException.class);
   }
 
   @Test

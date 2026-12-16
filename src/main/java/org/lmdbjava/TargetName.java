@@ -35,16 +35,16 @@ import java.util.stream.Stream;
  * SystemProperties#LIBRARY_EMBEDDED} to force use of an embedded one. If both are set, the former
  * takes precedence. Most users do not need to set either property.
  */
-public final class TargetName {
+final class TargetName {
 
   /**
    * True if the resolved native filename is an external file (conversely false indicates the file
    * should be considered a classpath resource).
    */
-  public static final boolean IS_EXTERNAL;
+  static final boolean IS_EXTERNAL;
 
   /** Resolved target native filename or fully-qualified classpath location. */
-  public static final String RESOLVED_FILENAME;
+  static final String RESOLVED_FILENAME;
 
   private static final String ARCH = getProperty("os.arch");
   private static final String EMBED = getProperty(SystemProperties.LIBRARY_EMBEDDED);
@@ -64,7 +64,7 @@ public final class TargetName {
    * @param os typically the <code>os.name</code> system property
    * @return extension of the LMDB system library bundled with LmdbJava
    */
-  public static String resolveExtension(final String os) {
+  static String resolveExtension(final String os) {
     return check(os, "Windows") ? "dll" : "so";
   }
 

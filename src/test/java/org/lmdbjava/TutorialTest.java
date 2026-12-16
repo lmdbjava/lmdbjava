@@ -117,11 +117,9 @@ public final class TutorialTest {
     // the Txn is released or the next write. If you need data afterwards, you
     // should copy the bytes to your own segment or array.
     try (Txn txn = env.txnRead()) {
-      final MemorySegment found = db.get(txn, key);
-      assertThat(found).isNotNull();
-
       // The fetchedVal is read-only and points to LMDB memory
-      final MemorySegment fetchedVal = txn.val();
+      final MemorySegment fetchedVal = db.get(txn, key);
+      assertThat(fetchedVal).isNotNull();
       assertThat(fetchedVal.byteSize()).isEqualTo(val.byteSize());
 
       // Let's double-check the fetched value is correct

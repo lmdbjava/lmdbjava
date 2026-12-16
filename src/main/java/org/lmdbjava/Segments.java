@@ -32,6 +32,12 @@ final class Segments {
 
   private static final long MIN_SCRATCH = 64;
 
+  // Every address, so the iterator can compare LMDB's keys where they are without creating a
+  // segment per entry. Only read here, for the length LMDB gives; never returned. It has no scope,
+  // which loses nothing: with checks on it is read straight after a checked cursor move, and an
+  // Env with open transactions cannot close.
+  private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
+
   private Segments() {}
 
   /**
@@ -127,6 +133,43 @@ final class Segments {
     return SHOULD_CHECK && scope != null
         ? segment.reinterpret(size, scope, null)
         : segment.reinterpret(size);
+  }
+
+  /**
+   * Compares the key an {@code MDB_val} points at with another, as unsigned bytes, where LMDB holds
+   * it.
+   *
+   * @param val the {@code MDB_val}
+   * @param other the key to compare with
+   * @return as specified by {@link java.util.Comparator#compare}
+   */
+  static int compareInPlace(final MemorySegment val, final MemorySegment other) {
+    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
+    final long otherSize = other.byteSize();
+    final long length = Math.min(size, otherSize);
+    final long at = MemorySegment.mismatch(ALL, address, address + length, other, 0, length);
+    if (at < 0) {
+      return Long.compare(size, otherSize);
+    }
+    return Integer.compare(
+        Byte.toUnsignedInt(ALL.get(JAVA_BYTE, address + at)),
+        Byte.toUnsignedInt(other.get(JAVA_BYTE, at)));
+  }
+
+  /**
+   * Whether the key an {@code MDB_val} points at starts with a prefix, read where LMDB holds it.
+   *
+   * @param val the {@code MDB_val}
+   * @param prefix the prefix
+   * @return true if the key starts with the prefix
+   */
+  static boolean startsWithInPlace(final MemorySegment val, final MemorySegment prefix) {
+    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
+    final long length = prefix.byteSize();
+    return size >= length
+        && MemorySegment.mismatch(ALL, address, address + length, prefix, 0, length) == -1;
   }
 
   static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {

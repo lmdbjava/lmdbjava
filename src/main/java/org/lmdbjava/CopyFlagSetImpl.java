@@ -24,4 +24,9 @@ class CopyFlagSetImpl extends AbstractFlagSet<CopyFlags> implements CopyFlagSet 
   CopyFlagSetImpl(final EnumSet<CopyFlags> flags) {
     super(flags);
   }
+
+  static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
+  }
 }

@@ -18,19 +18,20 @@ package org.lmdbjava;
 import static java.lang.Long.BYTES;
 import static java.lang.Long.MIN_VALUE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPFIXED;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.GetBothOp.MDB_GET_BOTH;
 import static org.lmdbjava.PutFlags.MDB_APPENDDUP;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
 import static org.lmdbjava.SeekOp.MDB_FIRST;
-import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.TestUtils.DB_1;
@@ -48,12 +49,9 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.lmdbjava.Cursor.ClosedException;
 import org.lmdbjava.Cursor.RenewRequiredException;
 import org.lmdbjava.Env.AlreadyClosedException;
-import org.lmdbjava.Txn.NotReadyException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
 
 /** Test {@link Cursor}. */
@@ -216,24 +214,6 @@ public final class CursorTest {
     }
   }
 
-  @ParameterizedTest
-  @EnumSource(
-      value = SeekOp.class,
-      names = {"MDB_GET_BOTH", "MDB_GET_BOTH_RANGE"})
-  void seekRejectsOpsNeedingKeyAndValue(final SeekOp op) {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      c.put(bb(1), bb(2));
-      assertThatThrownBy(() -> c.seek(op)).isInstanceOf(IllegalArgumentException.class);
-    }
-  }
-
   @Test
   void putRejectsMdbMultiple() {
     final Dbi db =
@@ -384,13 +364,13 @@ public final class CursorTest {
       assertThat(c.put(bb(2), bb(2))).isTrue();
 
       final Stat stat = db.stat(txn);
-      assertThat(stat.entries).isEqualTo(2);
+      assertThat(stat.entries()).isEqualTo(2);
     }
   }
 
   @Test
-  void cursorCannotCloseIfTransactionCommitted() {
-    assertThatThrownBy(
+  void cursorClosesAfterTransactionCommitted() {
+    assertThatCode(
             () -> {
               final Dbi db =
                   env.createDbi()
@@ -408,7 +388,19 @@ public final class CursorTest {
                 }
               }
             })
-        .isInstanceOf(NotReadyException.class);
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void cursorClosesAfterTransactionAborted() {
+    final Dbi db =
+        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = db.openCursor(txn);
+      c.put(bb(1), bb(2));
+      txn.abort();
+      assertThatCode(c::close).doesNotThrowAnyException();
+    }
   }
 
   @Test
@@ -564,6 +556,25 @@ public final class CursorTest {
   }
 
   @Test
+  void putMultipleRejectsUnevenElements() {
+    final Dbi db =
+        env.createDbi()
+            .setDbName(DB_1)
+            .withDefaultComparator()
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
+            .open();
+    final MemorySegment values = Arena.ofAuto().allocate(10);
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      assertThatThrownBy(() -> c.putMultiple(bb(100), values, 3))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> c.putMultiple(bb(100), values, 0))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(c.get(bb(100), GetOp.MDB_SET)).isFalse();
+    }
+  }
+
+  @Test
   void putMultipleWithoutFlags() {
     final Dbi db =
         env.createDbi()
@@ -583,38 +594,25 @@ public final class CursorTest {
   }
 
   @Test
-  void putMultipleWithoutMdbMultipleFlag2() {
+  void putMultipleAddsMdbMultipleFlag() {
     final Dbi db =
         env.createDbi()
             .setDbName(DB_1)
             .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_DUPFIXED)
             .open();
+    final MemorySegment values = Arena.ofAuto().allocate(Integer.BYTES * 2);
+    values.set(INT_BE, 0, 1);
+    values.set(INT_BE, Integer.BYTES, 2);
     try (Txn txn = env.txnWrite();
         Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, PutFlags.EMPTY);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-  }
-
-  @Test
-  void putMultipleWithoutMdbMultipleFlag3() {
-    final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
-    try (Txn txn = env.txnWrite();
-        Cursor c = db.openCursor(txn)) {
-      assertThatThrownBy(
-              () -> {
-                c.putMultiple(bb(100), bb(1), 1, (PutFlags) null);
-              })
-          .isInstanceOf(IllegalArgumentException.class);
+      c.putMultiple(bb(100), values, 2, PutFlags.EMPTY);
+      c.putMultiple(bb(101), values, 2, (PutFlags) null);
+      c.putMultiple(bb(102), values, 2, MDB_MULTIPLE);
+      for (int key = 100; key <= 102; key++) {
+        assertThat(c.get(bb(key), GetOp.MDB_SET)).isTrue();
+        assertThat(c.count()).isEqualTo(2L);
+      }
     }
   }
 

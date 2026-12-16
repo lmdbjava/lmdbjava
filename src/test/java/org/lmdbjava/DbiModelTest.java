@@ -138,7 +138,7 @@ final class DbiModelTest {
       }
       try (Txn txn = env.txnRead()) {
         assertThat(entries(txn, KeyRange.all())).as("after txn %d", t).isEqualTo(modelEntries());
-        assertThat(dbi.stat(txn).entries).isEqualTo(modelEntries().size());
+        assertThat(dbi.stat(txn).entries()).isEqualTo(modelEntries().size());
         checkRange(txn, "read " + t);
         checkReturnedKeysAsInput(txn);
       }

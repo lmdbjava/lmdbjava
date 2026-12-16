@@ -624,12 +624,12 @@ public final class DbiTest {
       stat = db.stat(txn);
     }
     assertThat(stat).isNotNull();
-    assertThat(stat.branchPages).isEqualTo(0L);
-    assertThat(stat.depth).isEqualTo(1);
-    assertThat(stat.entries).isEqualTo(3L);
-    assertThat(stat.leafPages).isEqualTo(1L);
-    assertThat(stat.overflowPages).isEqualTo(0L);
-    assertThat(stat.pageSize % 4_096).isEqualTo(0);
+    assertThat(stat.branchPages()).isEqualTo(0L);
+    assertThat(stat.depth()).isEqualTo(1);
+    assertThat(stat.entries()).isEqualTo(3L);
+    assertThat(stat.leafPages()).isEqualTo(1L);
+    assertThat(stat.overflowPages()).isEqualTo(0L);
+    assertThat(stat.pageSize() % 4_096).isEqualTo(0);
   }
 
   @Test

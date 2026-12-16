@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,7 +71,7 @@ public final class Env implements AutoCloseable {
    * disabled in critical paths (see package-level JavaDocs). Non-critical paths have optional
    * checks performed at all times, regardless of this property.
    */
-  public static final boolean SHOULD_CHECK = SystemProperties.allChecks();
+  static final boolean SHOULD_CHECK = SystemProperties.allChecks();
 
   private static final int MAIN_DBI = 1;
   // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
@@ -81,7 +82,7 @@ public final class Env implements AutoCloseable {
   // Scope shared by transactions that do not own one, replaced on remapping and closed with this
   // environment, so their segments never outlive the memory map they point into.
   private volatile Arena sharedScope = SHOULD_CHECK ? Arena.ofShared() : null;
-  private final Map<Integer, MemorySegment> comparators = new ConcurrentHashMap<>();
+  private final Map<Integer, Callback> comparators = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final MemorySegment ptr;
@@ -98,16 +99,15 @@ public final class Env implements AutoCloseable {
     this.readOnly = readOnly;
     this.noSubDir = noSubDir;
     this.ptr = ptr;
-    // cache max key size to avoid further JNI calls
     this.maxKeySize = LIB.mdb_env_get_maxkeysize(ptr);
     this.path = path;
     this.envFlagSet = envFlagSet;
   }
 
   /**
-   * Create an {@link Env}.
+   * Create a {@link Builder} for an {@link Env}.
    *
-   * @return the environment (never null)
+   * @return the builder (never null)
    * @throws IllegalStateException if a {@link SystemProperties} value is retired or invalid
    */
   public static Builder create() {
@@ -115,8 +115,18 @@ public final class Env implements AutoCloseable {
     return new Builder();
   }
 
-  void keepComparator(final int dbi, final MemorySegment comparator) {
-    comparators.put(dbi, comparator);
+  void keepComparator(
+      final int dbi, final MemorySegment upcall, final Comparator<MemorySegment> order) {
+    comparators.put(dbi, new Callback(upcall, order));
+  }
+
+  /**
+   * The order of the callback comparator LMDB uses for a database, set by an earlier {@link Dbi},
+   * or null if it has none.
+   */
+  Comparator<MemorySegment> callbackOrder(final int dbi) {
+    final Callback callback = comparators.get(dbi);
+    return callback == null ? null : callback.order();
   }
 
   void releaseComparator(final int dbi) {
@@ -174,9 +184,8 @@ public final class Env implements AutoCloseable {
    * created, since it gets recreated at need.
    *
    * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
+   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
+   * destination path must be a directory that exists but contains no files.
    *
    * <p>Note: This call can trigger significant file size growth if run in parallel with write
    * transactions, because it employs a read-only transaction. See long-lived transactions under
@@ -195,9 +204,8 @@ public final class Env implements AutoCloseable {
    * created, since it gets recreated at need.
    *
    * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must be a directory that exists but contains no files. If {@link EnvFlags#MDB_NOSUBDIR} was
-   * used, the destination path must not exist, but it must be possible to create a file at the
-   * provided path.
+   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
+   * destination path must be a directory that exists but contains no files.
    *
    * <p>Note: This call can trigger significant file size growth if run in parallel with write
    * transactions, because it employs a read-only transaction. See long-lived transactions under
@@ -277,7 +285,9 @@ public final class Env implements AutoCloseable {
    * Set the size of the data memory map.
    *
    * <p>LMDB requires that no transaction is open in this process, as the map may move and leave
-   * their keys and values pointing at memory that is no longer mapped.
+   * their keys and values pointing at memory that is no longer mapped. With checks enabled, this
+   * method refuses while any is open. With checks disabled, nothing stops the call, and reading a
+   * key or value that an open transaction returned may then crash the JVM.
    *
    * @param mapSize the new size, in bytes
    * @throws EnvInUseException if checks are enabled and transactions are still open
@@ -307,7 +317,8 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Set the size of the data memory map.
+   * Set the size of the data memory map. No transaction may be open in this process, as for {@link
+   * #setMapSize(long)}.
    *
    * @param mapSize new map size in the units of byteUnit.
    * @param byteUnit The unit that mapSize is in.
@@ -332,17 +343,15 @@ public final class Env implements AutoCloseable {
    * @return an immutable information object.
    */
   public EnvInfo info() {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment info = arena.allocate(Library.MDB_ENVINFO);
       checkRc(LIB.mdb_env_info(ptr, info));
       return new EnvInfo(
-          info.get(JAVA_LONG, 0),
-          info.get(JAVA_LONG, 8),
           info.get(JAVA_LONG, 16),
           info.get(JAVA_LONG, 24),
+          info.get(JAVA_LONG, 0),
+          info.get(JAVA_LONG, 8),
           info.get(JAVA_INT, 32),
           info.get(JAVA_INT, 36));
     }
@@ -384,9 +393,7 @@ public final class Env implements AutoCloseable {
    * @return an immutable statistics object.
    */
   public Stat stat() {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment stat = arena.allocate(Library.MDB_STAT);
       checkRc(LIB.mdb_env_stat(ptr, stat));
@@ -401,15 +408,13 @@ public final class Env implements AutoCloseable {
    *     set the flushes will be omitted, and with MDB_MAPASYNC they will be asynchronous)
    */
   public void sync(final boolean force) {
-    if (closed) {
-      throw new AlreadyClosedException();
-    }
+    checkNotClosed();
     final int f = force ? 1 : 0;
     checkRc(LIB.mdb_env_sync(ptr, f));
   }
 
   /**
-   * Obtain a transaction with the requested parent and flags.
+   * Obtain a read-write transaction with the requested parent.
    *
    * <p>A parent must be ready. LMDB frees a committed or aborted transaction, and the next
    * transaction may reuse its memory, so a child begun on it would be nested in that unrelated
@@ -432,9 +437,8 @@ public final class Env implements AutoCloseable {
    * transaction.
    *
    * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags, may be null (e.g. for a reusable, read-only transaction). If the
-   *     set of flags is used frequently it is recommended to hold a static instance of the {@link
-   *     TxnFlagSet} for re-use.
+   * @param flags applicable flags, may be null for none. If the set of flags is used frequently it
+   *     is recommended to hold a static instance of the {@link TxnFlagSet} for re-use.
    * @return a transaction (never null)
    * @throws Txn.NotReadyException if the parent has been committed or aborted
    */
@@ -469,8 +473,7 @@ public final class Env implements AutoCloseable {
    *
    * <p>Segments obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
    * MemorySegment)}, point into LMDB-owned memory that is only valid until the transaction closes,
-   * so copy any data needed afterwards inside {@code work}. {@code byte[]} buffers are already
-   * copies.
+   * so copy any data needed afterwards inside {@code work}.
    *
    * @param work the work to run (not null)
    */
@@ -487,8 +490,7 @@ public final class Env implements AutoCloseable {
    *
    * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
    * value returned by {@link Dbi#get(Txn, MemorySegment)}: that memory is only valid until the
-   * transaction closes, which happens before this method returns. Return a copy instead. {@code
-   * byte[]} buffers are already copies.
+   * transaction closes, which happens before this method returns. Return a copy instead.
    *
    * @param work the work to run (not null)
    * @param <R> result type
@@ -562,21 +564,21 @@ public final class Env implements AutoCloseable {
 
   private void validateDirectoryEmpty(final Path path) {
     if (!Files.exists(path)) {
-      throw new InvalidCopyDestination("Path does not exist");
+      throw new InvalidCopyDestinationException("Path does not exist");
     }
     if (!Files.isDirectory(path)) {
-      throw new InvalidCopyDestination("Path must be a directory");
+      throw new InvalidCopyDestinationException("Path must be a directory");
     }
     final long fileCount = FileUtil.count(path);
     if (fileCount > 0) {
-      throw new InvalidCopyDestination("Path must contain no files");
+      throw new InvalidCopyDestinationException("Path must contain no files");
     }
   }
 
   private void validatePath(final Path path) {
     if (noSubDir) {
       if (Files.exists(path)) {
-        throw new InvalidCopyDestination("Path must not exist for MDB_NOSUBDIR");
+        throw new InvalidCopyDestinationException("Path must not exist for MDB_NOSUBDIR");
       }
       return;
     }
@@ -584,9 +586,9 @@ public final class Env implements AutoCloseable {
   }
 
   /**
-   * Check for stale entries in the reader lock table.
+   * Check for stale entries in the reader lock table, and clear them.
    *
-   * @return 0 on success, non-zero on failure
+   * @return the number of stale entries cleared
    */
   public int readerCheck() {
     checkNotClosed();
@@ -681,7 +683,7 @@ public final class Env implements AutoCloseable {
     private boolean opened;
     private int mode = POSIX_MODE_DEFAULT;
     private final AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> flagSetBuilder =
-        EnvFlagSet.builder();
+        EnvFlagSetImpl.builder();
 
     Builder() {}
 
@@ -696,7 +698,6 @@ public final class Env implements AutoCloseable {
       if (opened) {
         throw new AlreadyOpenException();
       }
-      opened = true;
       final MemorySegment ptr;
       try (Arena arena = Arena.ofConfined()) {
         final MemorySegment envPtr = arena.allocate(ADDRESS);
@@ -714,7 +715,10 @@ public final class Env implements AutoCloseable {
           final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
           checkRc(LIB.mdb_env_open(ptr, nativePath, flags.getMask(), mode));
         }
-        return new Env(ptr, readOnly, noSubDir, path, flags);
+        final Env env = new Env(ptr, readOnly, noSubDir, path, flags);
+        // Only now, so a failed open, such as on a missing directory, can be retried
+        opened = true;
+        return env;
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
         throw e;
@@ -754,7 +758,7 @@ public final class Env implements AutoCloseable {
     }
 
     /**
-     * Sets the maximum number of databases (ie {@link Dbi}s permitted.
+     * Sets the maximum number of databases (ie {@link Dbi}s) permitted.
      *
      * @param dbs new limit
      * @return the builder
@@ -768,7 +772,7 @@ public final class Env implements AutoCloseable {
     }
 
     /**
-     * Sets the maximum number of databases permitted.
+     * Sets the maximum number of readers permitted.
      *
      * @param readers new limit
      * @return the builder
@@ -892,7 +896,7 @@ public final class Env implements AutoCloseable {
   }
 
   /** The specified copy destination is invalid. */
-  public static final class InvalidCopyDestination extends LmdbException {
+  public static final class InvalidCopyDestinationException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -901,7 +905,7 @@ public final class Env implements AutoCloseable {
      *
      * @param message the reason
      */
-    public InvalidCopyDestination(final String message) {
+    public InvalidCopyDestinationException(final String message) {
       super(message);
     }
   }
@@ -938,4 +942,7 @@ public final class Env implements AutoCloseable {
       super(MDB_VERSION_MISMATCH, "Environment version mismatch");
     }
   }
+
+  /** A callback comparator's upcall, kept reachable while LMDB may call it, and its order. */
+  private record Callback(MemorySegment upcall, Comparator<MemorySegment> order) {}
 }

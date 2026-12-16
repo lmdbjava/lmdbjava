@@ -20,67 +20,26 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 import java.lang.foreign.MemorySegment;
 
-/** Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(org.lmdbjava.Txn)}. */
-public final class Stat {
-
-  /** Number of internal (non-leaf) pages. */
-  public final long branchPages;
-
-  /** Depth (height) of the B-tree. */
-  public final int depth;
-
-  /** Number of data items. */
-  public final long entries;
-
-  /** Number of leaf pages. */
-  public final long leafPages;
-
-  /** Number of overflow pages. */
-  public final long overflowPages;
-
-  /** Size of a database page. This is currently the same for all databases. */
-  public final int pageSize;
-
-  Stat(
-      final int pageSize,
-      final int depth,
-      final long branchPages,
-      final long leafPages,
-      final long overflowPages,
-      final long entries) {
-    this.pageSize = pageSize;
-    this.depth = depth;
-    this.branchPages = branchPages;
-    this.leafPages = leafPages;
-    this.overflowPages = overflowPages;
-    this.entries = entries;
-  }
+/**
+ * Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(org.lmdbjava.Txn)}.
+ *
+ * @param branchPages number of internal (non-leaf) pages
+ * @param depth depth (height) of the B-tree
+ * @param entries number of data items
+ * @param leafPages number of leaf pages
+ * @param overflowPages number of overflow pages
+ * @param pageSize size of a database page, currently the same for all databases
+ */
+public record Stat(
+    long branchPages, int depth, long entries, long leafPages, long overflowPages, int pageSize) {
 
   static Stat of(final MemorySegment stat) {
     return new Stat(
-        stat.get(JAVA_INT, 0),
-        stat.get(JAVA_INT, 4),
         stat.get(JAVA_LONG, 8),
+        stat.get(JAVA_INT, 4),
+        stat.get(JAVA_LONG, 32),
         stat.get(JAVA_LONG, 16),
         stat.get(JAVA_LONG, 24),
-        stat.get(JAVA_LONG, 32));
-  }
-
-  @Override
-  public String toString() {
-    return "Stat{"
-        + "branchPages="
-        + branchPages
-        + ", depth="
-        + depth
-        + ", entries="
-        + entries
-        + ", leafPages="
-        + leafPages
-        + ", overflowPages="
-        + overflowPages
-        + ", pageSize="
-        + pageSize
-        + '}';
+        stat.get(JAVA_INT, 0));
   }
 }

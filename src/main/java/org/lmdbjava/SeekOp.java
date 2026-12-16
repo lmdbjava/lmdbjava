@@ -26,10 +26,6 @@ public enum SeekOp {
   MDB_FIRST(0),
   /** Position at first data item of current key. Only for {@link DbiFlags#MDB_DUPSORT}. */
   MDB_FIRST_DUP(1),
-  /** Position at key/data pair. Only for {@link DbiFlags#MDB_DUPSORT}. */
-  MDB_GET_BOTH(2),
-  /** position at key, nearest data. Only for {@link DbiFlags#MDB_DUPSORT}. */
-  MDB_GET_BOTH_RANGE(3),
   /** Return key/data at current cursor position. */
   MDB_GET_CURRENT(4),
   /**
@@ -65,12 +61,7 @@ public enum SeekOp {
     this.code = code;
   }
 
-  /**
-   * Obtain the integer code for use by LMDB C API.
-   *
-   * @return the code
-   */
-  public int getCode() {
+  int getCode() {
     return code;
   }
 }

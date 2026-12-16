@@ -33,11 +33,11 @@ import java.util.Objects;
 /**
  * LMDB transaction.
  *
- * <p>When {@link Env#SHOULD_CHECK} is set, the segments a transaction returns cannot be read once
- * it ends. For a write transaction, or a read-only one unless the {@link Env} uses {@link
- * EnvFlags#MDB_NOTLS}, they also cannot be read on another thread, and the transaction cannot be
- * ended on another thread. Either throws {@link WrongThreadException} and leaves the transaction
- * open.
+ * <p>When {@link SystemProperties#CHECKS} is {@code all}, the segments a transaction returns cannot
+ * be read once it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOLOCK}, they also cannot
+ * be read on another thread, and the transaction cannot be ended on another thread, for a write
+ * transaction, and for a read-only one unless the {@link Env} uses {@link EnvFlags#MDB_NOTLS}.
+ * Either throws {@link WrongThreadException} and leaves the transaction open.
  */
 public final class Txn implements AutoCloseable {
 
@@ -60,14 +60,14 @@ public final class Txn implements AutoCloseable {
     }
     this.readOnly = flags.isSet(MDB_RDONLY_TXN);
     if (env.isReadOnly() && !this.readOnly) {
-      throw new EnvIsReadOnly();
+      throw new EnvIsReadOnlyException();
     }
     this.env = env;
     this.parent = parent;
     if (parent != null) {
       parent.checkReady();
       if (parent.env != env || parent.isReadOnly() != this.readOnly) {
-        throw new IncompatibleParent();
+        throw new IncompatibleParentException();
       }
     }
     if (SHOULD_CHECK) {
@@ -201,15 +201,8 @@ public final class Txn implements AutoCloseable {
     return readOnly;
   }
 
-  /**
-   * Fetch the buffer which holds a read-only view of the LMDI allocated memory. Any use of this
-   * buffer must comply with the standard LMDB C "mdb_get" contract (ie do not modify, do not
-   * attempt to release the memory, do not use once the transaction or cursor closes, do not use
-   * after a write etc).
-   *
-   * @return the key buffer (never null)
-   */
-  public MemorySegment key() {
+  /** The key of the last {@link Dbi#get}. */
+  MemorySegment key() {
     if (SHOULD_CHECK) {
       checkReady();
     }
@@ -270,15 +263,8 @@ public final class Txn implements AutoCloseable {
     LIB.mdb_txn_reset(ptr);
   }
 
-  /**
-   * Fetch the buffer which holds a read-only view of the LMDI allocated memory. Any use of this
-   * buffer must comply with the standard LMDB C "mdb_get" contract (ie do not modify, do not
-   * attempt to release the memory, do not use once the transaction or cursor closes, do not use
-   * after a write etc).
-   *
-   * @return the value buffer (never null)
-   */
-  public MemorySegment val() {
+  /** The value of the last {@link Dbi#get}, which {@link Dbi#get} returns. */
+  MemorySegment val() {
     if (SHOULD_CHECK) {
       checkReady();
     }
@@ -340,8 +326,13 @@ public final class Txn implements AutoCloseable {
       // be in pages LMDB frees when it ends. A read-only one's stay mapped until the environment
       // closes or resizes the map, and with MDB_NOTLS closing a shared arena per transaction costs
       // a handshake with every thread, so those share the environment's scope.
-      ownsScope = !readOnly || !env.getEnvFlagSet().isSet(EnvFlags.MDB_NOTLS);
-      scope = ownsScope ? Arena.ofConfined() : env.sharedScope();
+      // With MDB_NOLOCK LMDB ties no transaction to a thread, so a read-only one shares the
+      // environment's scope and a write one has a shared scope of its own, paying the close
+      // handshake only in that mode.
+      final EnvFlagSet flags = env.getEnvFlagSet();
+      final boolean noLock = flags.isSet(EnvFlags.MDB_NOLOCK);
+      ownsScope = !readOnly || !(noLock || flags.isSet(EnvFlags.MDB_NOTLS));
+      scope = !ownsScope ? env.sharedScope() : noLock ? Arena.ofShared() : Arena.ofConfined();
     }
   }
 
@@ -443,23 +434,23 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The proposed R-W transaction is incompatible with a R-O Env. */
-  public static class EnvIsReadOnly extends LmdbException {
+  public static final class EnvIsReadOnlyException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
     /** Creates a new instance. */
-    public EnvIsReadOnly() {
+    public EnvIsReadOnlyException() {
       super("Read-write Txn incompatible with read-only Env");
     }
   }
 
   /** The proposed transaction is incompatible with its parent transaction. */
-  public static class IncompatibleParent extends LmdbException {
+  public static final class IncompatibleParentException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
     /** Creates a new instance. */
-    public IncompatibleParent() {
+    public IncompatibleParentException() {
       super("Transaction incompatible with its parent transaction");
     }
   }
@@ -476,7 +467,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction has not been reset. */
-  public static class NotResetException extends LmdbException {
+  public static final class NotResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -487,7 +478,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction is not a read-only transaction. */
-  public static class ReadOnlyRequiredException extends LmdbException {
+  public static final class ReadOnlyRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -498,7 +489,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction is not a read-write transaction. */
-  public static class ReadWriteRequiredException extends LmdbException {
+  public static final class ReadWriteRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
@@ -509,7 +500,7 @@ public final class Txn implements AutoCloseable {
   }
 
   /** The current transaction has already been reset. */
-  public static class ResetException extends LmdbException {
+  public static final class ResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 

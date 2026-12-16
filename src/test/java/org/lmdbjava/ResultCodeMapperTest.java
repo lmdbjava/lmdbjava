@@ -16,11 +16,9 @@
 package org.lmdbjava;
 
 import static java.lang.Integer.MAX_VALUE;
-import static java.lang.System.getProperty;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.lmdbjava.Cursor.FullException.MDB_CURSOR_FULL;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
@@ -108,7 +106,25 @@ public final class ResultCodeMapperTest {
       checkRc(2);
       fail("Should have raised exception");
     } catch (final ConstantDerivedException ex) {
-      assertThat(ex.getMessage()).contains("No such file or directory");
+      assertThat(ex.getMessage())
+          .contains(
+              WindowsMessages.IS_WINDOWS && Meta.version().major > 0
+                  ? "cannot find the file"
+                  : "No such file or directory");
+    }
+  }
+
+  @Test
+  void systemMessagesAreReadable() {
+    // On Windows LMDB formats these on its own stack, and 32 is a Win32 code it does not
+    // special-case
+    for (final int rc : new int[] {2, 3, 32}) {
+      assertThatThrownBy(() -> checkRc(rc))
+          .isInstanceOf(ConstantDerivedException.class)
+          .satisfies(e -> assertThat(e.getMessage()).doesNotContain("\uFFFD").isNotBlank());
+    }
+    if (WindowsMessages.IS_WINDOWS) {
+      assertThatThrownBy(() -> checkRc(32)).hasMessageContaining("another process");
     }
   }
 
@@ -124,11 +140,6 @@ public final class ResultCodeMapperTest {
 
   @Test
   void checkErrUnmappedLmdbResultCode() {
-    // LMDB 0.9 does not know this code, and on Windows describes unknown codes from a stack buffer
-    // that is gone once the call returns
-    assumeFalse(
-        getProperty("os.name").startsWith("Windows") && Meta.version().major == 0,
-        "LMDB 0.9 on Windows");
     final int dbisBusy = -30_773;
     assertThatThrownBy(() -> checkRc(dbisBusy))
         .isExactlyInstanceOf(LmdbNativeException.class)

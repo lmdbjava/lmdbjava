@@ -26,7 +26,6 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.MaskedFlag.isSet;
-import static org.lmdbjava.MaskedFlag.mask;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
@@ -51,7 +50,6 @@ public final class Dbi {
 
   private static final MethodHandle CALLBACK = callbackHandle();
 
-  private boolean cleaned;
   // Used for CursorIterable KeyRange testing and/or native callbacks
   private static final ThreadLocal<Throwable> COMPARATOR_FAILURE = new ThreadLocal<>();
   // Set once any callback comparator has thrown, so ending transactions only look after that.
@@ -101,17 +99,25 @@ public final class Dbi {
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
-    this.comparator =
-        comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
+    // keys are in its order and ranges must be checked in it too
+    final Comparator<MemorySegment> inherited = nativeCb ? null : env.callbackOrder(ptr);
+    if (inherited != null) {
+      this.comparator = inherited;
+    } else {
+      this.comparator =
+          comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+    }
     this.defaultKeyOrder =
         !nativeCb
+            && inherited == null
             && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
             && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final MemorySegment callback = Library.upcall(CALLBACK.bindTo(this), Arena.ofAuto());
-      LIB.mdb_set_compare(txn.pointer(), ptr, callback);
-      env.keepComparator(ptr, callback);
+      checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, callback));
+      env.keepComparator(ptr, callback, comparator);
     }
   }
 
@@ -186,7 +192,6 @@ public final class Dbi {
    * manage their own state accordingly.
    */
   public void close() {
-    clean();
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
@@ -291,21 +296,15 @@ public final class Dbi {
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
-    if (delete) {
-      clean();
-    }
     final int del = delete ? 1 : 0;
     checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
   }
 
   /**
-   * Get items from a database, moving the {@link Txn#val()} to the value.
+   * Get items from a database.
    *
-   * <p>This function retrieves key/data pairs from the database. The address and length of the data
-   * associated with the specified \b key are returned in the structure to which \b data refers. If
-   * the database supports duplicate keys ({@link org.lmdbjava.DbiFlags#MDB_DUPSORT}) then the first
-   * data item for the key will be returned. Retrieval of other items requires the use of
-   * #mdb_cursor_get().
+   * <p>If the database supports duplicate keys ({@link DbiFlags#MDB_DUPSORT}) then the first data
+   * item for the key will be returned. Retrieval of other items requires a {@link Cursor}.
    *
    * @param txn transaction handle (not null; not committed)
    * @param key key to search for in the database (not null)
@@ -358,13 +357,7 @@ public final class Dbi {
     return name == null ? null : Arrays.copyOf(name, name.length);
   }
 
-  /**
-   * Convert the passed name into bytes using the default {@link Charset}.
-   *
-   * @param name The name to convert.
-   * @return The name as a byte[] or null if name is null.
-   */
-  public static byte[] getNameBytes(final String name) {
+  static byte[] getNameBytes(final String name) {
     return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
   }
 
@@ -384,23 +377,14 @@ public final class Dbi {
    *     String}.
    * @return The name of the database. If this is the unnamed database an empty string will be
    *     returned.
-   * @throws RuntimeException if the name can't be decoded.
    */
   public String getNameAsString(final Charset charset) {
     return getNameAsString(this.name, charset);
   }
 
   static String getNameAsString(final byte[] name, final Charset charset) {
-    if (name == null) {
-      return "";
-    } else {
-      // Assume a UTF8 encoding as we don't know, thus swallow if it fails
-      try {
-        return new String(name, requireNonNull(charset));
-      } catch (Exception e) {
-        throw new RuntimeException("Unable to decode database name using charset " + charset);
-      }
-    }
+    requireNonNull(charset);
+    return name == null ? "" : new String(name, charset);
   }
 
   /**
@@ -652,8 +636,7 @@ public final class Dbi {
             putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
-      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -671,16 +654,30 @@ public final class Dbi {
    * later. LMDB does nothing else with this memory, the caller is expected to modify all of the
    * space requested.
    *
-   * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
+   * <p>The database must not have been opened with {@link DbiFlags#MDB_DUPSORT}.
    *
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param size size of the value to be stored in the database
-   * @param op options for this operation
+   * @return a buffer that can be used to modify the value
+   */
+  public MemorySegment reserve(final Txn txn, final MemorySegment key, final int size) {
+    return reserve(txn, key, size, PutFlagSet.EMPTY);
+  }
+
+  /**
+   * Reserve space for data of the given size, as {@link #reserve(Txn, MemorySegment, int)}, with
+   * flags. {@link PutFlags#MDB_RESERVE} is added to them.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database (not null)
+   * @param size size of the value to be stored in the database
+   * @param flags options for this operation, either a {@link PutFlagSet} or a single {@link
+   *     PutFlags} (may be null for none)
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(
-      final Txn txn, final MemorySegment key, final int size, final PutFlags... op) {
+      final Txn txn, final MemorySegment key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -691,10 +688,14 @@ public final class Dbi {
     final KeyVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(size);
-    final int flags = mask(op) | MDB_RESERVE.getMask();
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     final int rc =
         LIB.mdb_put(
-            txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address(), flags);
+            txn.pointer(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            putFlagSet.getMaskWith(MDB_RESERVE));
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
@@ -718,13 +719,6 @@ public final class Dbi {
       checkRc(LIB.mdb_stat(txn.pointer(), ptr, stat));
       return Stat.of(stat);
     }
-  }
-
-  private void clean() {
-    if (cleaned) {
-      return;
-    }
-    cleaned = true;
   }
 
   @Override

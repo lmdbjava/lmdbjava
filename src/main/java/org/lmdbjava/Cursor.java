@@ -84,9 +84,9 @@ public final class Cursor implements AutoCloseable {
   /**
    * Close a cursor handle.
    *
-   * <p>The cursor handle will be freed and must not be used again after this call. Its transaction
-   * must still be live if it is a write-transaction. A read-only cursor may be closed after its
-   * transaction or {@link Env} has closed.
+   * <p>The cursor handle will be freed and must not be used again after this call. A cursor may be
+   * closed after its transaction has ended, which freed a write cursor already, and a read-only
+   * cursor also after its {@link Env} has closed.
    */
   @Override
   public void close() {
@@ -104,9 +104,12 @@ public final class Cursor implements AutoCloseable {
     } else {
       if (SHOULD_CHECK) {
         env.checkNotClosed();
-        txn.checkReady();
       }
-      LIB.mdb_cursor_close(ptrCursor);
+      // LMDB frees a write cursor when its transaction ends, and try-with-resources closes the
+      // cursor after the commit, so only a cursor whose transaction is still live is closed here
+      if (txn.getState() == Txn.State.READY) {
+        LIB.mdb_cursor_close(ptrCursor);
+      }
     }
     closed = true;
     kv.close();
@@ -145,7 +148,7 @@ public final class Cursor implements AutoCloseable {
    *
    * <p>This function deletes the key/data pair to which the cursor refers.
    *
-   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA}
+   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA})
    */
   public void delete(final PutFlagSet flags) {
     if (SHOULD_CHECK) {
@@ -166,14 +169,14 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
-   * Reposition the key/value buffers based on the passed key and operation.
+   * Position at a key and value, in a {@link DbiFlags#MDB_DUPSORT} database.
    *
    * @param key to search for
    * @param data to search for
    * @param op options for this operation
    * @return false if key not found
    */
-  public boolean get(final MemorySegment key, final MemorySegment data, final SeekOp op) {
+  public boolean get(final MemorySegment key, final MemorySegment data, final GetBothOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
       requireNonNull(op);
@@ -189,9 +192,7 @@ public final class Cursor implements AutoCloseable {
     }
 
     checkRc(rc);
-    if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
-      keyFromLmdb(key);
-    }
+    keyFromLmdb(key);
     reachabilityFence(key);
     reachabilityFence(data);
     return true;
@@ -318,8 +319,7 @@ public final class Cursor implements AutoCloseable {
         LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.getMask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
-      if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
-      } else if (!putFlagSet.isSet(MDB_NODUPDATA)) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
       return false;
@@ -337,14 +337,16 @@ public final class Cursor implements AutoCloseable {
    * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
    * contain fixed-sized values to be inserted. The size of each element is calculated from the
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10.
+   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
+   * count that is not positive or does not divide the buffer's size throws {@link
+   * IllegalArgumentException}; without them, the remainder is silently dropped.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
    * @param elements number of elements contained in the passed value buffer
    */
   public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
-    putMultiple(key, val, elements, MDB_MULTIPLE);
+    putMultiple(key, val, elements, PutFlagSet.EMPTY);
   }
 
   /**
@@ -353,13 +355,15 @@ public final class Cursor implements AutoCloseable {
    * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
    * contain fixed-sized values to be inserted. The size of each element is calculated from the
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10.
+   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
+   * count that is not positive or does not divide the buffer's size throws {@link
+   * IllegalArgumentException}; without them, the remainder is silently dropped.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
    * @param elements number of elements contained in the passed value buffer
-   * @param flags options for operation (must set <code>MDB_MULTIPLE</code>) Either a {@link
-   *     PutFlagSet} or a single {@link PutFlags}.
+   * @param flags options for operation, either a {@link PutFlagSet} or a single {@link PutFlags}
+   *     (may be null for none). {@link PutFlags#MDB_MULTIPLE} is added to them.
    */
   public void putMultiple(
       final MemorySegment key,
@@ -373,8 +377,9 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(val);
       checkUsable();
       txn.checkWritesAllowed();
-      if (!putFlagSet.isSet(MDB_MULTIPLE)) {
-        throw new IllegalArgumentException("Must set " + MDB_MULTIPLE + " flag");
+      if (elements <= 0 || val.byteSize() % elements != 0) {
+        throw new IllegalArgumentException(
+            val.byteSize() + " bytes are not " + elements + " elements of equal size");
       }
     }
 
@@ -382,7 +387,10 @@ public final class Cursor implements AutoCloseable {
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
     final int rc =
         LIB.mdb_cursor_put(
-            ptrCursor, txnKv.pointerKey().address(), dataPtr.address(), putFlagSet.getMask());
+            ptrCursor,
+            txnKv.pointerKey().address(),
+            dataPtr.address(),
+            putFlagSet.getMaskWith(MDB_MULTIPLE));
     reachabilityFence(txnKv);
     checkRc(rc);
     reachabilityFence(key);
@@ -433,7 +441,7 @@ public final class Cursor implements AutoCloseable {
    * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    *
    * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database (not null)
+   * @param size size of the value to be stored in the database
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(final MemorySegment key, final int size) {
@@ -450,7 +458,7 @@ public final class Cursor implements AutoCloseable {
    * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    *
    * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database (not null)
+   * @param size size of the value to be stored in the database
    * @param flags options for this operation (may be null)
    * @return a buffer that can be used to modify the value
    */
@@ -463,7 +471,6 @@ public final class Cursor implements AutoCloseable {
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
     kv.keyIn(key);
     kv.valIn(size);
-    // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
     final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, flagsMask);
     reachabilityFence(kv);
@@ -489,9 +496,6 @@ public final class Cursor implements AutoCloseable {
   /**
    * Reposition the key/value buffers based on the passed operation.
    *
-   * <p>{@link SeekOp#MDB_GET_BOTH} and {@link SeekOp#MDB_GET_BOTH_RANGE} need a key and value, so
-   * use {@link #get(MemorySegment, MemorySegment, SeekOp)} for them.
-   *
    * @param op options for this operation
    * @return false if requested position not found
    */
@@ -499,9 +503,6 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       requireNonNull(op);
       checkUsable();
-      if (op == SeekOp.MDB_GET_BOTH || op == SeekOp.MDB_GET_BOTH_RANGE) {
-        throw new IllegalArgumentException(op + " requires a key and value");
-      }
     }
 
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());

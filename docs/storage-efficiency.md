@@ -9,13 +9,14 @@ To help make this page more informative, let’s use the `Verifier` that ships w
 To run the `Verifier` we’ll use the following code:
 
 ```java
-    final File path = new File("lmdb");
-    final File copy = new File("lmdb-copy");
-    try (Env<ByteBuffer> env = create()
+    final Path path = Path.of("lmdb");
+    final Path copy = Path.of("lmdb-copy");
+    try (Env env = create()
         .setMaxReaders(1)
         .setMaxDbs(Verifier.DBI_COUNT)
-        .setMapSize(MEBIBYTES.toBytes(50))
-        .open(path, MDB_NOSUBDIR)) {
+        .setMapSize(50, MEBIBYTES)
+        .setEnvFlags(MDB_NOSUBDIR)
+        .open(path)) {
       final Verifier v = new Verifier(env);
       final long r = v.runFor(30, SECONDS);
       System.out.println("Records verified: " + r);
@@ -29,8 +30,8 @@ When run we receive the following output:
 
 ```
 Records verified: 3521
-EnvInfo{lastPageNumber=276, lastTransactionId=60, mapAddress=0, mapSize=52428800, maxReaders=1, numReaders=1}
-Stat{branchPages=0, depth=1, entries=5, leafPages=1, overflowPages=0, pageSize=4096}
+EnvInfo[lastPageNumber=276, lastTransactionId=60, mapAddress=0, mapSize=52428800, maxReaders=1, numReaders=1]
+Stat[branchPages=0, depth=1, entries=5, leafPages=1, overflowPages=0, pageSize=4096]
 ```
 
 `Verifier` currently works by writing out a record that comprises of an incrementing `long` key and a 64 KiB random value, then deleting the prior record. In this run we created 3521 records, of which 3520 would have been deleted. Note that `entries=5` indicates there are 5 `Dbi`s in the environment (not 5 records). Because `Verifier` cycles through a new `Txn` every 64 records, so we should see around 55 transactions (3521 / 64). Indeed we see a slightly-higher value of `lastTransactionId=60` because there were also 5 transactions to create the `Dbi`s. When our database is closed, it should contain only one record, and that one record should be around 64 KiB .
@@ -69,8 +70,8 @@ After deleting the old databases and running again with `MDB_WRITEMAP` we receiv
 
 ```
 Records verified: 2049
-EnvInfo{lastPageNumber=276, lastTransactionId=37, mapAddress=0, mapSize=52428800, maxReaders=1, numReaders=1}
-Stat{branchPages=0, depth=1, entries=5, leafPages=1, overflowPages=0, pageSize=4096}
+EnvInfo[lastPageNumber=276, lastTransactionId=37, mapAddress=0, mapSize=52428800, maxReaders=1, numReaders=1]
+Stat[branchPages=0, depth=1, entries=5, leafPages=1, overflowPages=0, pageSize=4096]
 ```
 
 Here we see we only processed 2049 records, which was materially fewer than the earlier (non-memory-mapped) approach. But our goal here is to look at disk space – not benchmark the various `Env` flags – so we’ll just look at the broader report.
