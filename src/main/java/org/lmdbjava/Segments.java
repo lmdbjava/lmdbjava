@@ -146,15 +146,7 @@ final class Segments {
   static int compareInPlace(final MemorySegment val, final MemorySegment other) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
-    final long otherSize = other.byteSize();
-    final long length = Math.min(size, otherSize);
-    final long at = MemorySegment.mismatch(ALL, address, address + length, other, 0, length);
-    if (at < 0) {
-      return Long.compare(size, otherSize);
-    }
-    return Integer.compare(
-        Byte.toUnsignedInt(ALL.get(JAVA_BYTE, address + at)),
-        Byte.toUnsignedInt(other.get(JAVA_BYTE, at)));
+    return KeyComparators.compareLexicographically(ALL, address, size, other);
   }
 
   /**

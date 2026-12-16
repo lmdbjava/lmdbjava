@@ -52,10 +52,19 @@ public final class KeyComparators {
   public static int compareLexicographically(final MemorySegment o1, final MemorySegment o2) {
     requireNonNull(o1);
     requireNonNull(o2);
-    final long length = Math.min(o1.byteSize(), o2.byteSize());
+    return compareLexicographically(o1, 0, o1.byteSize(), o2);
+  }
+
+  /**
+   * As {@link #compareLexicographically(MemorySegment, MemorySegment)}, with the first key given as
+   * {@code size} bytes of {@code s1} from {@code offset}, so a key can be compared where it lies.
+   */
+  static int compareLexicographically(
+      final MemorySegment s1, final long offset, final long size, final MemorySegment o2) {
+    final long length = Math.min(size, o2.byteSize());
     final long words = length & ~(Long.BYTES - 1);
     for (long i = 0; i < words; i += Long.BYTES) {
-      final long w1 = o1.get(LONG_BE, i);
+      final long w1 = s1.get(LONG_BE, offset + i);
       final long w2 = o2.get(LONG_BE, i);
       if (w1 != w2) {
         return Long.compareUnsigned(w1, w2);
@@ -64,12 +73,13 @@ public final class KeyComparators {
     for (long i = words; i < length; i++) {
       final int c =
           Integer.compare(
-              Byte.toUnsignedInt(o1.get(JAVA_BYTE, i)), Byte.toUnsignedInt(o2.get(JAVA_BYTE, i)));
+              Byte.toUnsignedInt(s1.get(JAVA_BYTE, offset + i)),
+              Byte.toUnsignedInt(o2.get(JAVA_BYTE, i)));
       if (c != 0) {
         return c;
       }
     }
-    return Long.compare(o1.byteSize(), o2.byteSize());
+    return Long.compare(size, o2.byteSize());
   }
 
   /**
