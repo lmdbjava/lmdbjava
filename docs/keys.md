@@ -12,7 +12,7 @@ This page discusses these issues so you are better-placed to design your keys.
 
 Every entry in an LMDB database table is identified by its immutable key. A key need only be distinct within the scope of its `Dbi`, meaning different `Dbi`s can have identical keys. Once inserted, a key cannot be changed (of course you can delete the entry and insert a new one with a different key). 
 
-A key is limited in length, as reported by `Env.getMaxKeySize()`. This key length limit defaults to 511 and is set when the LMDB native library is compiled. All LMDB libraries bundled in the LmdbJava JAR are compiled with default settings, meaning the 511 byte limit applies. You can compile and use your own LMDB library if desired. The LmdbJava `Library` class defines certain system properties that govern which LMDB native library is used.
+A key is limited in length, as reported by `Env.getMaxKeySize()`. This key length limit defaults to 511 and is set when the LMDB native library is compiled. All LMDB libraries bundled in the LmdbJava JAR are compiled with default settings, meaning the 511 byte limit applies. You can compile and use your own LMDB library if desired. The [system properties](system-properties.md) govern which LMDB native library is used.
 
 LMDB internally maintains a B+ Tree that reflects the order of your keys. To decide where a key is placed relative to other keys in the `Dbi`, by default LMDB will simply inspect the raw bytes that were presented. For example if you had a small database which used a single byte for a key, the value 'a' would sort before 'b'. Likewise '1' would appear before '2'.
 
@@ -33,11 +33,11 @@ There are four ways to resolve this Endianness issue:
 
 Avoiding the use of multi-byte numeric keys is unrealistic in the majority of cases. Nevertheless it is mentioned for completeness.
 
-Explicitly encoding numbers using Big Endian is easy. Most buffers allow you to nominate the byte order at a buffer level (eg `ByteBuffer.order(..)`) or method level (eg `MutableDirectBuffer.putInt(int, int, ByteOrder)`). Once the number has been encoded, the buffer’s bytes will reflect an order that LMDB will correctly sort in its default configuration.
+Explicitly encoding numbers using Big Endian is easy. The byte order is set by the layout used to write the number (eg `segment.set(JAVA_LONG_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN), 0, value)`). Once the number has been encoded, the segment’s bytes will reflect an order that LMDB will correctly sort in its default configuration.
 
 LMDB has special support for "native integers". These must be the same length as `size_t` and the same byte order as the CPU. In practical terms that means a Java `long`, as LmdbJava only supports 64-bit machines. You can therefore encode a `long` directly into an LMDB key using your machine’s native byte order (which is most likely Little Endian). To use this approach, create the `Dbi` with `DbiFlags.MDB_INTEGERKEY`. Note the resulting database can only be used on a machine of the same Endianness. However the resulting database will be more space efficient, as the keys are fixed-length.
 
-Finally, you can use a custom comparator. These are specified when using `Env.openDbi(String, Comparator)`. The custom comparator will be invoked whenever LMDB needs to determine where to place the key relative to other keys in the `Dbi`. You can therefore decode the presented keys in whatever manner you wish and control the resulting order. Be aware that there is an overhead for LMDB to call from C back into Java to invoke the `Comparator`.
+Finally, you can use a custom comparator. These are specified with `DbiBuilder.withCallbackComparator(..)` when creating the `Dbi`. The custom comparator will be invoked whenever LMDB needs to determine where to place the key relative to other keys in the `Dbi`. You can therefore decode the presented keys in whatever manner you wish and control the resulting order. Be aware that there is an overhead for LMDB to call from C back into Java to invoke the `Comparator`.
 
 # Multi-Part Keys
 

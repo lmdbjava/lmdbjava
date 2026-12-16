@@ -9,13 +9,14 @@ To help make this page more informative, let’s use the `Verifier` that ships w
 To run the `Verifier` we’ll use the following code:
 
 ```java
-    final File path = new File("lmdb");
-    final File copy = new File("lmdb-copy");
-    try (Env<ByteBuffer> env = create()
+    final Path path = Path.of("lmdb");
+    final Path copy = Path.of("lmdb-copy");
+    try (Env env = create()
         .setMaxReaders(1)
         .setMaxDbs(Verifier.DBI_COUNT)
-        .setMapSize(MEBIBYTES.toBytes(50))
-        .open(path, MDB_NOSUBDIR)) {
+        .setMapSize(50, MEBIBYTES)
+        .setEnvFlags(MDB_NOSUBDIR)
+        .open(path)) {
       final Verifier v = new Verifier(env);
       final long r = v.runFor(30, SECONDS);
       System.out.println("Records verified: " + r);

@@ -28,7 +28,6 @@
  *   <li>Fully encapsulate (hide) the native call library and patterns
  *   <li>Don't require runtime dependencies beyond the native call library
  *   <li>Support official JVMs running on typical 64-bit operating systems
- *   <li>Prepare for Java 9 (eg Unsafe, native call technology roadmap etc)
  * </ol>
  *
  * <p>Critical paths of special latency focus:
