@@ -24,7 +24,6 @@ import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
 
 import java.lang.foreign.MemorySegment;
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -38,7 +37,7 @@ public final class CallbackComparatorTest {
   private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
 
   @Test
-  void callbackOutlivesItsDbi() throws InterruptedException {
+  void callbackOutlivesItsDbi() {
     try (TempDir tempDir = new TempDir();
         Env env =
             builder()
@@ -46,12 +45,8 @@ public final class CallbackComparatorTest {
                 .maxDbs(40)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final WeakReference<Dbi> reversed =
-          new WeakReference<>(open(env, "reversed", NATURAL.reversed()));
-      for (int i = 0; i < 20 && reversed.get() != null; i++) {
-        System.gc();
-        Thread.sleep(50);
-      }
+      // Env keeps the upcall, and through it the Dbi, so it stays usable unreferenced
+      open(env, "reversed", NATURAL.reversed());
       final List<Dbi> natural = new ArrayList<>();
       for (int i = 0; i < 30; i++) {
         System.gc();
@@ -242,7 +237,7 @@ public final class CallbackComparatorTest {
   }
 
   @Test
-  void unnamedCallbackOutlivesClose() throws InterruptedException {
+  void unnamedCallbackOutlivesClose() {
     try (TempDir tempDir = new TempDir();
         Env env =
             builder()
@@ -256,16 +251,11 @@ public final class CallbackComparatorTest {
             calls.incrementAndGet();
             return NATURAL.compare(a, b);
           };
-      final WeakReference<Dbi> unnamed =
-          new WeakReference<>(env.dbiBuilder().unnamed().callbackComparator(f -> counting).open());
+      final Dbi unnamed = env.dbiBuilder().unnamed().callbackComparator(f -> counting).open();
       for (int i = 0; i < 20; i++) {
         open(env, "named" + i, NATURAL);
       }
-      unnamed.get().close();
-      for (int i = 0; i < 20 && unnamed.get() != null; i++) {
-        System.gc();
-        Thread.sleep(50);
-      }
+      unnamed.close();
       final int before = calls.get();
       open(env, "last", NATURAL);
       assertThat(calls.get()).isGreaterThan(before);
