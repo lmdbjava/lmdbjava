@@ -31,16 +31,16 @@ The simplest path is two steps:
 
 Or set `lmdbjava.library.path` to an LMDB 0.9 library. Every test passes on both versions.
 
-To move to LMDB 1.x, migrate each environment with LMDB 0.9's `mdb_dump` and LMDB 1.x's `mdb_load`, as [Migrating data](release-notes-0.10.0.md#migrating-data) in the 0.10.0 release notes shows. Stop writing to the environment first, as changes made after the dump starts are not copied. Check the result before relying on it, because two kinds of environment do not survive the tools unchanged, and neither gives an error:
+To move to LMDB 1.x, migrate each environment with LMDB 0.9's `mdb_dump` and LMDB 1.x's `mdb_load`, as [Migrating data](release-notes-0.10.0.md#migrating-data) in the 0.10.0 release notes shows. Stop writing to the environment first, as changes made after the dump starts are not copied. Check the result before relying on it, as the tools give no error for either of these:
 
-* **Databases with a callback comparator.** `mdb_load` knows only LMDB's built-in orders, so it stores the keys of a database opened with `withCallbackComparator` in byte order. Opened again with the comparator, the migrated database finds none of its keys.
-* **Entries in the unnamed database beside named ones.** With named databases, `mdb_dump -a` dumps only those, so entries stored directly in the unnamed database are lost.
+* **Databases with a callback comparator.** Load with `mdb_load -a`, which keeps the order of the dump. Without it `mdb_load` sorts keys in byte order, and the database no longer matches its comparator.
+* **Entries in the unnamed database beside named ones.** With named databases, `mdb_dump -a` dumps only those, so entries stored directly in the unnamed database are lost. Move them into a named database with 0.10.0 before the dump.
 
-**Keep your encoding.** Whichever LMDB you use, a key written by 0.10.0 is found only by the same bytes. Three FFM defaults differ from what `ByteBuffer` code stored, and each fails silently:
+**Keep your encoding.** Whichever LMDB you use, a key written by 0.10.0 is found only by the same bytes. Three FFM defaults differ from what `ByteBuffer` code stored:
 
 * **Byte order.** A `ByteBuffer` is big-endian unless you called `order(...)`. `ValueLayout.JAVA_LONG` and its kin are in the CPU's order, little-endian on x86 and ARM. Agrona's buffers are also native order unless given a `ByteOrder`. Read and write each field in the order your old code used.
 * **Alignment.** LMDB's keys and values can be at any address, and `JAVA_LONG`, `JAVA_INT` and the other aligned layouts throw `IllegalArgumentException` at a misaligned one. Use the `_UNALIGNED` layouts for anything read from LMDB.
-* **Strings.** `Arena.allocateFrom(String)` and `MemorySegment.setString` write C strings with a terminating zero byte, so `arena.allocateFrom("apples")` is a 7-byte key that does not find the 6-byte key `"apples".getBytes(UTF_8)` stored. Likewise `getString` stops at the first zero byte, which stored strings do not end with.
+* **Strings.** `Arena.allocateFrom(String)` and `MemorySegment.setString` write C strings with a terminating zero byte, so `arena.allocateFrom("apples")` is a 7-byte key that does not find the 6-byte key `"apples".getBytes(UTF_8)` stored. `getString` needs that zero byte, so on a stored string it throws `IndexOutOfBoundsException`. Use `new String(segment.toArray(JAVA_BYTE), UTF_8)` instead.
 
 ```java
 // The layouts a ByteBuffer used: big-endian, at any address
@@ -64,7 +64,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `Env.create()`, `Env.create(PROXY_OPTIMAL)` or another `BufferProxy` | `Env.create()`: there are no buffer proxies |
 | `ByteBuffer`, `DirectBuffer`, `ByteBuf` or `byte[]` keys and values | `MemorySegment` keys and values |
 | `dbi.get(txn, key)` returning a buffer or null | The same, returning a read-only `MemorySegment` or null |
-| | New: `dbi.get(txn, key, into)` copies the value into your segment and returns its size, or -1 if not found |
+| | New: `dbi.get(txn, key, into)` copies the value into your segment if it fits, and returns its size, or -1 if not found. Compare the size with `into.byteSize()` |
 | `cursor.key()`, `cursor.val()`, `kv.key()`, `kv.val()` | The same, returning read-only `MemorySegment`s |
 | `txn.key()`, `txn.val()` | Removed: use the segment `get` returns, or the cursor's `key()` and `val()` |
 | `Stat` and `EnvInfo` fields, such as `db.stat(txn).entries` | Records with the same names as methods, such as `db.stat(txn).entries()` |
@@ -74,9 +74,12 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `ComparatorFactory<T>` returning `Comparator<T>` | `ComparatorFactory` returning `Comparator<MemorySegment>` |
 | `ByteBufferProxy.AbstractByteBufferProxy.compareLexicographically` and the other proxies' helpers | `KeyComparators.compareLexicographically` and `KeyComparators.compareAsIntegerKeys` |
 | `-Dlmdbjava.disable.checks=true` | `-Dlmdbjava.checks=none` |
+| `cursor.get(key, val, SeekOp.MDB_GET_BOTH)` and `MDB_GET_BOTH_RANGE` | `GetBothOp.MDB_GET_BOTH` and `MDB_GET_BOTH_RANGE` |
+| `dbi.reserve(txn, key, size, flag1, flag2)` | `dbi.reserve(txn, key, size, PutFlagSet.of(flag1, flag2))` |
+| `Env.SHOULD_CHECK` and the `*_PROP` constants on `Env` and `TargetName` | `SystemProperties` constants; `SHOULD_CHECK` is no longer public |
 | Methods deprecated in 0.10.0, such as `Env.open(File, ...)`, `env.openDbi(...)` and flag varargs | Removed: use the replacements the [0.10.0 release notes](release-notes-0.10.0.md) give |
 
-Builders, flag sets, `KeyRange` factories and builder, `Env.read`, `write`, `readValue`, `writeValue`, `Dbi.forEach`, `Dbi.stream`, the other exceptions and the comparator choices are as in 0.10.0.
+Builders, `KeyRange`, `Env.read`, `write`, `readValue`, `writeValue`, `Dbi.forEach`, `Dbi.stream` and the comparator choices are as in 0.10.0.
 
 ## Step by step
 
@@ -172,5 +175,7 @@ A callback comparator should not throw, as LMDB calls it from C and an exception
 * `BufferProxy` and its implementations: `ByteBufferProxy` (`PROXY_OPTIMAL`, `PROXY_SAFE`), `DirectBufferProxy`, `ByteBufProxy` and `ByteArrayProxy`, and with them `Env.create(BufferProxy)`.
 * Every method deprecated in 0.10.0.
 * The `lmdbjava.disable.unsafe` property, as there is no `Unsafe`.
+* `SeekOp.getCode()`, `GetOp.getCode()`, `Dbi.getNameBytes`, `TargetName`, `ReferenceUtil` and `ByteBufferProxy.BufferMustBeDirectException`.
+* Subclassing `LmdbException` or `LmdbNativeException`, which are now sealed.
 
 The [Tutorial](../src/test/java/org/lmdbjava/TutorialTest.java) shows the 1.0.0 API in full.
