@@ -25,7 +25,6 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
-import java.util.Set;
 
 /**
  * Messages for the result codes that LMDB's {@code mdb_strerror} formats on Windows into a buffer
@@ -46,15 +45,25 @@ final class WindowsMessages {
 
   /** Whether LMDB, as loaded, would return a message for this code from its stack. */
   static boolean fromStack(final int rc) {
-    final boolean lmdb09 = Meta.version().major == 0;
-    // MDB_LAST_ERRCODE is MDB_BAD_DBI in 0.9 and MDB_ADDR_BUSY in 1.0
-    final int lastLmdbCode = lmdb09 ? -30_780 : -30_769;
     // LMDB returns a static string for 0 before any system lookup
-    if (rc == 0 || rc >= MDB_KEYEXIST && rc <= lastLmdbCode) {
+    if (rc == 0 || rc >= MDB_KEYEXIST && rc <= Loaded.LAST_LMDB_CODE) {
       return false;
     }
-    final Set<Integer> fromStrerror = lmdb09 ? Set.of(2, 5, 12, 13, 16, 22, 28) : Set.of(12, 22);
-    return !fromStrerror.contains(rc);
+    return !(Loaded.LMDB_09 ? fromStrerror09(rc) : rc == 12 || rc == 22);
+  }
+
+  private static boolean fromStrerror09(final int rc) {
+    return switch (rc) {
+      case 2, 5, 12, 13, 16, 22, 28 -> true;
+      default -> false;
+    };
+  }
+
+  /** Facts about the loaded LMDB, read on the first error rather than while it loads. */
+  private static final class Loaded {
+    static final boolean LMDB_09 = Meta.version().major == 0;
+    // MDB_LAST_ERRCODE is MDB_BAD_DBI in 0.9 and MDB_ADDR_BUSY in 1.0
+    static final int LAST_LMDB_CODE = LMDB_09 ? -30_780 : -30_769;
   }
 
   static String message(final int rc) {

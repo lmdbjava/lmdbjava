@@ -106,11 +106,12 @@ public final class ResultCodeMapperTest {
       checkRc(2);
       fail("Should have raised exception");
     } catch (final ConstantDerivedException ex) {
-      assertThat(ex.getMessage())
-          .contains(
-              WindowsMessages.IS_WINDOWS && Meta.version().major > 0
-                  ? "cannot find the file"
-                  : "No such file or directory");
+      if (WindowsMessages.IS_WINDOWS && Meta.version().major > 0) {
+        // FormatMessageW follows the user's language
+        assertThat(ex.getMessage()).isNotBlank().doesNotContain("Windows error 2 ");
+      } else {
+        assertThat(ex.getMessage()).contains("No such file or directory");
+      }
     }
   }
 
@@ -124,7 +125,7 @@ public final class ResultCodeMapperTest {
           .satisfies(e -> assertThat(e.getMessage()).doesNotContain("\uFFFD").isNotBlank());
     }
     if (WindowsMessages.IS_WINDOWS) {
-      assertThatThrownBy(() -> checkRc(32)).hasMessageContaining("another process");
+      assertThatThrownBy(() -> checkRc(32)).message().doesNotContain("Windows error 32");
     }
   }
 
