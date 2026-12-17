@@ -32,12 +32,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link Dbi#forEach(Txn, EntryConsumer)} and its overloads. */
+/** Tests for {@link MemorySegmentDbi#forEach(Txn, EntryConsumer)} and its overloads. */
 final class DbiForEachTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
 
   @BeforeEach
   void beforeEach() {
@@ -85,7 +85,7 @@ final class DbiForEachTest {
   void honoursKeyRange() {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead()) {
-      dbi.forEach(txn, KeyRange.closed(bb(2), bb(4)), (k, v) -> keys.add(getInt(k)));
+      dbi.forEach(txn, MemorySegmentKeyRange.closed(bb(2), bb(4)), (k, v) -> keys.add(getInt(k)));
     }
     assertThat(keys).containsExactly(2, 3, 4);
   }
@@ -94,7 +94,8 @@ final class DbiForEachTest {
   void honoursBackwardKeyRange() {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead()) {
-      dbi.forEach(txn, KeyRange.closedBackward(bb(4), bb(2)), (k, v) -> keys.add(getInt(k)));
+      dbi.forEach(
+          txn, MemorySegmentKeyRange.closedBackward(bb(4), bb(2)), (k, v) -> keys.add(getInt(k)));
     }
     assertThat(keys).containsExactly(4, 3, 2);
   }
@@ -127,7 +128,7 @@ final class DbiForEachTest {
     try (Txn txn = env.txnRead()) {
       assertThatThrownBy(() -> dbi.forEach(txn, (EntryConsumer) null))
           .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> dbi.forEach(txn, KeyRange.all(), (EntryConsumer) null))
+      assertThatThrownBy(() -> dbi.forEach(txn, MemorySegmentKeyRange.all(), (EntryConsumer) null))
           .isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> dbi.forEach(txn, (Consumer<MemorySegmentKeyVal>) null))
           .isInstanceOf(NullPointerException.class);
@@ -154,7 +155,10 @@ final class DbiForEachTest {
   void entryActionHonoursKeyRange() {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead()) {
-      dbi.forEach(txn, KeyRange.closedBackward(bb(4), bb(2)), kv -> keys.add(getInt(kv.key())));
+      dbi.forEach(
+          txn,
+          MemorySegmentKeyRange.closedBackward(bb(4), bb(2)),
+          kv -> keys.add(getInt(kv.key())));
     }
     assertThat(keys).containsExactly(4, 3, 2);
   }

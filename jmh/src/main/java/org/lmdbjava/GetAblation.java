@@ -58,7 +58,7 @@ public class GetAblation {
 
   private Path dir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
   private Txn txn;
   private final SplittableRandom random = new SplittableRandom(42);
   private final MemorySegment nativeKey = Arena.ofAuto().allocate(Long.BYTES);
@@ -99,14 +99,14 @@ public class GetAblation {
     Files.delete(dir);
   }
 
-  /** {@link Dbi#get} with a native key, as {@code ApiBench.getInLongTxn} uses it. */
+  /** {@link MemorySegmentDbi#get} with a native key, as {@code ApiBench.getInLongTxn} uses it. */
   @Benchmark
   public long getNativeKey() {
     nativeKey.set(LONG, 0, random.nextLong(ENTRIES));
     return dbi.get(txn, nativeKey).get(LONG, 0);
   }
 
-  /** {@link Dbi#get} with a heap key, which LmdbJava copies to native memory. */
+  /** {@link MemorySegmentDbi#get} with a heap key, which LmdbJava copies to native memory. */
   @Benchmark
   public long getHeapKey() {
     heapKey.set(LONG, 0, random.nextLong(ENTRIES));

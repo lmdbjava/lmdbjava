@@ -32,12 +32,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link Dbi#stream(Txn)} and {@link Dbi#stream(Txn, KeyRange)}. */
+/**
+ * Tests for {@link MemorySegmentDbi#stream(Txn)} and {@link MemorySegmentDbi#stream(Txn,
+ * MemorySegmentKeyRange)}.
+ */
 final class DbiStreamTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
 
   @BeforeEach
   void beforeEach() {
@@ -81,11 +84,12 @@ final class DbiStreamTest {
   @Test
   void honoursForwardAndBackwardRanges() {
     try (Txn txn = env.txnRead()) {
-      try (Stream<MemorySegmentKeyVal> stream = dbi.stream(txn, KeyRange.closed(bb(2), bb(4)))) {
+      try (Stream<MemorySegmentKeyVal> stream =
+          dbi.stream(txn, MemorySegmentKeyRange.closed(bb(2), bb(4)))) {
         assertThat(keys(stream)).containsExactly(2, 3, 4);
       }
       try (Stream<MemorySegmentKeyVal> stream =
-          dbi.stream(txn, KeyRange.closedBackward(bb(4), bb(2)))) {
+          dbi.stream(txn, MemorySegmentKeyRange.closedBackward(bb(4), bb(2)))) {
         assertThat(keys(stream)).containsExactly(4, 3, 2);
       }
     }

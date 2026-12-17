@@ -467,7 +467,7 @@ public final class EnvTest {
               final Random rnd = new Random();
               try (Env env =
                   Env.builder().maxReaders(1).mapSize(8, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
-                final Dbi db =
+                final MemorySegmentDbi db =
                     env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
                 //noinspection InfiniteLoopStatement // Needs infinite loop to fill the env
                 for (; ; ) {
@@ -484,11 +484,12 @@ public final class EnvTest {
   void readOnlySupported() {
     final Path dir = tempDir.createTempDir();
     try (Env rwEnv = Env.builder().maxReaders(1).open(dir)) {
-      final Dbi rwDb = rwEnv.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi rwDb =
+          rwEnv.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       rwDb.put(bb(1), bb(42));
     }
     try (Env roEnv = Env.builder().maxReaders(1).flags(MDB_RDONLY_ENV).open(dir)) {
-      final Dbi roDb =
+      final MemorySegmentDbi roDb =
           roEnv.dbiBuilder().name(DB_1).defaultComparator().flags(DbiFlagSet.empty()).open();
       try (Txn roTxn = roEnv.txnRead()) {
         assertThat(roDb.get(roTxn, bb(1))).isNotNull();
@@ -517,7 +518,8 @@ public final class EnvTest {
     final Random rnd = new Random();
     try (Env env =
         Env.builder().maxReaders(1).mapSize(256, ByteUnit.KIBIBYTES).maxDbs(1).open(dir)) {
-      final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi db =
+          env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
       db.put(bb(1), bb(42));
       boolean mapFullExThrown = false;
@@ -588,7 +590,8 @@ public final class EnvTest {
     try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db = env.dbiBuilder().name("test").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi db =
+          env.dbiBuilder().name("test").defaultComparator().flags(MDB_CREATE).open();
       db.put(Arena.ofAuto().allocate(1), Arena.ofAuto().allocate(1));
     }
   }
@@ -599,7 +602,7 @@ public final class EnvTest {
     try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db =
+      final MemorySegmentDbi db =
           env.dbiBuilder().name((String) null).defaultComparator().flags(MDB_CREATE).open();
       db.put(bb("abc"), Arena.ofAuto().allocate(1));
       db.put(bb("def"), Arena.ofAuto().allocate(1));
@@ -623,7 +626,7 @@ public final class EnvTest {
     try (Env env = Env.builder().mapSize(10, ByteUnit.MEBIBYTES).open(dir)) {
       final EnvInfo info = env.info();
       assertThat(info.maxReaders()).isEqualTo(MAX_READERS_DEFAULT);
-      final Dbi db =
+      final MemorySegmentDbi db =
           env.dbiBuilder().name((byte[]) null).defaultComparator().flags(MDB_CREATE).open();
       db.put(bb("abc"), Arena.ofAuto().allocate(1));
       db.put(bb("def"), Arena.ofAuto().allocate(1));

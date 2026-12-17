@@ -60,7 +60,7 @@ public class ScanAblation {
 
   private Path dir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
   private long scanSum;
   private Txn txn;
   private Cursor cursor;
@@ -128,7 +128,7 @@ public class ScanAblation {
   @Benchmark
   public long iterable() {
     long sum = 0;
-    try (CursorIterable it = dbi.iterate(txn)) {
+    try (MemorySegmentCursorIterable it = dbi.iterate(txn)) {
       for (final MemorySegmentKeyVal kv : it) {
         sum += kv.key().get(LONG, 0) + kv.val().get(LONG, 0);
       }

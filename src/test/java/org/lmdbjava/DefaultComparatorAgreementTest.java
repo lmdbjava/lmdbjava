@@ -84,16 +84,18 @@ final class DefaultComparatorAgreementTest {
 
   @Test
   void integerKeyIntegerDupDupsort() {
-    final Dbi dbi = open("dups", MDB_CREATE, MDB_INTEGERKEY, MDB_INTEGERDUP, MDB_DUPSORT);
+    final MemorySegmentDbi dbi =
+        open("dups", MDB_CREATE, MDB_INTEGERKEY, MDB_INTEGERDUP, MDB_DUPSORT);
     assertAgrees(dbi, r -> intKey(r, true));
     assertAgrees(dbi, r -> intKey(r, false));
   }
 
-  private Dbi open(final String name, final DbiFlags... flags) {
+  private MemorySegmentDbi open(final String name, final DbiFlags... flags) {
     return env.dbiBuilder().name(name).defaultComparator().flags(flags).open();
   }
 
-  private void assertAgrees(final Dbi dbi, final Function<Random, MemorySegment> keys) {
+  private void assertAgrees(
+      final MemorySegmentDbi dbi, final Function<Random, MemorySegment> keys) {
     try (Txn txn = env.txnRead()) {
       final Comparator<MemorySegment> comparator =
           KeyComparators.forFlags(DbiFlagSet.of(dbi.listFlags(txn)));

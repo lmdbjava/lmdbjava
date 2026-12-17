@@ -37,7 +37,7 @@ final class EnvTxnHelpersTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
 
   @BeforeEach
   void before() {

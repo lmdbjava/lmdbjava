@@ -21,24 +21,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
-import static org.lmdbjava.KeyRange.all;
-import static org.lmdbjava.KeyRange.allBackward;
-import static org.lmdbjava.KeyRange.atLeast;
-import static org.lmdbjava.KeyRange.atLeastBackward;
-import static org.lmdbjava.KeyRange.atMost;
-import static org.lmdbjava.KeyRange.atMostBackward;
-import static org.lmdbjava.KeyRange.closed;
-import static org.lmdbjava.KeyRange.closedBackward;
-import static org.lmdbjava.KeyRange.closedOpen;
-import static org.lmdbjava.KeyRange.closedOpenBackward;
-import static org.lmdbjava.KeyRange.greaterThan;
-import static org.lmdbjava.KeyRange.greaterThanBackward;
-import static org.lmdbjava.KeyRange.lessThan;
-import static org.lmdbjava.KeyRange.lessThanBackward;
-import static org.lmdbjava.KeyRange.open;
-import static org.lmdbjava.KeyRange.openBackward;
-import static org.lmdbjava.KeyRange.openClosed;
-import static org.lmdbjava.KeyRange.openClosedBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.all;
+import static org.lmdbjava.MemorySegmentKeyRange.allBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.atLeast;
+import static org.lmdbjava.MemorySegmentKeyRange.atLeastBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.atMost;
+import static org.lmdbjava.MemorySegmentKeyRange.atMostBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.closed;
+import static org.lmdbjava.MemorySegmentKeyRange.closedBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.closedOpen;
+import static org.lmdbjava.MemorySegmentKeyRange.closedOpenBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.greaterThan;
+import static org.lmdbjava.MemorySegmentKeyRange.greaterThanBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.lessThan;
+import static org.lmdbjava.MemorySegmentKeyRange.lessThanBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.open;
+import static org.lmdbjava.MemorySegmentKeyRange.openBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.openClosed;
+import static org.lmdbjava.MemorySegmentKeyRange.openClosedBackward;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.DB_2;
@@ -70,7 +70,7 @@ import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 
-/** Test {@link CursorIterable}. */
+/** Test {@link MemorySegmentCursorIterable}. */
 @ParameterizedClass(name = "{index}: dbi: {0}")
 @ArgumentsSource(CursorIterableTest.MyArgumentProvider.class)
 public final class CursorIterableTest {
@@ -112,7 +112,7 @@ public final class CursorIterableTest {
     list.addAll(asList(2, 3, 4, 5, 6, 7, 8, 9));
   }
 
-  private void populateDatabase(final Dbi dbi) {
+  private void populateDatabase(final MemorySegmentDbi dbi) {
     try (Txn txn = env.txnWrite()) {
       final Cursor c = dbi.openCursor(txn);
       c.put(bb(2), bb(3), MDB_NOOVERWRITE);
@@ -202,9 +202,9 @@ public final class CursorIterableTest {
   void iterableOnlyReturnedOnce() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnRead();
-                  CursorIterable c = db.iterate(txn)) {
+                  MemorySegmentCursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -214,9 +214,9 @@ public final class CursorIterableTest {
 
   @Test
   void iterate() {
-    final Dbi db = getDb();
+    final MemorySegmentDbi db = getDb();
     try (Txn txn = env.txnRead();
-        CursorIterable c = db.iterate(txn)) {
+        MemorySegmentCursorIterable c = db.iterate(txn)) {
 
       for (final MemorySegmentKeyVal kv : c) {
         assertThat(getInt(kv.key())).isEqualTo(list.pollFirst());
@@ -229,9 +229,9 @@ public final class CursorIterableTest {
   void iteratorOnlyReturnedOnce() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnRead();
-                  CursorIterable c = db.iterate(txn)) {
+                  MemorySegmentCursorIterable c = db.iterate(txn)) {
                 c.iterator(); // ok
                 c.iterator(); // fails
               }
@@ -255,10 +255,10 @@ public final class CursorIterableTest {
   void nextThrowsNoSuchElementExceptionIfNoMoreElements() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               populateTestDataList();
               try (Txn txn = env.txnRead();
-                  CursorIterable c = db.iterate(txn)) {
+                  MemorySegmentCursorIterable c = db.iterate(txn)) {
                 final Iterator<MemorySegmentKeyVal> i = c.iterator();
                 while (i.hasNext()) {
                   final MemorySegmentKeyVal kv = i.next();
@@ -291,7 +291,7 @@ public final class CursorIterableTest {
     final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
     final Comparator<MemorySegment> comparator =
         (bb1, bb2) -> guava.compare(getBytes(bb1), getBytes(bb2));
-    final Dbi guavaDbi =
+    final MemorySegmentDbi guavaDbi =
         env.dbiBuilder()
             .name(DB_1)
             .callbackComparator(ignored -> comparator)
@@ -316,11 +316,11 @@ public final class CursorIterableTest {
 
   @Test
   void removeOddElements() {
-    final Dbi db = getDb();
+    final MemorySegmentDbi db = getDb();
     verify(all(), 2, 4, 6, 8);
     int idx = -1;
     try (Txn txn = env.txnWrite()) {
-      try (CursorIterable ci = db.iterate(txn)) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn)) {
         final Iterator<MemorySegmentKeyVal> c = ci.iterator();
         while (c.hasNext()) {
           c.next();
@@ -339,9 +339,10 @@ public final class CursorIterableTest {
   void nextWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnRead()) {
-                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                try (MemorySegmentCursorIterable ci =
+                    db.iterate(txn, MemorySegmentKeyRange.all())) {
                   final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   txn.abort();
@@ -355,9 +356,9 @@ public final class CursorIterableTest {
 
   @Test
   void removeAfterHasNextRejected() {
-    final Dbi db = getDb();
+    final MemorySegmentDbi db = getDb();
     try (Txn txn = env.txnWrite()) {
-      try (CursorIterable ci = db.iterate(txn)) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn)) {
         final Iterator<MemorySegmentKeyVal> c = ci.iterator();
         c.next();
         assertThat(c.hasNext()).isTrue();
@@ -370,9 +371,9 @@ public final class CursorIterableTest {
 
   @Test
   void removeTwiceRejected() {
-    final Dbi db = getDb();
+    final MemorySegmentDbi db = getDb();
     try (Txn txn = env.txnWrite()) {
-      try (CursorIterable ci = db.iterate(txn)) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn)) {
         final Iterator<MemorySegmentKeyVal> c = ci.iterator();
         assertThatThrownBy(c::remove).isInstanceOf(IllegalStateException.class);
         c.next();
@@ -388,9 +389,10 @@ public final class CursorIterableTest {
   void removeWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnWrite()) {
-                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                try (MemorySegmentCursorIterable ci =
+                    db.iterate(txn, MemorySegmentKeyRange.all())) {
                   final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   final MemorySegmentKeyVal keyVal = c.next();
@@ -409,9 +411,10 @@ public final class CursorIterableTest {
   void hasNextWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnRead()) {
-                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                try (MemorySegmentCursorIterable ci =
+                    db.iterate(txn, MemorySegmentKeyRange.all())) {
                   final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   txn.abort();
@@ -427,9 +430,10 @@ public final class CursorIterableTest {
   void forEachRemainingWithClosedEnvTest() {
     assertThatThrownBy(
             () -> {
-              final Dbi db = getDb();
+              final MemorySegmentDbi db = getDb();
               try (Txn txn = env.txnRead()) {
-                try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+                try (MemorySegmentCursorIterable ci =
+                    db.iterate(txn, MemorySegmentKeyRange.all())) {
                   final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   txn.abort();
@@ -468,15 +472,15 @@ public final class CursorIterableTest {
   //        Matchers.not(signedComparator.compare(val111, val150)));
   //
   //    // This will fail if the db is using a signed comparator for the start/stop keys
-  //    for (final Dbi db : dbs) {
+  //    for (final MemorySegmentDbi db : dbs) {
   //      db.put(val110, val110);
   //      db.put(val150, val150);
   //
   //      final ByteBuffer startKeyBuf = val111;
-  //      KeyRange keyRange = KeyRange.atLeastBackward(startKeyBuf);
+  //      MemorySegmentKeyRange keyRange = MemorySegmentKeyRange.atLeastBackward(startKeyBuf);
   //
   //      try (Txn txn = env.txnRead();
-  //          CursorIterable c = db.iterate(txn, keyRange)) {
+  //          MemorySegmentCursorIterable c = db.iterate(txn, keyRange)) {
   //        for (final MemorySegmentKeyVal kv : c) {
   //          final int key = getInt(kv.key());
   //          final int val = getInt(kv.val());
@@ -488,21 +492,23 @@ public final class CursorIterableTest {
   //    }
   //  }
 
-  private void verify(final KeyRange range, final int... expected) {
-    final Dbi db = getDb();
+  private void verify(final MemorySegmentKeyRange range, final int... expected) {
+    final MemorySegmentDbi db = getDb();
     verify(range, db, expected);
   }
 
-  private void verify(final Dbi dbi, final KeyRange range, final int... expected) {
+  private void verify(
+      final MemorySegmentDbi dbi, final MemorySegmentKeyRange range, final int... expected) {
     verify(range, dbi, expected);
   }
 
-  private void verify(final KeyRange range, final Dbi dbi, final int... expected) {
+  private void verify(
+      final MemorySegmentKeyRange range, final MemorySegmentDbi dbi, final int... expected) {
 
     final List<Integer> results = new ArrayList<>();
 
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn, range)) {
+        MemorySegmentCursorIterable c = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : c) {
         final int key = getInt(kv.key());
         final int val = getInt(kv.val());
@@ -521,10 +527,11 @@ public final class CursorIterableTest {
     assertThat(keysWithRepeatedHasNext(range, dbi)).isEqualTo(results);
   }
 
-  private List<Integer> keysByNextOnly(final KeyRange range, final Dbi dbi) {
+  private List<Integer> keysByNextOnly(
+      final MemorySegmentKeyRange range, final MemorySegmentDbi dbi) {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn, range)) {
+        MemorySegmentCursorIterable c = dbi.iterate(txn, range)) {
       final Iterator<MemorySegmentKeyVal> i = c.iterator();
       while (true) {
         try {
@@ -538,10 +545,11 @@ public final class CursorIterableTest {
     return keys;
   }
 
-  private List<Integer> keysWithRepeatedHasNext(final KeyRange range, final Dbi dbi) {
+  private List<Integer> keysWithRepeatedHasNext(
+      final MemorySegmentKeyRange range, final MemorySegmentDbi dbi) {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn, range)) {
+        MemorySegmentCursorIterable c = dbi.iterate(txn, range)) {
       final Iterator<MemorySegmentKeyVal> i = c.iterator();
       while (i.hasNext() && i.hasNext()) {
         keys.add(getInt(i.next().key()));
@@ -550,17 +558,17 @@ public final class CursorIterableTest {
     return keys;
   }
 
-  private Dbi getDb() {
-    final Dbi dbi = dbiFactory.factory.apply(env);
+  private MemorySegmentDbi getDb() {
+    final MemorySegmentDbi dbi = dbiFactory.factory.apply(env);
     populateDatabase(dbi);
     return dbi;
   }
 
   private static class DbiFactory {
     private final String name;
-    private final Function<Env, Dbi> factory;
+    private final Function<Env, MemorySegmentDbi> factory;
 
-    private DbiFactory(String name, Function<Env, Dbi> factory) {
+    private DbiFactory(String name, Function<Env, MemorySegmentDbi> factory) {
       this.name = name;
       this.factory = factory;
     }

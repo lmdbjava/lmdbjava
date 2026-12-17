@@ -123,7 +123,8 @@ final class CodecTest {
 
   @Test
   void stringKeysAndValuesRoundTripThroughLmdb() {
-    final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment keyBuffer = arena.allocate(env.maxKeySize());
     try (Txn txn = env.txnWrite()) {
       // What LmdbJava 0.9 stores for the string "apples": its bytes, no terminating zero
@@ -143,7 +144,8 @@ final class CodecTest {
 
   @Test
   void bigEndianLongsSortAsNumbers() {
-    final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
     final long[] keys = {256L, 1L, 65_536L, 0L, Long.MAX_VALUE, 255L};
     try (Txn txn = env.txnWrite()) {
       for (final long k : keys) {
@@ -155,7 +157,7 @@ final class CodecTest {
     }
     final List<Long> order = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable it = db.iterate(txn)) {
+        MemorySegmentCursorIterable it = db.iterate(txn)) {
       for (final MemorySegmentKeyVal kv : it) {
         order.add(kv.key().get(BE_LONG, 0));
       }

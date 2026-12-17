@@ -62,7 +62,7 @@ final class DbiModelTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi dbi;
+  private MemorySegmentDbi dbi;
   private Random random;
   private boolean dupsort;
   private NavigableMap<byte[], NavigableSet<byte[]>> model;
@@ -134,7 +134,9 @@ final class DbiModelTest {
         model = before;
       }
       try (Txn txn = env.txnRead()) {
-        assertThat(entries(txn, KeyRange.all())).as("after txn %d", t).isEqualTo(modelEntries());
+        assertThat(entries(txn, MemorySegmentKeyRange.all()))
+            .as("after txn %d", t)
+            .isEqualTo(modelEntries());
         assertThat(dbi.stat(txn).entries()).isEqualTo(modelEntries().size());
         checkRange(txn, "read " + t);
         checkReturnedKeysAsInput(txn);
@@ -271,8 +273,8 @@ final class DbiModelTest {
     final KeyRangeType type = KeyRangeType.values()[random.nextInt(KeyRangeType.values().length)];
     final byte[] start = key();
     final byte[] stop = key();
-    final KeyRange range =
-        new KeyRange(
+    final MemorySegmentKeyRange range =
+        new MemorySegmentKeyRange(
             type,
             type.isStartKeyRequired() ? in(start) : null,
             type.isStopKeyRequired() ? in(stop) : null);
@@ -312,7 +314,7 @@ final class DbiModelTest {
 
   /** Reads each key the database returns back in as the key of a lookup, without copying it. */
   private void checkReturnedKeysAsInput(final Txn txn) {
-    try (CursorIterable iterable = dbi.iterate(txn)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         final byte[] key = out(kv.key());
         assertThat(out(dbi.get(txn, kv.key()))).isEqualTo(model.get(key).first());
@@ -320,9 +322,9 @@ final class DbiModelTest {
     }
   }
 
-  private List<byte[][]> entries(final Txn txn, final KeyRange range) {
+  private List<byte[][]> entries(final Txn txn, final MemorySegmentKeyRange range) {
     final List<byte[][]> result = new ArrayList<>();
-    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         result.add(new byte[][] {out(kv.key()), out(kv.val())});
       }

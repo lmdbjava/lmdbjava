@@ -19,10 +19,10 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava.KeyRange.atLeastBackward;
-import static org.lmdbjava.KeyRange.closedBackward;
-import static org.lmdbjava.KeyRange.closedOpenBackward;
-import static org.lmdbjava.KeyRange.greaterThanBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.atLeastBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.closedBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.closedOpenBackward;
+import static org.lmdbjava.MemorySegmentKeyRange.greaterThanBackward;
 import static org.lmdbjava.TestUtils.DB_1;
 
 import java.lang.foreign.MemorySegment;
@@ -40,7 +40,7 @@ final class CursorIterableDupsortTest {
   private static final int[] KEYS = {0x01, 0x02, 0x80};
 
   private TempDir tempDir;
-  private Dbi db;
+  private MemorySegmentDbi db;
   private Env env;
 
   @BeforeEach
@@ -112,10 +112,10 @@ final class CursorIterableDupsortTest {
         .containsExactly("80/3", "80/2", "80/1", "2/3", "2/2", "2/1", "1/3", "1/2", "1/1");
   }
 
-  private List<String> iterate(final KeyRange range) {
+  private List<String> iterate(final MemorySegmentKeyRange range) {
     final List<String> result = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable iterable = db.iterate(txn, range)) {
+        MemorySegmentCursorIterable iterable = db.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         result.add(
             Integer.toHexString(kv.key().get(JAVA_BYTE, 0) & 0xFF)

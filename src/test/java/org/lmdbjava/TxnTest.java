@@ -23,7 +23,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOLOCK;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
-import static org.lmdbjava.KeyRange.closed;
+import static org.lmdbjava.MemorySegmentKeyRange.closed;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
@@ -91,7 +91,8 @@ public final class TxnTest {
             .maxDbs(1)
             .flags(MDB_NOSUBDIR, MDB_NOLOCK)
             .open(tempDir.createTempFile())) {
-      final Dbi dbi = noLock.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          noLock.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       final Txn txn = noLock.txnWrite();
       dbi.put(txn, bb(1), bb(2));
       CompletableFuture.runAsync(
@@ -110,7 +111,8 @@ public final class TxnTest {
 
   @Test
   void keyUntouchedByTxnBeginAndCursorOpen() {
-    final Dbi dbi = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi dbi =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     dbi.put(bb(1), bb(10));
     try (Txn txn = env.txnRead()) {
       assertThat(txn.key().byteSize()).isZero();
@@ -123,7 +125,8 @@ public final class TxnTest {
 
   @Test
   void valClearedByReset() {
-    final Dbi dbi = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi dbi =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     dbi.put(bb(1), bb(10));
     try (Txn txn = env.txnRead()) {
       dbi.get(txn, bb(1));
@@ -146,7 +149,7 @@ public final class TxnTest {
   void largeKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi dbi =
+              final MemorySegmentDbi dbi =
                   env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               dbi.put(Arena.ofAuto().allocate(env.maxKeySize() + 1), bb(2));
             })
@@ -155,7 +158,8 @@ public final class TxnTest {
 
   @Test
   void rangeSearch() {
-    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     db.put(bb("cherry"), bb(1));
     db.put(bb("strawberry"), bb(3));
@@ -166,7 +170,7 @@ public final class TxnTest {
       final MemorySegment end = bb("z");
 
       final List<String> keysFound = new ArrayList<>();
-      try (CursorIterable ckr = db.iterate(txn, closed(start, end))) {
+      try (MemorySegmentCursorIterable ckr = db.iterate(txn, closed(start, end))) {
         for (final MemorySegmentKeyVal kv : ckr) {
           keysFound.add(getString(kv.key()));
         }
@@ -236,7 +240,8 @@ public final class TxnTest {
 
   @Test
   void testGetId() {
-    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final AtomicLong txId1 = new AtomicLong();
     final AtomicLong txId2 = new AtomicLong();
 
@@ -415,7 +420,8 @@ public final class TxnTest {
 
   @Test
   void txChildEndsWithParentAbort() {
-    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txRoot = env.txnWrite();
         Txn txChild = env.txn(txRoot)) {
       db.put(txChild, bb(1), bb(1));
@@ -429,7 +435,8 @@ public final class TxnTest {
 
   @Test
   void txChildEndsWithParentCommit() {
-    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txRoot = env.txnWrite();
         Txn txChild = env.txn(txRoot);
         Txn txGrandchild = env.txn(txChild)) {
@@ -577,7 +584,8 @@ public final class TxnTest {
 
   @Test
   void txResetDeniedForCommittedTransaction() {
-    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnRead()) {
       txn.commit();
       try (Txn live = env.txnRead()) {
@@ -602,7 +610,7 @@ public final class TxnTest {
   void zeroByteKeysRejected() {
     assertThatThrownBy(
             () -> {
-              final Dbi dbi =
+              final MemorySegmentDbi dbi =
                   env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               dbi.put(bb(new byte[0]), bb(2));
             })

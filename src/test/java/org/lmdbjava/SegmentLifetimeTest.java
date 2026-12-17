@@ -34,7 +34,7 @@ final class SegmentLifetimeTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi db;
+  private MemorySegmentDbi db;
 
   @BeforeEach
   void before() {
@@ -112,7 +112,7 @@ final class SegmentLifetimeTest {
   void iteratorEntryUnreadableAfterClose() {
     final MemorySegment key;
     try (Txn txn = env.txnRead();
-        CursorIterable it = db.iterate(txn)) {
+        MemorySegmentCursorIterable it = db.iterate(txn)) {
       key = it.iterator().next().key();
     }
     assertThatThrownBy(() -> getInt(key)).isInstanceOf(IllegalStateException.class);
@@ -167,7 +167,8 @@ final class SegmentLifetimeTest {
             .maxDbs(1)
             .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       dbi.put(bb(1), bb(10));
       final Txn txn = notls.txnRead();
       final MemorySegment val = dbi.get(txn, bb(1));
@@ -184,7 +185,8 @@ final class SegmentLifetimeTest {
             .maxDbs(1)
             .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment val;
       try (Txn txn = notls.txnWrite()) {
         dbi.put(txn, bb(1), bb(10));
@@ -205,7 +207,8 @@ final class SegmentLifetimeTest {
             .maxDbs(1)
             .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       dbi.put(bb(1), bb(10));
       final MemorySegment val;
       try (Txn txn = notls.txnRead()) {

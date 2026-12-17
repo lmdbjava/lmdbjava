@@ -31,7 +31,7 @@ import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import org.lmdbjava.ByteUnit;
-import org.lmdbjava.Dbi;
+import org.lmdbjava.MemorySegmentDbi;
 import org.lmdbjava.Env;
 import org.lmdbjava.Meta;
 import org.lmdbjava.Txn;
@@ -65,7 +65,7 @@ public final class SafepointProbe {
             .maxReaders(threads + 8)
             .flags(MDB_NOSYNC, MDB_NOMETASYNC, MDB_NORDAHEAD)
             .open(dir)) {
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       if (populate) {
         populate(env, dbi, entries);
@@ -75,7 +75,7 @@ public final class SafepointProbe {
     }
   }
 
-  private static void populate(final Env env, final Dbi dbi, final long entries) {
+  private static void populate(final Env env, final MemorySegmentDbi dbi, final long entries) {
     final MemorySegment key = Arena.ofAuto().allocate(Long.BYTES);
     final MemorySegment val = Arena.ofAuto().allocate(VAL_SIZE);
     for (long start = 0; start < entries; start += 100_000) {
@@ -92,7 +92,7 @@ public final class SafepointProbe {
   }
 
   private static void read(
-      final Env env, final Dbi dbi, final long entries, final int threads, final int seconds)
+      final Env env, final MemorySegmentDbi dbi, final long entries, final int threads, final int seconds)
       throws InterruptedException {
     final AtomicBoolean stop = new AtomicBoolean();
     final LongAdder gets = new LongAdder();

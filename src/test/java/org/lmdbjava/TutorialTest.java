@@ -88,16 +88,18 @@ public final class TutorialTest {
         Env.builder()
             // LMDB also needs to know how large our DB might be. Over-estimating is OK.
             .mapSize(10_485_760)
-            // LMDB also needs to know how many DBs (Dbi) we want to store in this Env.
+            // LMDB also needs to know how many DBs (MemorySegmentDbi) we want to store in this Env.
             .maxDbs(1)
             // Now let's open the Env. The same path can be concurrently opened and
             // used in different processes, but do not open the same path twice in
             // the same process at the same time.
             .open(dir);
 
-    // We need a Dbi for each DB. A Dbi roughly equates to a sorted map. The
+    // We need a MemorySegmentDbi for each DB. A MemorySegmentDbi roughly equates to a sorted map.
+    // The
     // MDB_CREATE flag causes the DB to be created if it doesn't already exist.
-    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
     // We want to store some data, so we will need a MemorySegment. Native segments
     // are passed straight to LMDB, while heap segments are copied first.
@@ -106,7 +108,7 @@ public final class TutorialTest {
     final MemorySegment key = utf8("greeting");
     final MemorySegment val = utf8("Hello world");
 
-    // Now store it. Dbi.put() internally begins and commits a transaction (Txn).
+    // Now store it. MemorySegmentDbi.put() internally begins and commits a transaction (Txn).
     db.put(key, val);
 
     // To fetch any data from LMDB we need a Txn. A Txn is very important in
@@ -124,7 +126,7 @@ public final class TutorialTest {
       assertThat(utf8(fetchedVal)).isEqualTo("Hello world");
     }
 
-    // We can also delete. The simplest way is to let Dbi allocate a new Txn...
+    // We can also delete. The simplest way is to let MemorySegmentDbi allocate a new Txn...
     db.delete(key);
 
     // Now if we try to fetch the deleted row, it won't be present
@@ -141,7 +143,8 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try {
       final Env env = createSimpleEnv(dir);
-      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi db =
+          env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key1 = utf8("key1");
       final MemorySegment key2 = utf8("key2");
       final MemorySegment val = utf8("lmdb");
@@ -206,19 +209,20 @@ public final class TutorialTest {
   }
 
   /**
-   * In this third tutorial we'll have a look at the Cursor. Up until now we've just used Dbi, which
-   * is good enough for simple cases but unsuitable if you don't know the key to fetch, or want to
-   * iterate over all the data etc.
+   * In this third tutorial we'll have a look at the Cursor. Up until now we've just used
+   * MemorySegmentDbi, which is good enough for simple cases but unsuitable if you don't know the
+   * key to fetch, or want to iterate over all the data etc.
    */
   @Test
   void tutorial3() {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
-    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment val = utf8("lmdb");
 
     try (Txn txn = env.txnWrite()) {
-      // A cursor always belongs to a particular Dbi.
+      // A cursor always belongs to a particular MemorySegmentDbi.
       final Cursor c = db.openCursor(txn);
 
       // We can put via a Cursor. Note we're adding keys in a strange order,
@@ -283,7 +287,8 @@ public final class TutorialTest {
   void tutorial4() {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
-    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
     try (Txn txn = env.txnWrite()) {
       // Insert some data. LMDB compares keys as unsigned bytes, so write numeric
@@ -296,7 +301,7 @@ public final class TutorialTest {
 
       // Each iterable uses a cursor and must be closed when finished. Iterate
       // forward in terms of key ordering starting with the first key.
-      try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn, MemorySegmentKeyRange.all())) {
         for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
@@ -304,19 +309,22 @@ public final class TutorialTest {
       }
 
       // Iterate backward in terms of key ordering starting with the last key.
-      try (CursorIterable ci = db.iterate(txn, KeyRange.allBackward())) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn, MemorySegmentKeyRange.allBackward())) {
         for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
         }
       }
 
-      // KeyRange.builder() controls the desired key range: start and stop keys,
+      // MemorySegmentKeyRange.builder() controls the desired key range: start and stop keys,
       // each inclusive or exclusive, and the direction. Iterate backward from
       // key 1, including it.
-      final KeyRange range =
-          KeyRange.builder().reverse().startInclusive(arena.allocateFrom(INT_BE, 1)).build();
-      try (CursorIterable ci = db.iterate(txn, range)) {
+      final MemorySegmentKeyRange range =
+          MemorySegmentKeyRange.builder()
+              .reverse()
+              .startInclusive(arena.allocateFrom(INT_BE, 1))
+              .build();
+      try (MemorySegmentCursorIterable ci = db.iterate(txn, range)) {
         for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
@@ -333,9 +341,9 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
 
-    // This time we're going to tell the Dbi it can store > 1 value per key.
+    // This time we're going to tell the MemorySegmentDbi it can store > 1 value per key.
     // There are other flags available if we're storing integers etc.
-    final Dbi db =
+    final MemorySegmentDbi db =
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
 
     // Duplicate support requires both keys and values to be <= max key size.
@@ -400,10 +408,10 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
 
-    // This time we're going to tell the Dbi that all the keys are integers.
+    // This time we're going to tell the MemorySegmentDbi that all the keys are integers.
     // MDB_INTEGERKEY applies to both int and long keys.
     // LMDB can make optimisations for better performance.
-    final Dbi db =
+    final MemorySegmentDbi db =
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_INTEGERKEY).open();
 
     // MDB_INTEGERKEY requires that the keys are written/read in native order,
@@ -420,7 +428,7 @@ public final class TutorialTest {
 
       // Get all the keys
       final List<Long> keys = new ArrayList<>();
-      try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn, MemorySegmentKeyRange.all())) {
         for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
@@ -442,7 +450,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
 
-    final Dbi db =
+    final MemorySegmentDbi db =
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_REVERSEKEY).open();
 
     try (Txn txn = env.txnWrite()) {
@@ -456,7 +464,7 @@ public final class TutorialTest {
       // Get all the keys
       final List<String> keys = new ArrayList<>();
       final List<String> values = new ArrayList<>();
-      try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
+      try (MemorySegmentCursorIterable ci = db.iterate(txn, MemorySegmentKeyRange.all())) {
         for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();

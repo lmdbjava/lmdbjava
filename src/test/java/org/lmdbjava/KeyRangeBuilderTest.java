@@ -33,7 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Tests for {@link KeyRange#builder()}. */
+/** Tests for {@link MemorySegmentKeyRange#builder()}. */
 final class KeyRangeBuilderTest {
 
   private static final MemorySegment LOW = bb(2);
@@ -42,76 +42,105 @@ final class KeyRangeBuilderTest {
   /** Each builder range and the static factory range it must equal. */
   static Stream<Arguments> equivalents() {
     return Stream.of(
-        Arguments.of("all", KeyRange.builder().build(), KeyRange.all()),
-        Arguments.of("allBackward", KeyRange.builder().reverse().build(), KeyRange.allBackward()),
+        Arguments.of("all", MemorySegmentKeyRange.builder().build(), MemorySegmentKeyRange.all()),
         Arguments.of(
-            "atLeast", KeyRange.builder().startInclusive(LOW).build(), KeyRange.atLeast(LOW)),
+            "allBackward",
+            MemorySegmentKeyRange.builder().reverse().build(),
+            MemorySegmentKeyRange.allBackward()),
+        Arguments.of(
+            "atLeast",
+            MemorySegmentKeyRange.builder().startInclusive(LOW).build(),
+            MemorySegmentKeyRange.atLeast(LOW)),
         Arguments.of(
             "greaterThan",
-            KeyRange.builder().startExclusive(LOW).build(),
-            KeyRange.greaterThan(LOW)),
+            MemorySegmentKeyRange.builder().startExclusive(LOW).build(),
+            MemorySegmentKeyRange.greaterThan(LOW)),
         Arguments.of(
-            "atMost", KeyRange.builder().stopInclusive(HIGH).build(), KeyRange.atMost(HIGH)),
+            "atMost",
+            MemorySegmentKeyRange.builder().stopInclusive(HIGH).build(),
+            MemorySegmentKeyRange.atMost(HIGH)),
         Arguments.of(
-            "lessThan", KeyRange.builder().stopExclusive(HIGH).build(), KeyRange.lessThan(HIGH)),
+            "lessThan",
+            MemorySegmentKeyRange.builder().stopExclusive(HIGH).build(),
+            MemorySegmentKeyRange.lessThan(HIGH)),
         Arguments.of(
             "closed",
-            KeyRange.builder().startInclusive(LOW).stopInclusive(HIGH).build(),
-            KeyRange.closed(LOW, HIGH)),
+            MemorySegmentKeyRange.builder().startInclusive(LOW).stopInclusive(HIGH).build(),
+            MemorySegmentKeyRange.closed(LOW, HIGH)),
         Arguments.of(
             "closedOpen",
-            KeyRange.builder().startInclusive(LOW).stopExclusive(HIGH).build(),
-            KeyRange.closedOpen(LOW, HIGH)),
+            MemorySegmentKeyRange.builder().startInclusive(LOW).stopExclusive(HIGH).build(),
+            MemorySegmentKeyRange.closedOpen(LOW, HIGH)),
         Arguments.of(
             "openClosed",
-            KeyRange.builder().startExclusive(LOW).stopInclusive(HIGH).build(),
-            KeyRange.openClosed(LOW, HIGH)),
+            MemorySegmentKeyRange.builder().startExclusive(LOW).stopInclusive(HIGH).build(),
+            MemorySegmentKeyRange.openClosed(LOW, HIGH)),
         Arguments.of(
             "open",
-            KeyRange.builder().startExclusive(LOW).stopExclusive(HIGH).build(),
-            KeyRange.open(LOW, HIGH)),
+            MemorySegmentKeyRange.builder().startExclusive(LOW).stopExclusive(HIGH).build(),
+            MemorySegmentKeyRange.open(LOW, HIGH)),
         Arguments.of(
             "atLeastBackward",
-            KeyRange.builder().startInclusive(HIGH).reverse().build(),
-            KeyRange.atLeastBackward(HIGH)),
+            MemorySegmentKeyRange.builder().startInclusive(HIGH).reverse().build(),
+            MemorySegmentKeyRange.atLeastBackward(HIGH)),
         Arguments.of(
             "greaterThanBackward",
-            KeyRange.builder().startExclusive(HIGH).reverse().build(),
-            KeyRange.greaterThanBackward(HIGH)),
+            MemorySegmentKeyRange.builder().startExclusive(HIGH).reverse().build(),
+            MemorySegmentKeyRange.greaterThanBackward(HIGH)),
         Arguments.of(
             "atMostBackward",
-            KeyRange.builder().stopInclusive(LOW).reverse().build(),
-            KeyRange.atMostBackward(LOW)),
+            MemorySegmentKeyRange.builder().stopInclusive(LOW).reverse().build(),
+            MemorySegmentKeyRange.atMostBackward(LOW)),
         Arguments.of(
             "lessThanBackward",
-            KeyRange.builder().stopExclusive(LOW).reverse().build(),
-            KeyRange.lessThanBackward(LOW)),
+            MemorySegmentKeyRange.builder().stopExclusive(LOW).reverse().build(),
+            MemorySegmentKeyRange.lessThanBackward(LOW)),
         Arguments.of(
             "closedBackward",
-            KeyRange.builder().startInclusive(HIGH).stopInclusive(LOW).reverse().build(),
-            KeyRange.closedBackward(HIGH, LOW)),
+            MemorySegmentKeyRange.builder()
+                .startInclusive(HIGH)
+                .stopInclusive(LOW)
+                .reverse()
+                .build(),
+            MemorySegmentKeyRange.closedBackward(HIGH, LOW)),
         Arguments.of(
             "closedOpenBackward",
-            KeyRange.builder().startInclusive(HIGH).stopExclusive(LOW).reverse().build(),
-            KeyRange.closedOpenBackward(HIGH, LOW)),
+            MemorySegmentKeyRange.builder()
+                .startInclusive(HIGH)
+                .stopExclusive(LOW)
+                .reverse()
+                .build(),
+            MemorySegmentKeyRange.closedOpenBackward(HIGH, LOW)),
         Arguments.of(
             "openClosedBackward",
-            KeyRange.builder().startExclusive(HIGH).stopInclusive(LOW).reverse().build(),
-            KeyRange.openClosedBackward(HIGH, LOW)),
+            MemorySegmentKeyRange.builder()
+                .startExclusive(HIGH)
+                .stopInclusive(LOW)
+                .reverse()
+                .build(),
+            MemorySegmentKeyRange.openClosedBackward(HIGH, LOW)),
         Arguments.of(
             "openBackward",
-            KeyRange.builder().startExclusive(HIGH).stopExclusive(LOW).reverse().build(),
-            KeyRange.openBackward(HIGH, LOW)),
-        Arguments.of("prefix", KeyRange.builder().prefix(LOW).build(), KeyRange.prefix(LOW)),
+            MemorySegmentKeyRange.builder()
+                .startExclusive(HIGH)
+                .stopExclusive(LOW)
+                .reverse()
+                .build(),
+            MemorySegmentKeyRange.openBackward(HIGH, LOW)),
+        Arguments.of(
+            "prefix",
+            MemorySegmentKeyRange.builder().prefix(LOW).build(),
+            MemorySegmentKeyRange.prefix(LOW)),
         Arguments.of(
             "prefixBackward",
-            KeyRange.builder().prefix(LOW).reverse().build(),
-            KeyRange.prefixBackward(LOW)));
+            MemorySegmentKeyRange.builder().prefix(LOW).reverse().build(),
+            MemorySegmentKeyRange.prefixBackward(LOW)));
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("equivalents")
-  void matchesStaticFactory(final String name, final KeyRange built, final KeyRange expected) {
+  void matchesStaticFactory(
+      final String name, final MemorySegmentKeyRange built, final MemorySegmentKeyRange expected) {
     assertThat(built.type()).isEqualTo(expected.type());
     assertThat(built.start()).isEqualTo(expected.start());
     assertThat(built.stop()).isEqualTo(expected.stop());
@@ -119,21 +148,39 @@ final class KeyRangeBuilderTest {
 
   @Test
   void coversEveryKeyRangeType() {
-    assertThat(equivalents().map(a -> ((KeyRange) a.get()[1]).type()))
+    assertThat(equivalents().map(a -> ((MemorySegmentKeyRange) a.get()[1]).type()))
         .containsExactlyInAnyOrder(KeyRangeType.values());
   }
 
   @Test
   void reverseCanBeSetAtAnyPoint() {
     final KeyRangeType expected = KeyRangeType.BACKWARD_CLOSED;
-    assertThat(KeyRange.builder().reverse().startInclusive(HIGH).stopInclusive(LOW).build().type())
-        .isEqualTo(expected);
-    assertThat(KeyRange.builder().startInclusive(HIGH).reverse().stopInclusive(LOW).build().type())
-        .isEqualTo(expected);
-    assertThat(KeyRange.builder().startInclusive(HIGH).stopInclusive(LOW).reverse().build().type())
+    assertThat(
+            MemorySegmentKeyRange.builder()
+                .reverse()
+                .startInclusive(HIGH)
+                .stopInclusive(LOW)
+                .build()
+                .type())
         .isEqualTo(expected);
     assertThat(
-            KeyRange.builder()
+            MemorySegmentKeyRange.builder()
+                .startInclusive(HIGH)
+                .reverse()
+                .stopInclusive(LOW)
+                .build()
+                .type())
+        .isEqualTo(expected);
+    assertThat(
+            MemorySegmentKeyRange.builder()
+                .startInclusive(HIGH)
+                .stopInclusive(LOW)
+                .reverse()
+                .build()
+                .type())
+        .isEqualTo(expected);
+    assertThat(
+            MemorySegmentKeyRange.builder()
                 .reverse()
                 .startInclusive(LOW)
                 .stopInclusive(HIGH)
@@ -145,19 +192,24 @@ final class KeyRangeBuilderTest {
 
   @Test
   void laterBoundReplacesEarlierOne() {
-    final KeyRange range =
-        KeyRange.builder().startInclusive(bb(1)).startExclusive(LOW).stopInclusive(HIGH).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder()
+            .startInclusive(bb(1))
+            .startExclusive(LOW)
+            .stopInclusive(HIGH)
+            .build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
     assertThat(range.start()).isEqualTo(LOW);
   }
 
   @Test
   void nullBoundsAreRejected() {
-    assertThatThrownBy(() -> KeyRange.builder().startInclusive(null))
+    assertThatThrownBy(() -> MemorySegmentKeyRange.builder().startInclusive(null))
         .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> KeyRange.builder().stop(null, true))
+    assertThatThrownBy(() -> MemorySegmentKeyRange.builder().stop(null, true))
         .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> KeyRange.builder().startInclusive(LOW).stopExclusive(null))
+    assertThatThrownBy(
+            () -> MemorySegmentKeyRange.builder().startInclusive(LOW).stopExclusive(null))
         .isInstanceOf(NullPointerException.class);
   }
 
@@ -170,7 +222,8 @@ final class KeyRangeBuilderTest {
             .maxDbs(1)
             .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      final Dbi dbi = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int i = 1; i <= 9; i++) {
           dbi.put(txn, bb(i), bb(i));
@@ -182,13 +235,16 @@ final class KeyRangeBuilderTest {
                 keys(
                     dbi,
                     txn,
-                    KeyRange.builder().startExclusive(bb(2)).stopInclusive(bb(5)).build()))
+                    MemorySegmentKeyRange.builder()
+                        .startExclusive(bb(2))
+                        .stopInclusive(bb(5))
+                        .build()))
             .containsExactly(3, 4, 5);
         assertThat(
                 keys(
                     dbi,
                     txn,
-                    KeyRange.builder()
+                    MemorySegmentKeyRange.builder()
                         .startInclusive(bb(7))
                         .stopExclusive(bb(4))
                         .reverse()
@@ -200,9 +256,10 @@ final class KeyRangeBuilderTest {
     }
   }
 
-  private static List<Integer> keys(final Dbi dbi, final Txn txn, final KeyRange range) {
+  private static List<Integer> keys(
+      final MemorySegmentDbi dbi, final Txn txn, final MemorySegmentKeyRange range) {
     final List<Integer> keys = new ArrayList<>();
-    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         keys.add(getInt(kv.key()));
       }
@@ -212,9 +269,9 @@ final class KeyRangeBuilderTest {
 
   @Test
   void addressThresholdDefaultsToMinusOne() {
-    assertThat(KeyRange.closed(LOW, HIGH).getAddressThreshold()).isEqualTo(-1);
+    assertThat(MemorySegmentKeyRange.closed(LOW, HIGH).getAddressThreshold()).isEqualTo(-1);
     assertThat(
-            KeyRange.builder()
+            MemorySegmentKeyRange.builder()
                 .startInclusive(LOW)
                 .stopInclusive(HIGH)
                 .build()
@@ -224,27 +281,34 @@ final class KeyRangeBuilderTest {
 
   @Test
   void addressThresholdIsKept() {
-    final KeyRange range =
-        KeyRange.builder().startInclusive(LOW).stopInclusive(HIGH).addressThreshold(1).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder()
+            .startInclusive(LOW)
+            .stopInclusive(HIGH)
+            .addressThreshold(1)
+            .build();
     assertThat(range.getAddressThreshold()).isEqualTo(1);
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
   }
 
   @Test
   void addressThresholdRejectsNegative() {
-    assertThatThrownBy(() -> KeyRange.builder().stopInclusive(HIGH).addressThreshold(-1))
+    assertThatThrownBy(
+            () -> MemorySegmentKeyRange.builder().stopInclusive(HIGH).addressThreshold(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void prefixAddressThresholdDefaultsToMinusOne() {
-    assertThat(KeyRange.prefix(LOW).getAddressThreshold()).isEqualTo(-1);
-    assertThat(KeyRange.builder().prefix(LOW).build().getAddressThreshold()).isEqualTo(-1);
+    assertThat(MemorySegmentKeyRange.prefix(LOW).getAddressThreshold()).isEqualTo(-1);
+    assertThat(MemorySegmentKeyRange.builder().prefix(LOW).build().getAddressThreshold())
+        .isEqualTo(-1);
   }
 
   @Test
   void prefixAddressThresholdIsKept() {
-    final KeyRange range = KeyRange.builder().prefix(LOW).reverse().addressThreshold(5).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().prefix(LOW).reverse().addressThreshold(5).build();
     assertThat(range.getAddressThreshold()).isEqualTo(5);
     assertThat(range.type()).isEqualTo(KeyRangeType.BACKWARD_PREFIX);
     assertThat(range.start()).isEqualTo(LOW);
@@ -252,7 +316,7 @@ final class KeyRangeBuilderTest {
 
   @Test
   void prefixAddressThresholdRejectsNegative() {
-    assertThatThrownBy(() -> KeyRange.builder().prefix(LOW).addressThreshold(-1))
+    assertThatThrownBy(() -> MemorySegmentKeyRange.builder().prefix(LOW).addressThreshold(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

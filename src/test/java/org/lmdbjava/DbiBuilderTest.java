@@ -58,7 +58,7 @@ class DbiBuilderTest {
 
   @Test
   public void unnamed() {
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder().unnamed().defaultComparator().flags(DbiFlags.MDB_CREATE).open();
     assertThat(dbi.name()).isNull();
     assertThat(dbi.nameAsString()).isEmpty();
@@ -68,7 +68,7 @@ class DbiBuilderTest {
 
   @Test
   public void named() {
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder().name("foo").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
@@ -81,7 +81,7 @@ class DbiBuilderTest {
 
   @Test
   public void named2() {
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder()
             .name("foo".getBytes(StandardCharsets.US_ASCII))
             .defaultComparator()
@@ -98,7 +98,7 @@ class DbiBuilderTest {
 
   @Test
   public void nativeComparator() {
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder().name("foo").nativeComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
@@ -119,7 +119,7 @@ class DbiBuilderTest {
           }
         };
 
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder()
             .name("foo")
             .callbackComparator(ignored -> comparator)
@@ -140,7 +140,7 @@ class DbiBuilderTest {
     TestUtils.doWithReadTxn(
         env,
         txn -> {
-          try (CursorIterable cursorIterable = dbi.iterate(txn)) {
+          try (MemorySegmentCursorIterable cursorIterable = dbi.iterate(txn)) {
             final Iterator<MemorySegmentKeyVal> iterator = cursorIterable.iterator();
             iterator.forEachRemaining(
                 keyVal -> {
@@ -153,7 +153,7 @@ class DbiBuilderTest {
 
   @Test
   public void flags() {
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         env.dbiBuilder()
             .name("foo")
             .defaultComparator()
@@ -177,7 +177,7 @@ class DbiBuilderTest {
         });
   }
 
-  private void assertPutAndGet(Dbi dbi) {
+  private void assertPutAndGet(MemorySegmentDbi dbi) {
     try (Txn writeTxn = env.txnWrite()) {
       dbi.put(writeTxn, bb(123), bb(123_000));
       writeTxn.commit();

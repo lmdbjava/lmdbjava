@@ -27,7 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests the default comparator {@link CursorIterable} uses for range bounds. */
+/** Tests the default comparator {@link MemorySegmentCursorIterable} uses for range bounds. */
 final class DefaultComparatorTest {
 
   private TempDir tempDir;
@@ -49,15 +49,16 @@ final class DefaultComparatorTest {
   // reopened without it still compares its range bounds as integers.
   @Test
   void comparatorFollowsStoredFlags() {
-    final Dbi created =
+    final MemorySegmentDbi created =
         env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE, MDB_INTEGERKEY).open();
     for (final int key : new int[] {1, 2, 256}) {
       created.put(bbNative(key), bbNative(key));
     }
-    final Dbi reopened = env.dbiBuilder().name("db").defaultComparator().open();
+    final MemorySegmentDbi reopened = env.dbiBuilder().name("db").defaultComparator().open();
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable it = reopened.iterate(txn, KeyRange.closed(bbNative(1), bbNative(2)))) {
+        MemorySegmentCursorIterable it =
+            reopened.iterate(txn, MemorySegmentKeyRange.closed(bbNative(1), bbNative(2)))) {
       for (final MemorySegmentKeyVal kv : it) {
         keys.add(getNativeInt(kv.key()));
       }

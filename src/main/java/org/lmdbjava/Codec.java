@@ -48,9 +48,9 @@ import java.lang.foreign.ValueLayout;
  * </ul>
  *
  * <p>Use the layouts with {@link MemorySegment#get} and {@link MemorySegment#set}, including on the
- * segments {@link Dbi#get} and {@link Cursor#key()} return. For a native-order key in a database
- * opened with {@link DbiFlags#MDB_INTEGERKEY}, use {@link ValueLayout#JAVA_LONG_UNALIGNED} or
- * {@link ValueLayout#JAVA_INT_UNALIGNED} instead.
+ * segments {@link MemorySegmentDbi#get} and {@link Cursor#key()} return. For a native-order key in
+ * a database opened with {@link DbiFlags#MDB_INTEGERKEY}, use {@link
+ * ValueLayout#JAVA_LONG_UNALIGNED} or {@link ValueLayout#JAVA_INT_UNALIGNED} instead.
  */
 public final class Codec {
 

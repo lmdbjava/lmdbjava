@@ -67,13 +67,13 @@ public final class SystemProperties {
    *   <li>Not set: 32.
    *   <li>0: off for every such range, whatever a range sets; a deployment-time off switch.
    *   <li>N &gt; 0: the default for every such range. A range can set its own value, including 0
-   *       for off, with {@link KeyRange.RangeBuilder#addressThreshold(int)}.
+   *       for off, with {@link MemorySegmentKeyRange.RangeBuilder#addressThreshold(int)}.
    * </ul>
    *
-   * <p>A negative or non-numeric value makes every {@link Dbi#iterate} call throw an {@link
-   * IllegalArgumentException} that names this property. Ending by address is used only with LMDB
-   * 0.9.x and 1.x, whose read-only transactions keep keys at fixed addresses, so it is off with any
-   * other native library version.
+   * <p>A negative or non-numeric value makes every {@link MemorySegmentDbi#iterate} call throw an
+   * {@link IllegalArgumentException} that names this property. Ending by address is used only with
+   * LMDB 0.9.x and 1.x, whose read-only transactions keep keys at fixed addresses, so it is off
+   * with any other native library version.
    */
   public static final String RANGE_THRESHOLD = "lmdbjava.range.threshold";
 
@@ -81,7 +81,7 @@ public final class SystemProperties {
    * As {@link #RANGE_THRESHOLD}, for prefix ranges, whose entries are tested for the prefix. Not
    * set: 128, as that test costs less than a stop key comparison, so a prefix range needs more
    * entries left to repay finding its end. A range can set its own value with {@link
-   * KeyRange.PrefixBuilder#addressThreshold(int)}.
+   * MemorySegmentKeyRange.PrefixBuilder#addressThreshold(int)}.
    */
   public static final String PREFIX_THRESHOLD = "lmdbjava.prefix.threshold";
 

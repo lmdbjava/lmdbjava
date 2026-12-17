@@ -19,8 +19,8 @@ import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
 
 /**
- * Receives each entry of a {@link Dbi} iteration, such as {@link Dbi#forEach(Txn, EntryConsumer)},
- * as a key and a value.
+ * Receives each entry of a {@link Dbi} iteration, such as {@link MemorySegmentDbi#forEach(Txn,
+ * EntryConsumer)}, as a key and a value.
  *
  * <p>The key and value buffers are reused for every entry and point into LMDB-owned memory, so they
  * are only valid during the call to {@link #accept(MemorySegment, MemorySegment)}. Copy them if
@@ -28,7 +28,7 @@ import java.util.function.BiConsumer;
  *
  * <p>The key and value are new segments for each entry. They cost nothing while the JIT inlines the
  * consumer, but once one call site sees several consumers they are allocated per entry; {@link
- * Dbi#forEach(Txn, KeyRange, java.util.function.Consumer)} avoids this.
+ * MemorySegmentDbi#forEach(Txn, MemorySegmentKeyRange, java.util.function.Consumer)} avoids this.
  */
 @FunctionalInterface
 public interface EntryConsumer extends BiConsumer<MemorySegment, MemorySegment> {

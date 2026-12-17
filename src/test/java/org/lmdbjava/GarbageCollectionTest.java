@@ -37,7 +37,8 @@ class GarbageCollectionTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path dir = tempDir.createTempDir();
       try (Env env = Env.builder().mapSize(2_085_760_999).maxDbs(1).open(dir)) {
-        final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
+        final MemorySegmentDbi db =
+            env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
         try (Txn txn = env.txnWrite()) {
           for (int i = 0; i < 5_000; i++) {
@@ -88,7 +89,7 @@ class GarbageCollectionTest {
     }
   }
 
-  private void putBuffer(final Dbi db, final Txn txn, final int i) {
+  private void putBuffer(final MemorySegmentDbi db, final Txn txn, final int i) {
     db.put(txn, bb(KEY_PREFIX + i), bb(VAL_PREFIX + i));
   }
 }

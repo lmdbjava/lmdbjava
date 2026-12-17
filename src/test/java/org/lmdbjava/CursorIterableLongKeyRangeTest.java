@@ -45,9 +45,9 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 
 /**
- * Tests {@link KeyRange} long bounds over {@link DbiFlags#MDB_INTEGERKEY} databases, across every
- * {@link DbiBuilder.Stage2} comparator setup: the fast unsigned-long path applies only for {@code
- * defaultComparator}/{@code nativeComparator}, and {@code callbackComparator}/{@code
+ * Tests {@link MemorySegmentKeyRange} long bounds over {@link DbiFlags#MDB_INTEGERKEY} databases,
+ * across every {@link DbiBuilder.Stage2} comparator setup: the fast unsigned-long path applies only
+ * for {@code defaultComparator}/{@code nativeComparator}, and {@code callbackComparator}/{@code
  * iteratorComparator} must still produce the same order by materializing the bound.
  */
 @ParameterizedClass(name = "{index}: dbi: {0}")
@@ -79,8 +79,8 @@ public final class CursorIterableLongKeyRangeTest {
     tempDir.cleanup();
   }
 
-  private Dbi getDb() {
-    final Dbi dbi = dbiFactory.factory.apply(env);
+  private MemorySegmentDbi getDb() {
+    final MemorySegmentDbi dbi = dbiFactory.factory.apply(env);
     try (Txn txn = env.txnWrite()) {
       dbi.put(txn, 0L, bb("zero"));
       dbi.put(txn, 1L, bb("one"));
@@ -94,11 +94,11 @@ public final class CursorIterableLongKeyRangeTest {
     return dbi;
   }
 
-  private void verify(final KeyRange range, final long... expected) {
-    final Dbi dbi = getDb();
+  private void verify(final MemorySegmentKeyRange range, final long... expected) {
+    final MemorySegmentDbi dbi = getDb();
     final List<Long> results = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn, range)) {
+        MemorySegmentCursorIterable c = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : c) {
         results.add(kv.keyAsLong());
       }
@@ -116,13 +116,21 @@ public final class CursorIterableLongKeyRangeTest {
 
   @Test
   public void allForward() {
-    verify(KeyRange.builder().build(), 0L, 1L, 10L, 100L, Long.MAX_VALUE, Long.MIN_VALUE, -1L);
+    verify(
+        MemorySegmentKeyRange.builder().build(),
+        0L,
+        1L,
+        10L,
+        100L,
+        Long.MAX_VALUE,
+        Long.MIN_VALUE,
+        -1L);
   }
 
   @Test
   public void allBackward() {
     verify(
-        KeyRange.builder().reverse().build(),
+        MemorySegmentKeyRange.builder().reverse().build(),
         -1L,
         Long.MIN_VALUE,
         Long.MAX_VALUE,
@@ -136,31 +144,46 @@ public final class CursorIterableLongKeyRangeTest {
   public void atLeastAcrossSignBoundary() {
     // Unsigned order: 0, 1, 10, 100, MAX_VALUE, MIN_VALUE, -1
     verify(
-        KeyRange.builder().startInclusive(100L).build(), 100L, Long.MAX_VALUE, Long.MIN_VALUE, -1L);
-    verify(KeyRange.builder().startInclusive(Long.MIN_VALUE).build(), Long.MIN_VALUE, -1L);
+        MemorySegmentKeyRange.builder().startInclusive(100L).build(),
+        100L,
+        Long.MAX_VALUE,
+        Long.MIN_VALUE,
+        -1L);
+    verify(
+        MemorySegmentKeyRange.builder().startInclusive(Long.MIN_VALUE).build(),
+        Long.MIN_VALUE,
+        -1L);
   }
 
   @Test
   public void atLeastExclusive() {
-    verify(KeyRange.builder().startExclusive(100L).build(), Long.MAX_VALUE, Long.MIN_VALUE, -1L);
+    verify(
+        MemorySegmentKeyRange.builder().startExclusive(100L).build(),
+        Long.MAX_VALUE,
+        Long.MIN_VALUE,
+        -1L);
   }
 
   @Test
   public void atMost() {
-    verify(KeyRange.builder().stopInclusive(10L).build(), 0L, 1L, 10L);
-    verify(KeyRange.builder().stopExclusive(10L).build(), 0L, 1L);
+    verify(MemorySegmentKeyRange.builder().stopInclusive(10L).build(), 0L, 1L, 10L);
+    verify(MemorySegmentKeyRange.builder().stopExclusive(10L).build(), 0L, 1L);
   }
 
   @Test
   public void closedRange() {
-    verify(KeyRange.builder().startInclusive(1L).stopInclusive(100L).build(), 1L, 10L, 100L);
-    verify(KeyRange.builder().startExclusive(1L).stopExclusive(100L).build(), 10L);
+    verify(
+        MemorySegmentKeyRange.builder().startInclusive(1L).stopInclusive(100L).build(),
+        1L,
+        10L,
+        100L);
+    verify(MemorySegmentKeyRange.builder().startExclusive(1L).stopExclusive(100L).build(), 10L);
   }
 
   @Test
   public void closedRangeAcrossSignBoundary() {
     verify(
-        KeyRange.builder().startInclusive(100L).stopInclusive(-1L).build(),
+        MemorySegmentKeyRange.builder().startInclusive(100L).stopInclusive(-1L).build(),
         100L,
         Long.MAX_VALUE,
         Long.MIN_VALUE,
@@ -170,7 +193,7 @@ public final class CursorIterableLongKeyRangeTest {
   @Test
   public void backwardRange() {
     verify(
-        KeyRange.builder().reverse().startInclusive(-1L).stopInclusive(100L).build(),
+        MemorySegmentKeyRange.builder().reverse().startInclusive(-1L).stopInclusive(100L).build(),
         -1L,
         Long.MIN_VALUE,
         Long.MAX_VALUE,
@@ -179,10 +202,10 @@ public final class CursorIterableLongKeyRangeTest {
 
   @Test
   public void keyAsLongMatchesSortedOrder() {
-    final Dbi dbi = getDb();
+    final MemorySegmentDbi dbi = getDb();
     final List<Long> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn)) {
+        MemorySegmentCursorIterable c = dbi.iterate(txn)) {
       for (final MemorySegmentKeyVal kv : c) {
         keys.add(kv.keyAsLong());
       }
@@ -194,22 +217,24 @@ public final class CursorIterableLongKeyRangeTest {
 
   @Test
   public void longRangeOverFourByteKeyDatabaseFailsLoudly() {
-    final Dbi dbi = env.dbiBuilder().name(DB_1).defaultComparator().flags(DBI_FLAGS).open();
+    final MemorySegmentDbi dbi =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(DBI_FLAGS).open();
     try (Txn txn = env.txnWrite()) {
       dbi.put(txn, bbNative(1), bb("one"));
       txn.commit();
     }
     try (Txn txn = env.txnRead();
-        CursorIterable c = dbi.iterate(txn, KeyRange.builder().startInclusive(0L).build())) {
+        MemorySegmentCursorIterable c =
+            dbi.iterate(txn, MemorySegmentKeyRange.builder().startInclusive(0L).build())) {
       assertThatThrownBy(() -> c.iterator().next()).isInstanceOf(IllegalStateException.class);
     }
   }
 
   private static class DbiFactory {
     private final String name;
-    private final Function<Env, Dbi> factory;
+    private final Function<Env, MemorySegmentDbi> factory;
 
-    private DbiFactory(final String name, final Function<Env, Dbi> factory) {
+    private DbiFactory(final String name, final Function<Env, MemorySegmentDbi> factory) {
       this.name = name;
       this.factory = factory;
     }

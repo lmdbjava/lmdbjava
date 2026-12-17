@@ -32,12 +32,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.lmdbjava.ByteUnit;
 import org.lmdbjava.Cursor;
-import org.lmdbjava.CursorIterable;
+import org.lmdbjava.MemorySegmentCursorIterable;
 import org.lmdbjava.GetOp;
 import org.lmdbjava.MemorySegmentKeyVal;
-import org.lmdbjava.Dbi;
+import org.lmdbjava.MemorySegmentDbi;
 import org.lmdbjava.Env;
-import org.lmdbjava.KeyRange;
+import org.lmdbjava.MemorySegmentKeyRange;
 import org.lmdbjava.Meta;
 import org.lmdbjava.Txn;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -74,7 +74,7 @@ public class ApiBench {
   public static class Db {
     Path dir;
     Env env;
-    Dbi dbi;
+    MemorySegmentDbi dbi;
     long scanSum;
     final AtomicInteger snapshots = new AtomicInteger();
 
@@ -102,7 +102,7 @@ public class ApiBench {
         txn.commit();
       }
       try (Txn txn = env.txnRead()) {
-        if (scan(dbi, txn, KeyRange.all()) != scanSum) {
+        if (scan(dbi, txn, MemorySegmentKeyRange.all()) != scanSum) {
           throw new IllegalStateException("Checksum mismatch");
         }
       }
@@ -155,9 +155,9 @@ public class ApiBench {
     }
   }
 
-  static long scan(final Dbi dbi, final Txn txn, final KeyRange range) {
+  static long scan(final MemorySegmentDbi dbi, final Txn txn, final MemorySegmentKeyRange range) {
     long sum = 0;
-    try (CursorIterable it = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable it = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : it) {
         sum += kv.key().get(LONG, 0) + kv.val().get(LONG, 0);
       }
@@ -181,7 +181,7 @@ public class ApiBench {
 
   @Benchmark
   public long scanAll(final Db db, final Snapshot s) {
-    return scan(db.dbi, s.txn, KeyRange.all());
+    return scan(db.dbi, s.txn, MemorySegmentKeyRange.all());
   }
 
   @Benchmark
@@ -189,7 +189,7 @@ public class ApiBench {
     final long first = r.random.nextLong(ENTRIES - RANGE);
     r.start.set(LONG, 0, first);
     r.stop.set(LONG, 0, first + RANGE - 1);
-    return scan(db.dbi, s.txn, KeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
+    return scan(db.dbi, s.txn, MemorySegmentKeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
   }
 
   @Benchmark
@@ -241,7 +241,7 @@ public class ApiBench {
   public long scanPrefix(final Db db, final Reader r, final Snapshot s) {
     final long group = r.random.nextLong(ENTRIES / 256);
     r.key.set(LONG, 0, group << 8);
-    return scan(db.dbi, s.txn, KeyRange.prefix(r.key.asSlice(0, 7)));
+    return scan(db.dbi, s.txn, MemorySegmentKeyRange.prefix(r.key.asSlice(0, 7)));
   }
 
   @Benchmark
@@ -249,7 +249,7 @@ public class ApiBench {
     final long first = r.random.nextLong(ENTRIES - SHORT_RANGE);
     r.start.set(LONG, 0, first);
     r.stop.set(LONG, 0, first + SHORT_RANGE - 1);
-    return scan(db.dbi, s.txn, KeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
+    return scan(db.dbi, s.txn, MemorySegmentKeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
   }
 
   @Benchmark

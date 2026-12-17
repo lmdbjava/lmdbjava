@@ -43,8 +43,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Tests ranges long enough for {@link CursorIterable} to stop comparing keys with the stop key, in
- * read-only and read-write transactions, with and without duplicates and with either comparator.
+ * Tests ranges long enough for {@link MemorySegmentCursorIterable} to stop comparing keys with the
+ * stop key, in read-only and read-write transactions, with and without duplicates and with either
+ * comparator.
  */
 final class CursorIterableLongRangeTest {
 
@@ -116,9 +117,10 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
-  private static List<String> actual(final Dbi dbi, final Txn txn, final KeyRange range) {
+  private static List<String> actual(
+      final MemorySegmentDbi dbi, final Txn txn, final MemorySegmentKeyRange range) {
     final List<String> result = new ArrayList<>();
-    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         result.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
       }
@@ -134,7 +136,7 @@ final class CursorIterableLongRangeTest {
       final DbiBuilder.Stage2 named = env.dbiBuilder().name("db");
       final DbiBuilder.Stage3 compared =
           nativeComparator ? named.nativeComparator() : named.defaultComparator();
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
@@ -154,8 +156,8 @@ final class CursorIterableLongRangeTest {
               for (final int stop : BOUNDS) {
                 // -1 uses the default threshold; 1 finds the end after the first entry; 0 never
                 for (final int threshold : new int[] {-1, 1, 0}) {
-                  final KeyRange range =
-                      new KeyRange(
+                  final MemorySegmentKeyRange range =
+                      new MemorySegmentKeyRange(
                           type,
                           type.isStartKeyRequired() ? key(start) : null,
                           key(stop),
@@ -278,10 +280,11 @@ final class CursorIterableLongRangeTest {
    * The entries of {@code range}, then "stop cursor" if the range was ended by key address, checked
    * before the iterable is closed, as closing it closes that cursor.
    */
-  private static List<String> actualWithPrefix(final Dbi dbi, final Txn txn, final KeyRange range)
+  private static List<String> actualWithPrefix(
+      final MemorySegmentDbi dbi, final Txn txn, final MemorySegmentKeyRange range)
       throws ReflectiveOperationException {
     final List<String> result = new ArrayList<>();
-    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         result.add(hex(kv.key().toArray(JAVA_BYTE)) + ":" + kv.val().get(JAVA_BYTE, 0));
       }
@@ -292,7 +295,7 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
-  private static Dbi prefixDbi(
+  private static MemorySegmentDbi prefixDbi(
       final Env env,
       final List<byte[]> keys,
       final boolean dupsort,
@@ -300,7 +303,7 @@ final class CursorIterableLongRangeTest {
     final DbiBuilder.Stage2 named = env.dbiBuilder().name("db");
     final DbiBuilder.Stage3 compared =
         nativeComparator ? named.nativeComparator() : named.defaultComparator();
-    final Dbi dbi =
+    final MemorySegmentDbi dbi =
         (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
     try (Txn txn = env.txnWrite()) {
       for (final byte[] k : keys) {
@@ -324,7 +327,7 @@ final class CursorIterableLongRangeTest {
     }
     try (Env env =
         Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi = prefixDbi(env, keys, dupsort, nativeComparator);
+      final MemorySegmentDbi dbi = prefixDbi(env, keys, dupsort, nativeComparator);
       for (final boolean readOnly : new boolean[] {true, false}) {
         try (Txn txn = readOnly ? env.txnRead() : env.txnWrite()) {
           for (final boolean forward : new boolean[] {true, false}) {
@@ -337,16 +340,17 @@ final class CursorIterableLongRangeTest {
                 final List<String> expected = expectedWithPrefix(keys, prefix, forward, dupsort);
                 // Ended by address once as many entries as the threshold have the prefix, unless
                 // the transaction can write, the prefix is empty or ending by address is off
-                final int entries = threshold < 0 ? CursorIterable.PREFIX_THRESHOLD : threshold;
+                final int entries =
+                    threshold < 0 ? MemorySegmentCursorIterable.PREFIX_THRESHOLD : threshold;
                 if (readOnly
-                    && CursorIterable.PREFIX_THRESHOLD > 0
+                    && MemorySegmentCursorIterable.PREFIX_THRESHOLD > 0
                     && entries > 0
                     && prefix.length > 0
                     && expected.size() >= entries) {
                   expected.add("stop cursor");
                 }
-                final KeyRange range =
-                    new KeyRange(type, prefixSegment(prefix, heap), null, threshold);
+                final MemorySegmentKeyRange range =
+                    new MemorySegmentKeyRange(type, prefixSegment(prefix, heap), null, threshold);
                 assertThat(actualWithPrefix(dbi, txn, range))
                     .as(
                         "%s %s %s threshold %d",
@@ -365,19 +369,22 @@ final class CursorIterableLongRangeTest {
     assumeAddressEnding();
     try (Env env =
         Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi = prefixDbi(env, prefixKeys(), false, false);
+      final MemorySegmentDbi dbi = prefixDbi(env, prefixKeys(), false, false);
       final MemorySegment one = MemorySegment.ofArray(new byte[] {0x01});
       try (Txn txn = env.txnRead()) {
         for (final KeyRangeType type :
             new KeyRangeType[] {KeyRangeType.FORWARD_PREFIX, KeyRangeType.BACKWARD_PREFIX}) {
-          try (CursorIterable iterable = dbi.iterate(txn, new KeyRange(type, one, null, 1))) {
+          try (MemorySegmentCursorIterable iterable =
+              dbi.iterate(txn, new MemorySegmentKeyRange(type, one, null, 1))) {
             final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
             it.next();
             assertThat(field(iterable, "stopCursor")).as("%s, threshold 1", type).isNotNull();
           }
           // Every key has the empty prefix, so there is no end to find
-          try (CursorIterable iterable =
-              dbi.iterate(txn, new KeyRange(type, MemorySegment.ofArray(new byte[0]), null, 1))) {
+          try (MemorySegmentCursorIterable iterable =
+              dbi.iterate(
+                  txn,
+                  new MemorySegmentKeyRange(type, MemorySegment.ofArray(new byte[0]), null, 1))) {
             final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
             it.next();
             assertThat(field(iterable, "stopCursor")).as("%s, empty prefix", type).isNull();
@@ -385,8 +392,9 @@ final class CursorIterableLongRangeTest {
         }
       }
       try (Txn txn = env.txnWrite()) {
-        try (CursorIterable iterable =
-            dbi.iterate(txn, new KeyRange(KeyRangeType.FORWARD_PREFIX, one, null, 1))) {
+        try (MemorySegmentCursorIterable iterable =
+            dbi.iterate(
+                txn, new MemorySegmentKeyRange(KeyRangeType.FORWARD_PREFIX, one, null, 1))) {
           iterable.iterator().next();
           assertThat(field(iterable, "stopCursor")).as("write transaction").isNull();
         }
@@ -401,10 +409,10 @@ final class CursorIterableLongRangeTest {
     assumeTrue(System.getProperty(SystemProperties.RANGE_THRESHOLD) == null, "property unset");
     assumeTrue(System.getProperty(SystemProperties.PREFIX_THRESHOLD) == null, "property unset");
     final Meta.Version v = Meta.version();
-    assertThat(CursorIterable.ADDRESS_THRESHOLD)
+    assertThat(MemorySegmentCursorIterable.ADDRESS_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(32);
-    assertThat(CursorIterable.PREFIX_THRESHOLD)
+    assertThat(MemorySegmentCursorIterable.PREFIX_THRESHOLD)
         .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
         .isEqualTo(128);
   }
@@ -423,7 +431,7 @@ final class CursorIterableLongRangeTest {
     try (Env env =
         Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
       final DbiBuilder.Stage3 compared = env.dbiBuilder().name("db").defaultComparator();
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 0; k < keys; k++) {
@@ -446,10 +454,11 @@ final class CursorIterableLongRangeTest {
             for (final int stop : bounds) {
               final MemorySegment from = type.isStartKeyRequired() ? key(start) : null;
               final List<String> expected =
-                  actual(dbi, txn, new KeyRange(type, from, key(stop), 0));
+                  actual(dbi, txn, new MemorySegmentKeyRange(type, from, key(stop), 0));
               final List<String> addressed = new ArrayList<>();
-              final KeyRange range = new KeyRange(type, from, key(stop), 1);
-              try (CursorIterable iterable = dbi.iterate(txn, range)) {
+              final MemorySegmentKeyRange range =
+                  new MemorySegmentKeyRange(type, from, key(stop), 1);
+              try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
                 for (final MemorySegmentKeyVal kv : iterable) {
                   addressed.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
                   if (addressed.size() == 1) {
@@ -474,7 +483,8 @@ final class CursorIterableLongRangeTest {
     assumeAddressEnding();
     try (Env env =
         Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), val(0));
@@ -482,9 +492,10 @@ final class CursorIterableLongRangeTest {
         txn.commit();
       }
       try (Txn txn = env.txnRead()) {
-        final CursorIterable iterable = dbi.iterate(txn, KeyRange.closed(key(2), key(200)));
+        final MemorySegmentCursorIterable iterable =
+            dbi.iterate(txn, MemorySegmentKeyRange.closed(key(2), key(200)));
         final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
-        for (int i = 0; i < CursorIterable.ADDRESS_THRESHOLD - 1; i++) {
+        for (int i = 0; i < MemorySegmentCursorIterable.ADDRESS_THRESHOLD - 1; i++) {
           it.next();
         }
         assertThat(field(iterable, "stopCursor")).as("before the threshold").isNull();
@@ -503,9 +514,17 @@ final class CursorIterableLongRangeTest {
 
   private static Object field(final Object target, final String name)
       throws ReflectiveOperationException {
-    final Field f = target.getClass().getDeclaredField(name);
-    f.setAccessible(true);
-    return f.get(target);
+    Class<?> type = target.getClass();
+    while (type != null) {
+      try {
+        final Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(target);
+      } catch (final NoSuchFieldException e) {
+        type = type.getSuperclass();
+      }
+    }
+    throw new NoSuchFieldException(name);
   }
 
   @Test
@@ -513,7 +532,8 @@ final class CursorIterableLongRangeTest {
     assumeAddressEnding();
     try (Env env =
         Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), val(0));
@@ -521,24 +541,24 @@ final class CursorIterableLongRangeTest {
         txn.commit();
       }
       try (Txn txn = env.txnRead()) {
-        final KeyRange immediate =
-            KeyRange.builder()
+        final MemorySegmentKeyRange immediate =
+            MemorySegmentKeyRange.builder()
                 .startInclusive(key(2))
                 .stopInclusive(key(200))
                 .addressThreshold(1)
                 .build();
-        try (CursorIterable iterable = dbi.iterate(txn, immediate)) {
+        try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, immediate)) {
           final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
           it.next();
           assertThat(field(iterable, "stopCursor")).as("threshold 1, first entry").isNotNull();
         }
-        final KeyRange never =
-            KeyRange.builder()
+        final MemorySegmentKeyRange never =
+            MemorySegmentKeyRange.builder()
                 .startInclusive(key(2))
                 .stopInclusive(key(400))
                 .addressThreshold(0)
                 .build();
-        try (CursorIterable iterable = dbi.iterate(txn, never)) {
+        try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, never)) {
           int count = 0;
           for (final MemorySegmentKeyVal ignored : iterable) {
             count++;
@@ -553,13 +573,13 @@ final class CursorIterableLongRangeTest {
   @Test
   void parsesTheThresholdProperty() {
     final String p = SystemProperties.RANGE_THRESHOLD;
-    assertThat(CursorIterable.parseThreshold(p, null, 32)).isEqualTo(32);
-    assertThat(CursorIterable.parseThreshold(p, "0", 32)).isEqualTo(0);
-    assertThat(CursorIterable.parseThreshold(p, " 5 ", 32)).isEqualTo(5);
-    assertThatThrownBy(() -> CursorIterable.parseThreshold(p, "-1", 32))
+    assertThat(MemorySegmentCursorIterable.parseThreshold(p, null, 32)).isEqualTo(32);
+    assertThat(MemorySegmentCursorIterable.parseThreshold(p, "0", 32)).isEqualTo(0);
+    assertThat(MemorySegmentCursorIterable.parseThreshold(p, " 5 ", 32)).isEqualTo(5);
+    assertThatThrownBy(() -> MemorySegmentCursorIterable.parseThreshold(p, "-1", 32))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining(p);
-    assertThatThrownBy(() -> CursorIterable.parseThreshold(p, "many", 32))
+    assertThatThrownBy(() -> MemorySegmentCursorIterable.parseThreshold(p, "many", 32))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining(p);
   }
@@ -571,8 +591,8 @@ final class CursorIterableLongRangeTest {
   }
 
   /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
-  private static Dbi open(final Env env, final Comparator<MemorySegment> comparator) {
-    final Dbi dbi =
+  private static MemorySegmentDbi open(final Env env, final Comparator<MemorySegment> comparator) {
+    final MemorySegmentDbi dbi =
         env.dbiBuilder()
             .name("db")
             .iteratorComparator(flags -> comparator)
@@ -606,12 +626,12 @@ final class CursorIterableLongRangeTest {
           return natural.compare(a, b);
         };
     try (Env env = env()) {
-      final Dbi dbi = open(env, comparator);
+      final MemorySegmentDbi dbi = open(env, comparator);
       try (Txn txn = env.txnRead();
-          CursorIterable iterable =
+          MemorySegmentCursorIterable iterable =
               dbi.iterate(
                   txn,
-                  KeyRange.builder()
+                  MemorySegmentKeyRange.builder()
                       .startInclusive(key(2))
                       .stopInclusive(key(298))
                       .addressThreshold(1)
@@ -638,14 +658,14 @@ final class CursorIterableLongRangeTest {
     final Comparator<MemorySegment> highByte =
         (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
     try (Env env = env()) {
-      final Dbi dbi = open(env, highByte);
+      final MemorySegmentDbi dbi = open(env, highByte);
       try (Txn txn = env.txnRead()) {
         for (final int threshold : new int[] {0, 1}) {
           final List<Integer> keys = new ArrayList<>();
-          try (CursorIterable iterable =
+          try (MemorySegmentCursorIterable iterable =
               dbi.iterate(
                   txn,
-                  KeyRange.builder()
+                  MemorySegmentKeyRange.builder()
                       .startInclusive(key(2))
                       .stopInclusive(key(256))
                       .addressThreshold(threshold)
@@ -669,7 +689,7 @@ final class CursorIterableLongRangeTest {
     try (Env env = env()) {
       final DbiBuilder.Stage3 compared =
           env.dbiBuilder().name("db").iteratorComparator(flags -> highByte);
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
       try (Txn txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
@@ -688,8 +708,8 @@ final class CursorIterableLongRangeTest {
       }
       Collections.reverse(low);
       try (Txn txn = env.txnRead()) {
-        assertThat(actual(dbi, txn, KeyRange.greaterThan(key(2)))).isEqualTo(high);
-        assertThat(actual(dbi, txn, KeyRange.atLeastBackward(key(2)))).isEqualTo(low);
+        assertThat(actual(dbi, txn, MemorySegmentKeyRange.greaterThan(key(2)))).isEqualTo(high);
+        assertThat(actual(dbi, txn, MemorySegmentKeyRange.atLeastBackward(key(2)))).isEqualTo(low);
       }
     }
   }

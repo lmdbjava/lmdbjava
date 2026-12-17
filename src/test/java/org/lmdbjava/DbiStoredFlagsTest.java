@@ -60,7 +60,7 @@ public final class DbiStoredFlagsTest {
   @Test
   void integerKeyDbReopenedWithoutFlag() {
     open(env, MDB_CREATE, MDB_INTEGERKEY);
-    final Dbi db = open(env);
+    final MemorySegmentDbi db = open(env);
     for (final int key : new int[] {1, 2, 256}) {
       db.put(bbNative(key), bbNative(key));
     }
@@ -70,7 +70,7 @@ public final class DbiStoredFlagsTest {
 
   @Test
   void integerDupDoesNotMakeIntegerKeys() {
-    final Dbi db = open(env, MDB_CREATE, MDB_DUPSORT, MDB_INTEGERDUP);
+    final MemorySegmentDbi db = open(env, MDB_CREATE, MDB_DUPSORT, MDB_INTEGERDUP);
     for (final int key : new int[] {1, 256}) {
       db.put(bb(key), bbNative(key));
     }
@@ -79,7 +79,7 @@ public final class DbiStoredFlagsTest {
 
   @Test
   void reverseKey() {
-    final Dbi db = open(env, MDB_CREATE, MDB_REVERSEKEY);
+    final MemorySegmentDbi db = open(env, MDB_CREATE, MDB_REVERSEKEY);
     for (final String key : new String[] {"ab", "ba"}) {
       db.put(bb(key), bb(key));
     }
@@ -87,19 +87,20 @@ public final class DbiStoredFlagsTest {
         .containsExactly("ba", "ab");
   }
 
-  private static Dbi open(final Env env, final DbiFlags... flags) {
+  private static MemorySegmentDbi open(final Env env, final DbiFlags... flags) {
     return env.dbiBuilder().name("db").defaultComparator().flags(flags).open();
   }
 
   private static <R> List<R> range(
       final Env env,
-      final Dbi db,
+      final MemorySegmentDbi db,
       final MemorySegment start,
       final MemorySegment stop,
       final Function<MemorySegment, R> key) {
     final List<R> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
-        CursorIterable it = db.iterate(txn, KeyRange.closed(start, stop))) {
+        MemorySegmentCursorIterable it =
+            db.iterate(txn, MemorySegmentKeyRange.closed(start, stop))) {
       for (final MemorySegmentKeyVal kv : it) {
         keys.add(key.apply(kv.key()));
       }

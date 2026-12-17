@@ -75,7 +75,7 @@ public final class Verifier implements Callable<Long> {
   private static final int KEY_LENGTH = Long.BYTES;
   private final byte[] ba = new byte[BUFFER_LEN];
   private final CRC32 crc = new CRC32();
-  private final List<Dbi> dbis = new ArrayList<>(DBI_COUNT);
+  private final List<MemorySegmentDbi> dbis = new ArrayList<>(DBI_COUNT);
   private final Env env;
   private long id;
   private final ByteBuffer key = ByteBuffer.allocateDirect(KEY_LENGTH);
@@ -181,7 +181,8 @@ public final class Verifier implements Callable<Long> {
 
   private void deleteDbis() {
     for (final byte[] existingDbiName : env.dbiNames()) {
-      final Dbi existingDbi = env.dbiBuilder().name(existingDbiName).defaultComparator().open();
+      final MemorySegmentDbi existingDbi =
+          env.dbiBuilder().name(existingDbiName).defaultComparator().open();
       try (Txn txn = env.txnWrite()) {
         existingDbi.drop(txn, true);
         txn.commit();
@@ -190,7 +191,7 @@ public final class Verifier implements Callable<Long> {
   }
 
   private void fetchAndDelete(final long forId) {
-    final Dbi dbi = getDbi(forId);
+    final MemorySegmentDbi dbi = getDbi(forId);
     updateKey(forId);
     final MemorySegment fetchedValue;
     try {
@@ -212,7 +213,7 @@ public final class Verifier implements Callable<Long> {
     }
   }
 
-  private Dbi getDbi(final long forId) {
+  private MemorySegmentDbi getDbi(final long forId) {
     return dbis.get((int) (forId % dbis.size()));
   }
 
@@ -278,7 +279,7 @@ public final class Verifier implements Callable<Long> {
   }
 
   private void write(final long forId) {
-    final Dbi dbi = getDbi(forId);
+    final MemorySegmentDbi dbi = getDbi(forId);
     updateKey(forId);
     updateValue(forId);
 

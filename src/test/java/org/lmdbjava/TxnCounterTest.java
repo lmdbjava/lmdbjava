@@ -120,7 +120,8 @@ final class TxnCounterTest {
 
   @Test
   void renewedCursorCoveredByItsTxn() {
-    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final Txn first = env.txnRead();
     final Cursor cursor = db.openCursor(first);
     first.close();
@@ -226,7 +227,8 @@ final class TxnCounterTest {
 
   @Test
   void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
-    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegmentDbi db =
+        env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     db.put(bb(1), bb(42));
 
     final int threads = 16;

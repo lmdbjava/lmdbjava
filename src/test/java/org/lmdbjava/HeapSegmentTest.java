@@ -31,7 +31,7 @@ final class HeapSegmentTest {
 
   private TempDir tempDir;
   private Env env;
-  private Dbi db;
+  private MemorySegmentDbi db;
 
   @BeforeEach
   void before() {

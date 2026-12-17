@@ -245,7 +245,7 @@ public final class Cursor implements AutoCloseable {
       requireNonNull(op);
       checkUsable();
     }
-    Dbi.checkIntegerKey(integerKey);
+    MemorySegmentDbi.checkIntegerKey(integerKey);
     kv.keyIn(key);
 
     // MDB_SET leaves the key as given, while MDB_SET_KEY returns LMDB's stored key.
@@ -272,7 +272,7 @@ public final class Cursor implements AutoCloseable {
     if (SHOULD_CHECK) {
       checkNotClosed();
     }
-    Dbi.checkIntegerKey(integerKey);
+    MemorySegmentDbi.checkIntegerKey(integerKey);
     return kv.keyOutLong();
   }
 
@@ -417,7 +417,7 @@ public final class Cursor implements AutoCloseable {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    Dbi.checkIntegerKey(integerKey);
+    MemorySegmentDbi.checkIntegerKey(integerKey);
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     kv.keyIn(key);
     kv.valIn(val);

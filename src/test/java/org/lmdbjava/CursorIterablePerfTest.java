@@ -38,7 +38,7 @@ class CursorIterablePerfTest {
   private static final int ITERATIONS = 100_000;
 
   private TempDir tempDir;
-  private final List<Dbi> dbs = new ArrayList<>();
+  private final List<MemorySegmentDbi> dbs = new ArrayList<>();
   private final List<Integer> data = new ArrayList<>(ITERATIONS);
   private Env env;
 
@@ -55,14 +55,14 @@ class CursorIterablePerfTest {
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
-    Dbi dbJavaComparator =
+    MemorySegmentDbi dbJavaComparator =
         env.dbiBuilder().name("JavaComparator").defaultComparator().flags(dbiFlagSet).open();
     // Use LMDB comparator for start/stop keys
-    Dbi dbLmdbComparator =
+    MemorySegmentDbi dbLmdbComparator =
         env.dbiBuilder().name("LmdbComparator").nativeComparator().flags(dbiFlagSet).open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
-    Dbi dbCallbackComparator =
+    MemorySegmentDbi dbCallbackComparator =
         env.dbiBuilder()
             .name("CallBackComparator")
             .callbackComparator(KeyComparators::forFlags)
@@ -104,7 +104,7 @@ class CursorIterablePerfTest {
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
 
-      for (final Dbi db : dbs) {
+      for (final MemorySegmentDbi db : dbs) {
         // Clean out the db first
         try (Txn txn = env.txnWrite();
             final Cursor cursor = db.openCursor(txn)) {
@@ -151,19 +151,19 @@ class CursorIterablePerfTest {
     populateDatabases(randomOrder);
     final MemorySegment startKeyBuf = bb(data.get(0));
     final MemorySegment stopKeyBuf = bb(data.get(data.size() - 1));
-    final KeyRange keyRange = KeyRange.closed(startKeyBuf, stopKeyBuf);
+    final MemorySegmentKeyRange keyRange = MemorySegmentKeyRange.closed(startKeyBuf, stopKeyBuf);
 
     System.out.println("\nIterating over all entries");
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
-      for (final Dbi db : dbs) {
+      for (final MemorySegmentDbi db : dbs) {
         final String dbName = db.nameAsString();
 
         final Instant start = Instant.now();
         int cnt = 0;
         // Exercise the stop key comparator on every entry
         try (Txn txn = env.txnRead();
-            CursorIterable cursorIterable = db.iterate(txn, keyRange)) {
+            MemorySegmentCursorIterable cursorIterable = db.iterate(txn, keyRange)) {
           for (final MemorySegmentKeyVal ignored : cursorIterable) {
             cnt++;
           }

@@ -31,7 +31,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies the {@link Spliterator} contract reported by {@link Dbi#stream(Txn, KeyRange)}.
+ * Verifies the {@link Spliterator} contract reported by {@link MemorySegmentDbi#stream(Txn,
+ * MemorySegmentKeyRange)}.
  *
  * <p>The stream produces entries in the database's key order but does not expose a {@link
  * java.util.Comparator} over {@link MemorySegmentKeyVal}. It must therefore report {@code ORDERED}
@@ -63,7 +64,7 @@ final class DbiStreamCharacteristicsTest {
     try {
       final Path path = Files.createTempDirectory("lmdb");
       try (final Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).open(path)) {
-        final Dbi dbi =
+        final MemorySegmentDbi dbi =
             env.dbiBuilder()
                 .name("test".getBytes(StandardCharsets.UTF_8))
                 .defaultComparator()
@@ -77,7 +78,8 @@ final class DbiStreamCharacteristicsTest {
           txn.commit();
         }
         try (final Txn txn = env.txnRead()) {
-          try (final Stream<MemorySegmentKeyVal> stream = dbi.stream(txn, KeyRange.all())) {
+          try (final Stream<MemorySegmentKeyVal> stream =
+              dbi.stream(txn, MemorySegmentKeyRange.all())) {
             assertion.accept(stream.spliterator());
           }
         }

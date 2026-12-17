@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Dbi.ComparatorException;
 
-/** Test callback comparators outlive the {@link Dbi} that set them. */
+/** Test callback comparators outlive the {@link MemorySegmentDbi} that set them. */
 public final class CallbackComparatorTest {
 
   private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
@@ -45,15 +45,15 @@ public final class CallbackComparatorTest {
                 .maxDbs(40)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      // Env keeps the upcall, and through it the Dbi, so it stays usable unreferenced
+      // Env keeps the upcall, and through it the MemorySegmentDbi, so it stays usable unreferenced
       open(env, "reversed", NATURAL.reversed());
-      final List<Dbi> natural = new ArrayList<>();
+      final List<MemorySegmentDbi> natural = new ArrayList<>();
       for (int i = 0; i < 30; i++) {
         System.gc();
         natural.add(open(env, "natural" + i, NATURAL));
       }
 
-      final Dbi again = env.dbiBuilder().name("reversed").defaultComparator().open();
+      final MemorySegmentDbi again = env.dbiBuilder().name("reversed").defaultComparator().open();
       for (int i = 0; i < 200; i++) {
         again.put(bb(i), bb(i));
       }
@@ -75,14 +75,15 @@ public final class CallbackComparatorTest {
                 .maxDbs(2)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi reversed = open(env, "reversed", NATURAL.reversed());
+      final MemorySegmentDbi reversed = open(env, "reversed", NATURAL.reversed());
       for (int i = 1; i <= 5; i++) {
         reversed.put(bb(i), bb(i));
       }
-      final Dbi again = env.dbiBuilder().name("reversed").defaultComparator().open();
+      final MemorySegmentDbi again = env.dbiBuilder().name("reversed").defaultComparator().open();
       final List<Integer> found = new ArrayList<>();
       try (Txn txn = env.txnRead();
-          CursorIterable it = again.iterate(txn, KeyRange.closed(bb(4), bb(2)))) {
+          MemorySegmentCursorIterable it =
+              again.iterate(txn, MemorySegmentKeyRange.closed(bb(4), bb(2)))) {
         for (final MemorySegmentKeyVal kv : it) {
           found.add(getInt(kv.key()));
         }
@@ -101,20 +102,21 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi reversed = open(env, "reversed", NATURAL.reversed());
+      final MemorySegmentDbi reversed = open(env, "reversed", NATURAL.reversed());
       try (Txn txn = env.txnWrite()) {
         reversed.drop(txn, true);
         txn.commit();
       }
       // One database slot, so LMDB reuses the dropped one with its default order
-      final Dbi natural =
+      final MemorySegmentDbi natural =
           env.dbiBuilder().name("natural").defaultComparator().flags(MDB_CREATE).open();
       for (int i = 1; i <= 5; i++) {
         natural.put(bb(i), bb(i));
       }
       final List<Integer> found = new ArrayList<>();
       try (Txn txn = env.txnRead();
-          CursorIterable it = natural.iterate(txn, KeyRange.closed(bb(2), bb(4)))) {
+          MemorySegmentCursorIterable it =
+              natural.iterate(txn, MemorySegmentKeyRange.closed(bb(2), bb(4)))) {
         for (final MemorySegmentKeyVal kv : it) {
           found.add(getInt(kv.key()));
         }
@@ -134,19 +136,20 @@ public final class CallbackComparatorTest {
                 .open(tempDir.createTempFile())) {
       env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
       // Opening the unnamed database again makes LMDB reset its comparator
-      final Dbi again = env.dbiBuilder().unnamed().defaultComparator().open();
+      final MemorySegmentDbi again = env.dbiBuilder().unnamed().defaultComparator().open();
       for (int i = 1; i <= 5; i++) {
         again.put(bb(i), bb(i));
       }
       final List<Integer> all = new ArrayList<>();
       final List<Integer> range = new ArrayList<>();
       try (Txn txn = env.txnRead()) {
-        try (CursorIterable it = again.iterate(txn)) {
+        try (MemorySegmentCursorIterable it = again.iterate(txn)) {
           for (final MemorySegmentKeyVal kv : it) {
             all.add(getInt(kv.key()));
           }
         }
-        try (CursorIterable it = again.iterate(txn, KeyRange.closed(bb(4), bb(2)))) {
+        try (MemorySegmentCursorIterable it =
+            again.iterate(txn, MemorySegmentKeyRange.closed(bb(4), bb(2)))) {
           for (final MemorySegmentKeyVal kv : it) {
             range.add(getInt(kv.key()));
           }
@@ -166,7 +169,7 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi db =
+      final MemorySegmentDbi db =
           open(
               env,
               "db",
@@ -201,7 +204,7 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final List<Boolean> readOnly = new ArrayList<>();
-      final Dbi db =
+      final MemorySegmentDbi db =
           open(
               env,
               "db",
@@ -224,7 +227,8 @@ public final class CallbackComparatorTest {
                 .mapSize(4, ByteUnit.MEBIBYTES)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi db = env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
+      final MemorySegmentDbi db =
+          env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
       db.put(bb(0), bb(0));
       env.dbiNames();
       db.put(bb(1), bb(1));
@@ -251,7 +255,8 @@ public final class CallbackComparatorTest {
             calls.incrementAndGet();
             return NATURAL.compare(a, b);
           };
-      final Dbi unnamed = env.dbiBuilder().unnamed().callbackComparator(f -> counting).open();
+      final MemorySegmentDbi unnamed =
+          env.dbiBuilder().unnamed().callbackComparator(f -> counting).open();
       for (int i = 0; i < 20; i++) {
         open(env, "named" + i, NATURAL);
       }
@@ -262,7 +267,7 @@ public final class CallbackComparatorTest {
     }
   }
 
-  private static Dbi open(
+  private static MemorySegmentDbi open(
       final Env env, final String name, final Comparator<MemorySegment> comparator) {
     return env.dbiBuilder()
         .name(name)

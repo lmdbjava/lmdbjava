@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 
 /**
  * {@link Spliterator} over a {@link CursorIterable}'s iterator, used by {@link Dbi#stream(Txn,
- * KeyRange)}.
+ * MemorySegmentKeyRange)}.
  *
  * <p>It never splits: every entry is the same reused {@link MemorySegmentKeyVal} holder, so entries
  * cannot be buffered or handed to another thread. It is {@code ORDERED} (key order, or reverse key

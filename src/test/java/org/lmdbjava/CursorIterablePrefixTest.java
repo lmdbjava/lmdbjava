@@ -41,7 +41,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Tests {@link KeyRange#prefix(Object)} and {@link KeyRange#prefixBackward(Object)} iteration. */
+/**
+ * Tests {@link MemorySegmentKeyRange#prefix(Object)} and {@link
+ * MemorySegmentKeyRange#prefixBackward(Object)} iteration.
+ */
 final class CursorIterablePrefixTest {
 
   /** Bytes chosen to exercise signedness and the 0xFF carry in the prefix successor. */
@@ -112,9 +115,12 @@ final class CursorIterablePrefixTest {
   }
 
   private List<byte[]> keys(
-      final Buffers buffers, final Dbi dbi, final Txn txn, final KeyRange range) {
+      final Buffers buffers,
+      final MemorySegmentDbi dbi,
+      final Txn txn,
+      final MemorySegmentKeyRange range) {
     final List<byte[]> keys = new ArrayList<>();
-    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn, range)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         keys.add(getBytes(kv.key()));
       }
@@ -131,7 +137,8 @@ final class CursorIterablePrefixTest {
     stored.sort(UNSIGNED);
     try (Env env =
         Env.builder().mapSize(4, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      final MemorySegmentDbi dbi =
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (final byte[] key : stored) {
           dbi.put(txn, buffers.wrap().apply(key), buffers.wrap().apply(new byte[] {1}));
@@ -145,10 +152,20 @@ final class CursorIterablePrefixTest {
           final List<byte[]> reversed = new ArrayList<>(expected);
           Collections.reverse(reversed);
           final String label = Arrays.toString(prefix);
-          assertThat(keys(buffers, dbi, txn, KeyRange.prefix(buffers.wrap().apply(prefix))))
+          assertThat(
+                  keys(
+                      buffers,
+                      dbi,
+                      txn,
+                      MemorySegmentKeyRange.prefix(buffers.wrap().apply(prefix))))
               .as("forward %s", label)
               .containsExactlyElementsOf(expected);
-          assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(buffers.wrap().apply(prefix))))
+          assertThat(
+                  keys(
+                      buffers,
+                      dbi,
+                      txn,
+                      MemorySegmentKeyRange.prefixBackward(buffers.wrap().apply(prefix))))
               .as("backward %s", label)
               .containsExactlyElementsOf(reversed);
         }
@@ -161,7 +178,7 @@ final class CursorIterablePrefixTest {
     final Buffers buffers = new Buffers("heap", MemorySegment::ofArray);
     try (Env env =
         Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           env.dbiBuilder().name("dups").defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
       try (Txn txn = env.txnWrite()) {
         for (final int first : new int[] {1, 2, 3}) {
@@ -176,7 +193,8 @@ final class CursorIterablePrefixTest {
       }
       try (Txn txn = env.txnRead()) {
         final List<String> forward = new ArrayList<>();
-        try (CursorIterable it = dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {2})))) {
+        try (MemorySegmentCursorIterable it =
+            dbi.iterate(txn, MemorySegmentKeyRange.prefix(bb(new byte[] {2})))) {
           for (final MemorySegmentKeyVal kv : it) {
             forward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
@@ -184,26 +202,29 @@ final class CursorIterablePrefixTest {
         assertThat(forward)
             .containsExactly("[2, 1]7", "[2, 1]8", "[2, 1]9", "[2, 2]7", "[2, 2]8", "[2, 2]9");
         final List<String> backward = new ArrayList<>();
-        try (CursorIterable it = dbi.iterate(txn, KeyRange.prefixBackward(bb(new byte[] {2})))) {
+        try (MemorySegmentCursorIterable it =
+            dbi.iterate(txn, MemorySegmentKeyRange.prefixBackward(bb(new byte[] {2})))) {
           for (final MemorySegmentKeyVal kv : it) {
             backward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
         }
         assertThat(backward)
             .containsExactly("[2, 2]9", "[2, 2]8", "[2, 2]7", "[2, 1]9", "[2, 1]8", "[2, 1]7");
-        assertThat(keys(buffers, dbi, txn, KeyRange.prefix(bb(new byte[] {4})))).isEmpty();
+        assertThat(keys(buffers, dbi, txn, MemorySegmentKeyRange.prefix(bb(new byte[] {4}))))
+            .isEmpty();
       }
     }
   }
 
-  private void assertPrefixRejected(final Path dir, final Function<Env, Dbi> open) {
+  private void assertPrefixRejected(final Path dir, final Function<Env, MemorySegmentDbi> open) {
     try (Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
-      final Dbi dbi = open.apply(env);
+      final MemorySegmentDbi dbi = open.apply(env);
       try (Txn txn = env.txnRead()) {
-        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {1}))))
+        assertThatThrownBy(() -> dbi.iterate(txn, MemorySegmentKeyRange.prefix(bb(new byte[] {1}))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("default key order");
-        assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefixBackward(bb(new byte[] {1}))))
+        assertThatThrownBy(
+                () -> dbi.iterate(txn, MemorySegmentKeyRange.prefixBackward(bb(new byte[] {1}))))
             .isInstanceOf(IllegalArgumentException.class);
       }
     }
@@ -261,7 +282,7 @@ final class CursorIterablePrefixTest {
   void allowedWithIteratorComparator() {
     try (Env env =
         Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir())) {
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           env.dbiBuilder()
               .name("db")
               .iteratorComparator(KeyComparators::forFlags)
@@ -275,7 +296,8 @@ final class CursorIterablePrefixTest {
       }
       final Buffers buffers = new Buffers("heap", MemorySegment::ofArray);
       try (Txn txn = env.txnRead()) {
-        assertThat(keys(buffers, dbi, txn, KeyRange.prefixBackward(bb(new byte[] {1}))))
+        assertThat(
+                keys(buffers, dbi, txn, MemorySegmentKeyRange.prefixBackward(bb(new byte[] {1}))))
             .containsExactly(new byte[] {1, 2}, new byte[] {1, 1});
       }
     }

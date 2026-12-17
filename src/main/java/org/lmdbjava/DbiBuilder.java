@@ -278,13 +278,13 @@ public final class DbiBuilder {
      *
      * @return A newly constructed and opened {@link Dbi}.
      */
-    public Dbi open() {
+    public MemorySegmentDbi open() {
       final DbiBuilder dbiBuilder = stage2.dbiBuilder;
       if (txn != null) {
         return openDbi(txn, dbiBuilder);
       } else {
         try (final Txn localTxn = getTxn(dbiBuilder)) {
-          final Dbi dbi = openDbi(localTxn, dbiBuilder);
+          final MemorySegmentDbi dbi = openDbi(localTxn, dbiBuilder);
           // even RO Txns require a commit to retain Dbi in Env
           localTxn.commit();
           return dbi;
@@ -313,9 +313,9 @@ public final class DbiBuilder {
       }
     }
 
-    private Dbi openDbi(final Txn txn, final DbiBuilder dbiBuilder) {
+    private MemorySegmentDbi openDbi(final Txn txn, final DbiBuilder dbiBuilder) {
       final ComparatorType comparatorType = stage2.comparatorType;
-      return new Dbi(
+      return new MemorySegmentDbi(
           dbiBuilder.env,
           txn,
           dbiBuilder.name,

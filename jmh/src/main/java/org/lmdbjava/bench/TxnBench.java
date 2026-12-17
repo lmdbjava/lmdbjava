@@ -31,7 +31,7 @@ import java.nio.file.Path;
 import java.util.SplittableRandom;
 import java.util.concurrent.TimeUnit;
 import org.lmdbjava.ByteUnit;
-import org.lmdbjava.Dbi;
+import org.lmdbjava.MemorySegmentDbi;
 import org.lmdbjava.Env;
 import org.lmdbjava.EnvFlags;
 import org.lmdbjava.Txn;
@@ -67,7 +67,7 @@ public class TxnBench {
 
     Path dir;
     Env env;
-    Dbi dbi;
+    MemorySegmentDbi dbi;
 
     @Setup(Level.Trial)
     public void setup() throws IOException {

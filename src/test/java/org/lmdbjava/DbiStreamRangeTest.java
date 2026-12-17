@@ -35,7 +35,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
-/** Test {@link Dbi#stream(Txn, KeyRange)} against the {@code CursorIterableRangeTest} cases. */
+/**
+ * Test {@link MemorySegmentDbi#stream(Txn, MemorySegmentKeyRange)} against the {@code
+ * CursorIterableRangeTest} cases.
+ */
 public final class DbiStreamRangeTest {
 
   @ParameterizedTest(name = "{index} => {0}: ({1}, {2})")
@@ -135,7 +138,7 @@ public final class DbiStreamRangeTest {
   private void testCSV(
       final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final EnumSet<DbiFlags> flags,
       final String keyType,
       final String startKey,
@@ -157,7 +160,7 @@ public final class DbiStreamRangeTest {
   private void testCSV(
       final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final EnumSet<DbiFlags> flags,
       final String keyType,
       final String startKey,
@@ -174,7 +177,7 @@ public final class DbiStreamRangeTest {
               .maxDbs(1)
               .flags(MDB_NOSUBDIR)
               .open(file)) {
-        final Dbi dbi =
+        final MemorySegmentDbi dbi =
             (nativeCb
                     ? env.dbiBuilder().name(DB_1).callbackComparator(f -> comparator)
                     : env.dbiBuilder().name(DB_1).iteratorComparator(f -> comparator))
@@ -186,7 +189,8 @@ public final class DbiStreamRangeTest {
           MemorySegment start = parseKey(startKey, keyLen, byteOrder);
           MemorySegment stop = parseKey(stopKey, keyLen, byteOrder);
 
-          final KeyRange keyRange = new KeyRange(keyRangeType, start, stop);
+          final MemorySegmentKeyRange keyRange =
+              new MemorySegmentKeyRange(keyRangeType, start, stop);
           try (Txn txn = env.txnRead();
               Stream<MemorySegmentKeyVal> stream = dbi.stream(txn, keyRange)) {
             stream.forEach(
@@ -241,7 +245,7 @@ public final class DbiStreamRangeTest {
     }
   }
 
-  private BiConsumer<Env, Dbi> createBasicDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createBasicDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -256,7 +260,7 @@ public final class DbiStreamRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createMultiDBPopulator(final int copies) {
+  private BiConsumer<Env, MemorySegmentDbi> createMultiDBPopulator(final int copies) {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -273,7 +277,7 @@ public final class DbiStreamRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createIntegerDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createIntegerDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -287,7 +291,7 @@ public final class DbiStreamRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createLongDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createLongDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -301,7 +305,7 @@ public final class DbiStreamRangeTest {
     };
   }
 
-  private void populateDatabase(final Env env, final Dbi dbi, final int copies) {
+  private void populateDatabase(final Env env, final MemorySegmentDbi dbi, final int copies) {
     try (Txn txn = env.txnWrite()) {
       final Cursor c = dbi.openCursor(txn);
       for (int i = 0; i < copies; i++) {

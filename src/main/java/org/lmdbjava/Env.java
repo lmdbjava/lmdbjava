@@ -150,7 +150,7 @@ public final class Env implements AutoCloseable {
    *   <li>every {@link Txn} obtained from this environment has been closed, and when one was closed
    *       on another thread, that close happens-before this call
    *   <li>no other thread is using this environment or any handle derived from it, including
-   *       opening a transaction or reading with {@link Dbi#get}
+   *       opening a transaction or reading with {@link MemorySegmentDbi#get}
    * </ul>
    *
    * <p>Breaking this contract is undefined behaviour that can crash the JVM, possibly later and on
@@ -283,7 +283,7 @@ public final class Env implements AutoCloseable {
   public List<String> dbiNames(final Charset charset) {
     final List<byte[]> dbiNames = dbiNames();
     return dbiNames.stream()
-        .map(nameBytes -> Dbi.nameAsString(nameBytes, charset))
+        .map(nameBytes -> AbstractDbi.nameAsString(nameBytes, charset))
         .collect(Collectors.toList());
   }
 
@@ -477,9 +477,9 @@ public final class Env implements AutoCloseable {
    * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
    * throws.
    *
-   * <p>Segments obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
-   * MemorySegment)}, point into LMDB-owned memory that is only valid until the transaction closes,
-   * so copy any data needed afterwards inside {@code work}.
+   * <p>Segments obtained from the transaction, such as the value returned by {@link
+   * MemorySegmentDbi#get(Txn, MemorySegment)}, point into LMDB-owned memory that is only valid
+   * until the transaction closes, so copy any data needed afterwards inside {@code work}.
    *
    * @param work the work to run (not null)
    */
@@ -495,8 +495,8 @@ public final class Env implements AutoCloseable {
    * throws, and returns its result.
    *
    * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
-   * value returned by {@link Dbi#get(Txn, MemorySegment)}: that memory is only valid until the
-   * transaction closes, which happens before this method returns. Return a copy instead.
+   * value returned by {@link MemorySegmentDbi#get(Txn, MemorySegment)}: that memory is only valid
+   * until the transaction closes, which happens before this method returns. Return a copy instead.
    *
    * @param work the work to run (not null)
    * @param <R> result type

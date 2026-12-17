@@ -83,7 +83,7 @@ final class SnapshotIsolationTest {
         notls
             ? builder.flags(MDB_NOTLS).open(tempDir.createTempDir())
             : builder.open(tempDir.createTempDir())) {
-      final Dbi dbi =
+      final MemorySegmentDbi dbi =
           env.dbiBuilder().name("accounts").defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
       final MemorySegment val = Arena.ofAuto().allocate(Long.BYTES);
@@ -117,7 +117,7 @@ final class SnapshotIsolationTest {
     }
   }
 
-  private static void transfer(final Env env, final Dbi dbi) {
+  private static void transfer(final Env env, final MemorySegmentDbi dbi) {
     final Random random = new Random(7);
     final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
     final MemorySegment val = Arena.ofAuto().allocate(Long.BYTES);
@@ -136,7 +136,10 @@ final class SnapshotIsolationTest {
   }
 
   private static void read(
-      final Env env, final Dbi dbi, final AtomicBoolean writing, final Queue<String> failures) {
+      final Env env,
+      final MemorySegmentDbi dbi,
+      final AtomicBoolean writing,
+      final Queue<String> failures) {
     final MemorySegment key = Arena.ofAuto().allocate(Integer.BYTES);
     try {
       for (int reads = 0; writing.get() || reads < MIN_READS; reads++) {
@@ -157,9 +160,9 @@ final class SnapshotIsolationTest {
     }
   }
 
-  private static long sumByIteration(final Dbi dbi, final Txn txn) {
+  private static long sumByIteration(final MemorySegmentDbi dbi, final Txn txn) {
     long sum = 0;
-    try (CursorIterable iterable = dbi.iterate(txn)) {
+    try (MemorySegmentCursorIterable iterable = dbi.iterate(txn)) {
       for (final MemorySegmentKeyVal kv : iterable) {
         sum += kv.val().get(LONG, 0);
       }

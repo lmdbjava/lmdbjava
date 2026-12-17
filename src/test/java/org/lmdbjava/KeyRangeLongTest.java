@@ -21,12 +21,15 @@ import static org.lmdbjava.TestUtils.bb;
 
 import org.junit.jupiter.api.Test;
 
-/** Tests the long-bound overloads on {@link KeyRange.Builder} and {@link KeyRange.RangeBuilder}. */
+/**
+ * Tests the long-bound overloads on {@link MemorySegmentKeyRange.Builder} and {@link
+ * MemorySegmentKeyRange.RangeBuilder}.
+ */
 public final class KeyRangeLongTest {
 
   @Test
   public void startInclusiveOnly() {
-    final KeyRange range = KeyRange.builder().startInclusive(5L).build();
+    final MemorySegmentKeyRange range = MemorySegmentKeyRange.builder().startInclusive(5L).build();
     assertThat(range.longKeys()).isTrue();
     assertThat(range.startLong()).isEqualTo(5L);
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_AT_LEAST);
@@ -34,13 +37,13 @@ public final class KeyRangeLongTest {
 
   @Test
   public void startExclusiveOnly() {
-    final KeyRange range = KeyRange.builder().startExclusive(5L).build();
+    final MemorySegmentKeyRange range = MemorySegmentKeyRange.builder().startExclusive(5L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_GREATER_THAN);
   }
 
   @Test
   public void stopInclusiveOnly() {
-    final KeyRange range = KeyRange.builder().stopInclusive(5L).build();
+    final MemorySegmentKeyRange range = MemorySegmentKeyRange.builder().stopInclusive(5L).build();
     assertThat(range.longKeys()).isTrue();
     assertThat(range.stopLong()).isEqualTo(5L);
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_AT_MOST);
@@ -48,13 +51,14 @@ public final class KeyRangeLongTest {
 
   @Test
   public void stopExclusiveOnly() {
-    final KeyRange range = KeyRange.builder().stopExclusive(5L).build();
+    final MemorySegmentKeyRange range = MemorySegmentKeyRange.builder().stopExclusive(5L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_LESS_THAN);
   }
 
   @Test
   public void closedForward() {
-    final KeyRange range = KeyRange.builder().startInclusive(1L).stopInclusive(9L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startInclusive(1L).stopInclusive(9L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
     assertThat(range.startLong()).isEqualTo(1L);
     assertThat(range.stopLong()).isEqualTo(9L);
@@ -62,32 +66,36 @@ public final class KeyRangeLongTest {
 
   @Test
   public void closedOpenForward() {
-    final KeyRange range = KeyRange.builder().startInclusive(1L).stopExclusive(9L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startInclusive(1L).stopExclusive(9L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_CLOSED_OPEN);
   }
 
   @Test
   public void openClosedForward() {
-    final KeyRange range = KeyRange.builder().startExclusive(1L).stopInclusive(9L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startExclusive(1L).stopInclusive(9L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
   }
 
   @Test
   public void openForward() {
-    final KeyRange range = KeyRange.builder().startExclusive(1L).stopExclusive(9L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startExclusive(1L).stopExclusive(9L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_OPEN);
   }
 
   @Test
   public void reversedUsesBackwardTypes() {
-    final KeyRange range =
-        KeyRange.builder().reverse().startInclusive(9L).stopInclusive(1L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().reverse().startInclusive(9L).stopInclusive(1L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.BACKWARD_CLOSED);
   }
 
   @Test
   public void startThenStopOnRangeBuilder() {
-    final KeyRange range = KeyRange.builder().startInclusive(1L).stop(9L, false).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startInclusive(1L).stop(9L, false).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_CLOSED_OPEN);
     assertThat(range.startLong()).isEqualTo(1L);
     assertThat(range.stopLong()).isEqualTo(9L);
@@ -95,32 +103,40 @@ public final class KeyRangeLongTest {
 
   @Test
   public void start3ArgOnRangeBuilder() {
-    final KeyRange range = KeyRange.builder().start(1L, false).stopInclusive(9L).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().start(1L, false).stopInclusive(9L).build();
     assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
   }
 
   @Test
   public void addressThresholdIsCarried() {
-    final KeyRange range =
-        KeyRange.builder().startInclusive(1L).stopInclusive(9L).addressThreshold(3).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder()
+            .startInclusive(1L)
+            .stopInclusive(9L)
+            .addressThreshold(3)
+            .build();
     assertThat(range.getAddressThreshold()).isEqualTo(3);
   }
 
   @Test
   public void bufferRangeIsNotLongKeys() {
-    final KeyRange range = KeyRange.builder().startInclusive(bb(1L)).stopInclusive(bb(9L)).build();
+    final MemorySegmentKeyRange range =
+        MemorySegmentKeyRange.builder().startInclusive(bb(1L)).stopInclusive(bb(9L)).build();
     assertThat(range.longKeys()).isFalse();
   }
 
   @Test
   public void mixingLongStartWithBufferStopRejected() {
-    assertThatThrownBy(() -> KeyRange.builder().startInclusive(1L).stop(bb(9L), true).build())
+    assertThatThrownBy(
+            () -> MemorySegmentKeyRange.builder().startInclusive(1L).stop(bb(9L), true).build())
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   public void mixingBufferStartWithLongStopRejected() {
-    assertThatThrownBy(() -> KeyRange.builder().start(bb(1L), true).stopInclusive(9L).build())
+    assertThatThrownBy(
+            () -> MemorySegmentKeyRange.builder().start(bb(1L), true).stopInclusive(9L).build())
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

@@ -38,7 +38,7 @@ import java.util.function.Function;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 
-/** Test {@link CursorIterable}. */
+/** Test {@link MemorySegmentCursorIterable}. */
 public final class CursorIterableRangeTest {
 
   private static final DbiFlagSet FLAGSET_DUPSORT =
@@ -166,7 +166,7 @@ public final class CursorIterableRangeTest {
 
   private void testCSV(
       final Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc,
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -185,7 +185,7 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -203,7 +203,7 @@ public final class CursorIterableRangeTest {
   }
 
   private void testCSV(
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -244,7 +244,7 @@ public final class CursorIterableRangeTest {
 
   private void testCSV(
       final Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc,
-      final BiConsumer<Env, Dbi> dbPopulator,
+      final BiConsumer<Env, MemorySegmentDbi> dbPopulator,
       final DbiFlagSet dbiFlags,
       final String keyType,
       final String startKey,
@@ -264,7 +264,7 @@ public final class CursorIterableRangeTest {
 
         final DbiBuilder.Stage2 builderStage2 = env.dbiBuilder().name(DB_1);
         final DbiBuilder.Stage3 builderStage3 = comparatorFunc.apply(builderStage2);
-        final Dbi dbi = builderStage3.flags(dbiFlags).open();
+        final MemorySegmentDbi dbi = builderStage3.flags(dbiFlags).open();
 
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {
@@ -272,9 +272,10 @@ public final class CursorIterableRangeTest {
           MemorySegment start = parseKey(startKey, keyLen, byteOrder);
           MemorySegment stop = parseKey(stopKey, keyLen, byteOrder);
 
-          final KeyRange keyRange = new KeyRange(keyRangeType, start, stop);
+          final MemorySegmentKeyRange keyRange =
+              new MemorySegmentKeyRange(keyRangeType, start, stop);
           try (Txn txn = env.txnRead();
-              CursorIterable c = dbi.iterate(txn, keyRange)) {
+              MemorySegmentCursorIterable c = dbi.iterate(txn, keyRange)) {
             for (final MemorySegmentKeyVal kv : c) {
               final long key = getLong(kv.key(), byteOrder);
               final long val = getLong(kv.val(), ByteOrder.BIG_ENDIAN);
@@ -322,7 +323,7 @@ public final class CursorIterableRangeTest {
     }
   }
 
-  private BiConsumer<Env, Dbi> createBasicDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createBasicDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -337,7 +338,7 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createMultiDBPopulator(final int copies) {
+  private BiConsumer<Env, MemorySegmentDbi> createMultiDBPopulator(final int copies) {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -354,7 +355,7 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createMultiIntegerDBPopulator(final int copies) {
+  private BiConsumer<Env, MemorySegmentDbi> createMultiIntegerDBPopulator(final int copies) {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -371,7 +372,7 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createMultiLongDBPopulator(final int copies) {
+  private BiConsumer<Env, MemorySegmentDbi> createMultiLongDBPopulator(final int copies) {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -388,7 +389,7 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createIntegerDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createIntegerDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);
@@ -402,7 +403,7 @@ public final class CursorIterableRangeTest {
     };
   }
 
-  private BiConsumer<Env, Dbi> createLongDBPopulator() {
+  private BiConsumer<Env, MemorySegmentDbi> createLongDBPopulator() {
     return (env, dbi) -> {
       try (Txn txn = env.txnWrite()) {
         final Cursor c = dbi.openCursor(txn);

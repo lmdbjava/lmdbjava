@@ -64,7 +64,7 @@ public final class CursorParamTest {
             .flags(MDB_NOSUBDIR)
             .open(tmp.resolve("db"))) {
       assertThat(env.dbiNames()).isEmpty();
-      final Dbi db =
+      final MemorySegmentDbi db =
           env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
       assertThat(env.dbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
       try (Txn txn = env.txnWrite();
