@@ -133,6 +133,40 @@ public final class CallbackComparatorTest {
   }
 
   @Test
+  void unnamedReopenKeepsTheCallbackOrder() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setMaxDbs(1)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      env.createDbi().withoutDbName().withCallbackComparator(f -> NATURAL.reversed()).open();
+      // Opening the unnamed database again makes LMDB reset its comparator
+      final Dbi again = env.createDbi().withoutDbName().withDefaultComparator().open();
+      for (int i = 1; i <= 5; i++) {
+        again.put(bb(i), bb(i));
+      }
+      final List<Integer> all = new ArrayList<>();
+      final List<Integer> range = new ArrayList<>();
+      try (Txn txn = env.txnRead()) {
+        try (CursorIterable it = again.iterate(txn)) {
+          for (final CursorIterable.KeyVal kv : it) {
+            all.add(getInt(kv.key()));
+          }
+        }
+        try (CursorIterable it = again.iterate(txn, KeyRange.closed(bb(4), bb(2)))) {
+          for (final CursorIterable.KeyVal kv : it) {
+            range.add(getInt(kv.key()));
+          }
+        }
+      }
+      assertThat(all).containsExactly(5, 4, 3, 2, 1);
+      assertThat(range).containsExactly(4, 3, 2);
+    }
+  }
+
+  @Test
   void throwingCallbackAbortsItsTxn() {
     try (TempDir tempDir = new TempDir();
         Env env =

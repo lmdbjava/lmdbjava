@@ -129,6 +129,12 @@ public final class Env implements AutoCloseable {
     return callback == null ? null : callback.order();
   }
 
+  /** The upcall LMDB was given as a database's callback comparator, or null if it has none. */
+  MemorySegment callbackUpcall(final int dbi) {
+    final Callback callback = comparators.get(dbi);
+    return callback == null ? null : callback.upcall();
+  }
+
   void releaseComparator(final int dbi) {
     comparators.remove(dbi);
   }

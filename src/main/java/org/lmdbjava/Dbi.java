@@ -103,6 +103,10 @@ public final class Dbi {
     // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
     // keys are in its order and ranges must be checked in it too
     final Comparator<MemorySegment> inherited = nativeCb ? null : env.callbackOrder(ptr);
+    if (inherited != null && name == null) {
+      // Opening the unnamed DB resets its comparator, so restore the callback LMDB had
+      checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, env.callbackUpcall(ptr)));
+    }
     if (inherited != null) {
       this.comparator = inherited;
     } else {
