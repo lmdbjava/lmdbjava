@@ -241,6 +241,69 @@ class DbiBuilderTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  public void intKeysDefaultComparator() {
+    final IntDbi dbi =
+        env.dbiBuilder()
+            .name("ints")
+            .intKeys()
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE)
+            .open();
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, 42, bb("forty two"));
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      assertThat(getString(dbi.get(txn, 42))).isEqualTo("forty two");
+      assertThat(dbi.listFlags(txn)).contains(DbiFlags.MDB_INTEGERKEY);
+    }
+  }
+
+  @Test
+  public void intKeysNativeComparator() {
+    final IntDbi dbi =
+        env.dbiBuilder()
+            .name("ints")
+            .intKeys()
+            .nativeComparator()
+            .flags(DbiFlags.MDB_CREATE)
+            .open();
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, 42, bb("forty two"));
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      assertThat(getString(dbi.get(txn, 42))).isEqualTo("forty two");
+    }
+  }
+
+  @Test
+  public void intKeysRejectsIntegerKeyFlag() {
+    assertThatThrownBy(
+            () ->
+                env.dbiBuilder()
+                    .name("ints")
+                    .intKeys()
+                    .defaultComparator()
+                    .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  public void intKeysRejectsReverseKeyFlag() {
+    assertThatThrownBy(
+            () ->
+                env.dbiBuilder()
+                    .name("ints")
+                    .intKeys()
+                    .defaultComparator()
+                    .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_REVERSEKEY))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   private void assertPutAndGet(MemorySegmentDbi dbi) {
     try (Txn writeTxn = env.txnWrite()) {
       dbi.put(writeTxn, bb(123), bb(123_000));

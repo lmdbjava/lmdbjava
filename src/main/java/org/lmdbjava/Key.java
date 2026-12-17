@@ -15,6 +15,7 @@
  */
 package org.lmdbjava;
 
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
 
@@ -29,6 +30,8 @@ final class Key {
   private final MemorySegment ptrKey = Arena.ofAuto().allocate(MDB_VAL_STRUCT_SIZE, Long.BYTES);
   // Allocated on first use: most Keys hold a range bound of the usual MemorySegment form.
   private MemorySegment keyLong;
+  // Allocated on first use, for an IntKeyRange bound.
+  private MemorySegment keyInt;
 
   void keyIn(final MemorySegment key) {
     if (key.isNative()) {
@@ -51,6 +54,20 @@ final class Key {
     keyLong.set(JAVA_LONG_UNALIGNED, 0, key);
     Segments.point(keyLong, ptrKey);
     keyMemory = keyLong;
+  }
+
+  /**
+   * Points this key at a native-order int key, for {@link DbiFlags#MDB_INTEGERKEY}.
+   *
+   * @param key the key
+   */
+  void keyIn(final int key) {
+    if (keyInt == null) {
+      keyInt = Arena.ofAuto().allocate(JAVA_INT_UNALIGNED);
+    }
+    keyInt.set(JAVA_INT_UNALIGNED, 0, key);
+    Segments.point(keyInt, ptrKey);
+    keyMemory = keyInt;
   }
 
   MemorySegment pointer() {

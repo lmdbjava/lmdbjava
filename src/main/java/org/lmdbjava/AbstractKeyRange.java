@@ -18,7 +18,7 @@ package org.lmdbjava;
 import static java.util.Objects.requireNonNull;
 
 abstract sealed class AbstractKeyRange implements KeyRange
-    permits MemorySegmentKeyRange, LongKeyRange {
+    permits MemorySegmentKeyRange, LongKeyRange, IntKeyRange {
 
   private final KeyRangeType type;
   private final int addressThreshold;

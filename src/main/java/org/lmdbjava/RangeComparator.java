@@ -19,6 +19,7 @@ package org.lmdbjava;
 sealed interface RangeComparator
     permits AbstractCursorIterable.JavaRangeComparator,
         AbstractCursorIterable.LongRangeComparator,
+        AbstractCursorIterable.IntRangeComparator,
         AbstractCursorIterable.LmdbRangeComparator {
 
   /**

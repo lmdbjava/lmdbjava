@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static java.lang.ThreadLocal.withInitial;
+import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
@@ -43,6 +44,7 @@ final class MdbVal implements AutoCloseable {
   private final MemorySegment ptrHandle;
   private final MemorySegment ptrKey;
   private final MemorySegment ptrKeyLong;
+  private final MemorySegment ptrKeyInt;
   private final MemorySegment ptrVal;
   private MemorySegment valScratch = MemorySegment.NULL;
 
@@ -54,6 +56,8 @@ final class MdbVal implements AutoCloseable {
     ptrHandle = block.asSlice(MDB_VAL_STRUCT_SIZE * 3, Long.BYTES);
     // Spare room in the same block, so a long key costs no extra allocation.
     ptrKeyLong = block.asSlice(MDB_VAL_STRUCT_SIZE * 3 + Long.BYTES, Long.BYTES);
+    // The first half of the long key's own spare room, for an int key.
+    ptrKeyInt = ptrKeyLong.asSlice(0, Integer.BYTES);
     clearPointers();
   }
 
@@ -135,6 +139,32 @@ final class MdbVal implements AutoCloseable {
           "Key is " + keySegment.byteSize() + " bytes, not a long (" + Long.BYTES + " bytes)");
     }
     return keySegment.get(JAVA_LONG_UNALIGNED, 0);
+  }
+
+  /**
+   * Points the key {@code MDB_val} at a native-order int key, written into this instance's own
+   * scratch, for {@link DbiFlags#MDB_INTEGERKEY}. Nothing is allocated.
+   *
+   * @param key the key
+   */
+  void keyIn(final int key) {
+    ptrKeyInt.set(JAVA_INT_UNALIGNED, 0, key);
+    Segments.point(ptrKeyInt, ptrKey);
+  }
+
+  /**
+   * Reads the key {@code MDB_val} back as a native-order int, from wherever LMDB last left it.
+   *
+   * @return the key
+   * @throws IllegalStateException if it is not exactly {@link Integer#BYTES} long
+   */
+  int keyOutInt() {
+    final MemorySegment keySegment = Segments.out(ptrKey);
+    if (keySegment.byteSize() != Integer.BYTES) {
+      throw new IllegalStateException(
+          "Key is " + keySegment.byteSize() + " bytes, not an int (" + Integer.BYTES + " bytes)");
+    }
+    return keySegment.get(JAVA_INT_UNALIGNED, 0);
   }
 
   /**

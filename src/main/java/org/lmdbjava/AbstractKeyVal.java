@@ -20,7 +20,8 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 import java.lang.foreign.MemorySegment;
 
 /** Shared state and {@link #val()} behaviour for every {@link KeyVal} implementation. */
-abstract sealed class AbstractKeyVal implements KeyVal permits MemorySegmentKeyVal, LongKeyVal {
+abstract sealed class AbstractKeyVal implements KeyVal
+    permits MemorySegmentKeyVal, LongKeyVal, IntKeyVal {
 
   final Cursor cursor;
   final MemorySegment ptrKey;

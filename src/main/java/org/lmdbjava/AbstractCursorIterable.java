@@ -32,7 +32,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 
 abstract sealed class AbstractCursorIterable implements CursorIterable
-    permits MemorySegmentCursorIterable, LongCursorIterable {
+    permits MemorySegmentCursorIterable, LongCursorIterable, IntCursorIterable {
 
   private static final int FIRST = SeekOp.MDB_FIRST.code();
   private static final int LAST = SeekOp.MDB_LAST.code();
@@ -127,6 +127,13 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
         return new LongRangeComparator(c, longRange);
       }
       return new LmdbRangeComparator(txn, dbi, c, longRange);
+    }
+    if (range instanceof final IntKeyRange intRange) {
+      if (dbi.integerKeyOrder()) {
+        // As above, but for an unsigned int range/key order.
+        return new IntRangeComparator(c, intRange);
+      }
+      return new LmdbRangeComparator(txn, dbi, c, intRange);
     }
     final MemorySegmentKeyRange segmentRange = (MemorySegmentKeyRange) range;
     if (comparator != null) {
@@ -319,6 +326,28 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
       return found;
     }
 
+    private boolean seekRangeInt(final int key) {
+      if (SHOULD_CHECK) {
+        cursor.checkUsable();
+      }
+      cursor.keyVal().keyIn(key);
+      final boolean found =
+          found(LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, SET_RANGE));
+      reachabilityFence(cursor);
+      return found;
+    }
+
+    /** Seeks to the range's start key, whichever concrete {@link AbstractKeyRange} this is. */
+    private boolean seekToStart() {
+      if (range instanceof final LongKeyRange longRange) {
+        return seekRangeLong(longRange.startLong());
+      }
+      if (range instanceof final IntKeyRange intRange) {
+        return seekRangeInt(intRange.startInt());
+      }
+      return seekRange(((MemorySegmentKeyRange) range).start());
+    }
+
     private boolean position() {
       if (!type.isStartKeyRequired()) {
         return forward ? moveFirst() : moveLast();
@@ -351,10 +380,7 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
     }
 
     private boolean positionForward() {
-      boolean found =
-          range instanceof final LongKeyRange longRange
-              ? seekRangeLong(longRange.startLong())
-              : seekRange(((MemorySegmentKeyRange) range).start());
+      boolean found = seekToStart();
       if (!type.isStartKeyInclusive()) {
         // A Java comparator may treat several LMDB keys as equal to the start key, so skip
         // whole keys until one compares after it
@@ -366,10 +392,7 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
     }
 
     private boolean positionBackward() {
-      boolean found =
-          range instanceof final LongKeyRange longRange
-              ? seekRangeLong(longRange.startLong())
-              : seekRange(((MemorySegmentKeyRange) range).start());
+      boolean found = seekToStart();
       if (!found) {
         found = moveLast();
       } else if (type.isStartKeyInclusive()) {
@@ -428,10 +451,14 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
       // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
       // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
       // values.
-      boolean found =
-          range instanceof final LongKeyRange longRange
-              ? c.get(longRange.stopLong(), GetOp.MDB_SET_RANGE)
-              : c.get(((MemorySegmentKeyRange) range).stop(), GetOp.MDB_SET_RANGE);
+      boolean found;
+      if (range instanceof final LongKeyRange longRange) {
+        found = c.get(longRange.stopLong(), GetOp.MDB_SET_RANGE);
+      } else if (range instanceof final IntKeyRange intRange) {
+        found = c.get(intRange.stopInt(), GetOp.MDB_SET_RANGE);
+      } else {
+        found = c.get(((MemorySegmentKeyRange) range).stop(), GetOp.MDB_SET_RANGE);
+      }
       if (!forward && !found) {
         found = c.last();
       }
@@ -531,6 +558,10 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
           cursor.keyAsLong();
           return true;
         }
+        if (range instanceof IntKeyRange) {
+          cursor.keyAsInt();
+          return true;
+        }
         // Prefix ranges have no stop key: they end at the first key without the prefix.
         return !prefixRange
             || Segments.startsWithInPlace(entry.ptrKey, ((MemorySegmentKeyRange) range).start());
@@ -604,6 +635,35 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
   }
 
   /**
+   * Compares a range's native-order int bounds directly against the cursor's current key, read as
+   * an int, with no segment materialized for either side. Only used when LMDB's actual key order
+   * for the database is the unsigned long/int order {@link DbiFlags#MDB_INTEGERKEY} gives it; see
+   * {@link AbstractDbi#integerKeyOrder()}.
+   */
+  static final class IntRangeComparator implements RangeComparator {
+
+    private final MdbVal keyVal;
+    private final int start;
+    private final int stop;
+
+    IntRangeComparator(final Cursor cursor, final IntKeyRange range) {
+      this.keyVal = cursor.keyVal();
+      this.start = range.startInt();
+      this.stop = range.stopInt();
+    }
+
+    @Override
+    public int compareToStartKey() {
+      return Integer.compareUnsigned(keyVal.keyOutInt(), start);
+    }
+
+    @Override
+    public int compareToStopKey() {
+      return Integer.compareUnsigned(keyVal.keyOutInt(), stop);
+    }
+  }
+
+  /**
    * Calls down to mdb_cmp to make use of the comparator that LMDB uses for insertion order. Has a
    * very slight overhead as compared to {@link JavaRangeComparator}.
    */
@@ -632,6 +692,9 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
       if (range instanceof final LongKeyRange longRange) {
         startKey = createKeyLong(longRange.startLong());
         stopKey = createKeyLong(longRange.stopLong());
+      } else if (range instanceof final IntKeyRange intRange) {
+        startKey = createKeyInt(intRange.startInt());
+        stopKey = createKeyInt(intRange.stopInt());
       } else {
         final MemorySegmentKeyRange segmentRange = (MemorySegmentKeyRange) range;
         // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
@@ -670,6 +733,12 @@ abstract sealed class AbstractCursorIterable implements CursorIterable
     }
 
     private Key createKeyLong(final long value) {
+      final Key key = new Key();
+      key.keyIn(value);
+      return key;
+    }
+
+    private Key createKeyInt(final int value) {
       final Key key = new Key();
       key.keyIn(value);
       return key;
