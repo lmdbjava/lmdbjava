@@ -39,6 +39,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -82,6 +83,11 @@ public final class Env implements AutoCloseable {
   // environment, so their segments never outlive the memory map they point into.
   private volatile Arena sharedScope = SHOULD_CHECK ? Arena.ofShared() : null;
   private final Map<Integer, Callback> comparators = new ConcurrentHashMap<>();
+  // Named database slots LMDB keeps for the whole Env, as their opening transaction committed
+  private final Set<Integer> openSlots = ConcurrentHashMap.newKeySet();
+  // Named database slots opened by each open transaction, by its pointer, which LMDB frees unless
+  // the transaction commits. Kept here rather than in Txn, as few transactions open a database.
+  private final Map<Long, List<Integer>> newSlots = new ConcurrentHashMap<>();
   private final int maxKeySize;
   private final boolean noSubDir;
   private final MemorySegment ptr;
@@ -135,6 +141,36 @@ public final class Env implements AutoCloseable {
   }
 
   void releaseComparator(final int dbi) {
+    comparators.remove(dbi);
+  }
+
+  boolean isSlotOpen(final int dbi) {
+    return openSlots.contains(dbi);
+  }
+
+  boolean hasNewSlots() {
+    return !newSlots.isEmpty();
+  }
+
+  List<Integer> newSlots(final long txn) {
+    return newSlots.get(txn);
+  }
+
+  void addNewSlots(final long txn, final List<Integer> dbis) {
+    newSlots.computeIfAbsent(txn, t -> new ArrayList<>()).addAll(dbis);
+  }
+
+  List<Integer> takeNewSlots(final long txn) {
+    return newSlots.remove(txn);
+  }
+
+  void slotsCommitted(final List<Integer> dbis) {
+    openSlots.addAll(dbis);
+  }
+
+  /** LMDB has freed a named database's slot, so the next database opened may reuse it. */
+  void slotFreed(final int dbi) {
+    openSlots.remove(dbi);
     comparators.remove(dbi);
   }
 

@@ -124,6 +124,102 @@ public final class CallbackComparatorTest {
   }
 
   @Test
+  void abortedOpenOrderNotInheritedBySlotReuse() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(1)
+                .flags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      try (Txn txn = env.txnWrite()) {
+        env.dbiBuilder()
+            .name("reversed")
+            .callbackComparator(f -> NATURAL.reversed())
+            .txn(txn)
+            .flags(MDB_CREATE)
+            .open();
+        // LMDB frees a slot opened in a transaction that does not commit
+        txn.abort();
+      }
+      final Dbi natural =
+          env.dbiBuilder().name("natural").defaultComparator().flags(MDB_CREATE).open();
+      assertThat(rangeOf(env, natural)).containsExactly(2, 3, 4);
+    }
+  }
+
+  @Test
+  void childOpenFreedWhenItsParentAborts() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(1)
+                .flags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      try (Txn parent = env.txnWrite()) {
+        try (Txn child = env.txn(parent)) {
+          env.dbiBuilder()
+              .name("reversed")
+              .callbackComparator(f -> NATURAL.reversed())
+              .txn(child)
+              .flags(MDB_CREATE)
+              .open();
+          child.commit();
+        }
+        parent.abort();
+      }
+      final Dbi natural =
+          env.dbiBuilder().name("natural").defaultComparator().flags(MDB_CREATE).open();
+      assertThat(rangeOf(env, natural)).containsExactly(2, 3, 4);
+    }
+  }
+
+  @Test
+  void abortedReopenOfAnOpenDbiKeepsItsNewOrder() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(1)
+                .flags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
+      try (Txn txn = env.txnWrite()) {
+        env.dbiBuilder().name("db").callbackComparator(f -> NATURAL.reversed()).txn(txn).open();
+        // The slot was already open, so LMDB keeps it and the comparator just set
+        txn.abort();
+      }
+      final Dbi again = env.dbiBuilder().name("db").defaultComparator().open();
+      assertThat(rangeOf(env, again)).containsExactly(4, 3, 2);
+    }
+  }
+
+  /** Puts keys 1 to 5 and returns those a closed range from 4 down to 2, or 2 up to 4, finds. */
+  private static List<Integer> rangeOf(final Env env, final Dbi db) {
+    for (int i = 1; i <= 5; i++) {
+      db.put(bb(i), bb(i));
+    }
+    final List<Integer> found = new ArrayList<>();
+    try (Txn txn = env.txnRead()) {
+      final boolean reversed;
+      try (CursorIterable it = db.iterate(txn)) {
+        reversed = getInt(it.iterator().next().key()) == 5;
+      }
+      final KeyRange range =
+          reversed
+              ? KeyRange.builder().startInclusive(bb(4)).stopInclusive(bb(2)).build()
+              : KeyRange.builder().startInclusive(bb(2)).stopInclusive(bb(4)).build();
+      try (CursorIterable it = db.iterate(txn, range)) {
+        for (final CursorIterable.KeyVal kv : it) {
+          found.add(getInt(kv.key()));
+        }
+      }
+    }
+    return found;
+  }
+
+  @Test
   void unnamedReopenKeepsTheCallbackOrder() {
     try (TempDir tempDir = new TempDir();
         Env env =

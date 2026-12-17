@@ -28,6 +28,8 @@ import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -110,8 +112,10 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     checkReady();
+    final List<Integer> opened = takeNewSlots();
     end();
     LIB.mdb_txn_abort(ptr);
+    slotsFreed(opened);
     release();
     throwComparatorFailure(Dbi.takeComparatorFailure());
   }
@@ -129,8 +133,10 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     if (state == READY || state == RESET) {
+      final List<Integer> opened = takeNewSlots();
       end();
       LIB.mdb_txn_abort(ptr);
+      slotsFreed(opened);
     }
     keyVal.close();
     state = RELEASED;
@@ -150,16 +156,67 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     final Throwable comparatorFailure = Dbi.takeComparatorFailure();
+    final List<Integer> opened = takeNewSlots();
     end();
     if (comparatorFailure != null) {
       LIB.mdb_txn_abort(ptr);
+      slotsFreed(opened);
       release();
       throwComparatorFailure(comparatorFailure);
     }
     try {
-      checkRc(LIB.mdb_txn_commit(ptr));
+      final int rc = LIB.mdb_txn_commit(ptr);
+      if (rc != 0) {
+        // LMDB aborts a transaction whose commit fails
+        slotsFreed(opened);
+      } else if (opened != null) {
+        if (parent == null) {
+          env.slotsCommitted(opened);
+        } else {
+          parent.adoptSlots(opened);
+        }
+      }
+      checkRc(rc);
     } finally {
       release();
+    }
+  }
+
+  void slotOpened(final int dbi) {
+    for (Txn txn = this; txn != null; txn = txn.parent) {
+      final List<Integer> opened = env.newSlots(txn.ptr);
+      if (opened != null && opened.contains(dbi)) {
+        return;
+      }
+    }
+    env.addNewSlots(ptr, List.of(dbi));
+  }
+
+  private void adoptSlots(final List<Integer> dbis) {
+    env.addNewSlots(ptr, dbis);
+  }
+
+  /** The slots this transaction and any open child opened, which end with it. */
+  private List<Integer> takeNewSlots() {
+    if (!env.hasNewSlots()) {
+      return null;
+    }
+    List<Integer> opened = null;
+    for (Txn txn = this; txn != null; txn = txn.child) {
+      final List<Integer> slots = env.takeNewSlots(txn.ptr);
+      if (slots != null) {
+        if (opened == null) {
+          opened = new ArrayList<>();
+        }
+        opened.addAll(slots);
+      }
+    }
+    return opened;
+  }
+
+  private void slotsFreed(final List<Integer> dbis) {
+    if (dbis != null) {
+      dbis.forEach(env::slotFreed);
     }
   }
 
@@ -259,7 +316,9 @@ public final class Txn implements AutoCloseable {
     for (Cursor cursor = cursors; cursor != null; cursor = cursor.nextInTxn) {
       cursor.requireRenew();
     }
+    final List<Integer> opened = takeNewSlots();
     LIB.mdb_txn_reset(ptr);
+    slotsFreed(opened);
   }
 
   /** The value of the last {@link Dbi#get}, which {@link Dbi#get} returns. */

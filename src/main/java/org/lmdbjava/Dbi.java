@@ -97,6 +97,9 @@ public final class Dbi {
       checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, this.dbiFlagSet.mask(), dbiPtr));
       ptr = dbiPtr.get(JAVA_INT, 0);
     }
+    if (name != null && !env.isSlotOpen(ptr)) {
+      txn.slotOpened(ptr);
+    }
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     final List<DbiFlags> storedFlags = storedFlags(txn);
@@ -203,7 +206,7 @@ public final class Dbi {
     LIB.mdb_dbi_close(env.pointer(), ptr);
     // LMDB never closes the unnamed DB, so it keeps calling its comparator
     if (name != null) {
-      env.releaseComparator(ptr);
+      env.slotFreed(ptr);
     }
   }
 
@@ -305,7 +308,7 @@ public final class Dbi {
     checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
     // Deleting closes the handle, and LMDB never deletes the unnamed DB
     if (delete && name != null) {
-      env.releaseComparator(ptr);
+      env.slotFreed(ptr);
     }
   }
 
