@@ -444,9 +444,9 @@ public final class EnvTest {
       assertThat(info.numReaders).isEqualTo(0);
       assertThat(info.toString()).contains("maxReaders=");
       if (LMDB_1) {
-        assertThat(env.getMaxKeySize()).isGreaterThan(511);
+        assertThat(env.maxKeySize()).isGreaterThan(511);
       } else {
-        assertThat(env.getMaxKeySize()).isEqualTo(511);
+        assertThat(env.maxKeySize()).isEqualTo(511);
       }
     }
   }
@@ -597,12 +597,12 @@ public final class EnvTest {
       db.put(bb("def"), allocateDirect(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
-      final List<byte[]> dbiNamesBytes = env.getDbiNames();
+      final List<byte[]> dbiNamesBytes = env.dbiNames();
       assertThat(dbiNamesBytes).hasSize(2);
       assertThat(dbiNamesBytes.get(0)).isEqualTo("abc".getBytes(Env.DEFAULT_NAME_CHARSET));
       assertThat(dbiNamesBytes.get(1)).isEqualTo("def".getBytes(Env.DEFAULT_NAME_CHARSET));
 
-      final List<String> dbiNames = env.getDbiNames(Env.DEFAULT_NAME_CHARSET);
+      final List<String> dbiNames = env.dbiNames(Env.DEFAULT_NAME_CHARSET);
       assertThat(dbiNames).hasSize(2);
       assertThat(dbiNames.get(0)).isEqualTo("abc");
       assertThat(dbiNames.get(1)).isEqualTo("def");
@@ -621,7 +621,7 @@ public final class EnvTest {
       db.put(bb("def"), allocateDirect(1));
 
       // As this is the unnamed database it returns all keys in the unnamed db
-      final List<byte[]> dbiNames = env.getDbiNames();
+      final List<byte[]> dbiNames = env.dbiNames();
       assertThat(dbiNames).hasSize(2);
       assertThat(dbiNames.get(0)).isEqualTo("abc".getBytes(Env.DEFAULT_NAME_CHARSET));
       assertThat(dbiNames.get(1)).isEqualTo("def".getBytes(Env.DEFAULT_NAME_CHARSET));
@@ -644,8 +644,8 @@ public final class EnvTest {
             .open(file)) {
       env.sync(true);
       assertThat(Files.isRegularFile(file)).isTrue();
-      assertThat(env.getEnvFlagSet().getFlags())
-          .containsExactlyInAnyOrderElementsOf(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS).getFlags());
+      assertThat(env.getEnvFlagSet().flags())
+          .containsExactlyInAnyOrderElementsOf(EnvFlagSet.of(MDB_NOSUBDIR, MDB_NOTLS).flags());
     }
   }
 
@@ -661,7 +661,7 @@ public final class EnvTest {
             .flags(EnvFlagSet.of(Collections.emptySet())) // Clears them
             .open(dir)) {
       env.sync(true);
-      assertThat(env.getEnvFlagSet().getFlags()).isEmpty();
+      assertThat(env.getEnvFlagSet().flags()).isEmpty();
       assertThat(Files.isDirectory(dir));
     }
   }

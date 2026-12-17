@@ -97,7 +97,7 @@ public final class Dbi<T> {
     this.proxy = proxy;
     this.dbiFlagSet = dbiFlagSet;
     final Pointer dbiSlot = allocateDirect(RUNTIME, ADDRESS);
-    checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.getMask(), dbiSlot));
+    checkRc(LIB.mdb_dbi_open(txn.pointer(), name, this.dbiFlagSet.mask(), dbiSlot));
     handle = dbiSlot.getInt(0);
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
@@ -307,8 +307,19 @@ public final class Dbi<T> {
    *
    * @return The name (it maybe null)
    */
-  public byte[] getName() {
+  public byte[] name() {
     return name == null ? null : Arrays.copyOf(name, name.length);
+  }
+
+  /**
+   * Obtains the name of this database.
+   *
+   * @return The name (it maybe null)
+   * @deprecated use {@link #name()}
+   */
+  @Deprecated
+  public byte[] getName() {
+    return name();
   }
 
   /**
@@ -326,8 +337,8 @@ public final class Dbi<T> {
    *
    * @return The name of this database, using the {@link Env#DEFAULT_NAME_CHARSET} {@link Charset}.
    */
-  public String getNameAsString() {
-    return getNameAsString(Env.DEFAULT_NAME_CHARSET);
+  public String nameAsString() {
+    return nameAsString(Env.DEFAULT_NAME_CHARSET);
   }
 
   /**
@@ -339,7 +350,7 @@ public final class Dbi<T> {
    *     returned.
    * @throws RuntimeException if the name can't be decoded.
    */
-  public String getNameAsString(final Charset charset) {
+  public String nameAsString(final Charset charset) {
     return getNameAsString(this.name, charset);
   }
 
@@ -622,11 +633,7 @@ public final class Dbi<T> {
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =
         LIB.mdb_put(
-            txn.pointer(),
-            handle,
-            txn.kv().pointerKey(),
-            txn.kv().pointerVal(),
-            putFlagSet.getMask());
+            txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal(), putFlagSet.mask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         txn.kv().valOut(); // marked as in,out in LMDB C docs
@@ -668,7 +675,7 @@ public final class Dbi<T> {
     }
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer transientVal = txn.kv().valIn(size);
-    final int flags = mask(op) | MDB_RESERVE.getMask();
+    final int flags = mask(op) | MDB_RESERVE.mask();
     checkRc(
         LIB.mdb_put(txn.pointer(), handle, txn.kv().pointerKey(), txn.kv().pointerVal(), flags));
     txn.kv().valOut(); // marked as in,out in LMDB C docs
@@ -712,7 +719,7 @@ public final class Dbi<T> {
   public String toString() {
     String name;
     try {
-      name = getNameAsString();
+      name = nameAsString();
     } catch (Exception e) {
       name = "?";
     }

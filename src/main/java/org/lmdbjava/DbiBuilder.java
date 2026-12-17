@@ -252,7 +252,7 @@ public final class DbiBuilder<T> {
     public Stage3<T> flags(final DbiFlagSet dbiFlagSet) {
       flagSetBuilder.clear();
       if (dbiFlagSet != null) {
-        this.flagSetBuilder.setFlags(dbiFlagSet.getFlags());
+        this.flagSetBuilder.setFlags(dbiFlagSet.flags());
       }
       return this;
     }

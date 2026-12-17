@@ -27,6 +27,10 @@ The builder provides `filePermissions(int)`, which replaces the `mode` argument 
 
 LMDB has always required every transaction to be closed before its environment. This release detects and enforces more of that requirement, and `Env.close()` now throws `Env.EnvInUseException` if transactions are still open. Using try-with-resources for each `Txn` is the simplest way to close them in time. The check is skipped when the `lmdbjava.disable.checks` system property is set to `true`.
 
+## Accessor names
+
+Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()` and `MaskedFlag.getMask()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()` and `mask()`. Boolean queries keep `isX`.
+
 ## Opening a `Dbi`
 
 All `Env.openDbi(...)` methods are deprecated. Open a `Dbi` with the builder returned by `Env.dbiBuilder()`.

@@ -88,7 +88,7 @@ public final class TxnTest {
             () -> {
               final Dbi<ByteBuffer> dbi =
                   env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
-              final ByteBuffer key = allocateDirect(env.getMaxKeySize() + 1);
+              final ByteBuffer key = allocateDirect(env.maxKeySize() + 1);
               key.limit(key.capacity());
               dbi.put(key, bb(2));
             })
@@ -100,7 +100,7 @@ public final class TxnTest {
     final Dbi<ByteBuffer> db =
         env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
-    final ByteBuffer key = allocateDirect(env.getMaxKeySize());
+    final ByteBuffer key = allocateDirect(env.maxKeySize());
     key.put("cherry".getBytes(UTF_8)).flip();
     db.put(key, bb(1));
 
@@ -113,10 +113,10 @@ public final class TxnTest {
     db.put(key, bb(2));
 
     try (Txn<ByteBuffer> txn = env.txnRead()) {
-      final ByteBuffer start = allocateDirect(env.getMaxKeySize());
+      final ByteBuffer start = allocateDirect(env.maxKeySize());
       start.put("a".getBytes(UTF_8)).flip();
 
-      final ByteBuffer end = allocateDirect(env.getMaxKeySize());
+      final ByteBuffer end = allocateDirect(env.maxKeySize());
       end.put("z".getBytes(UTF_8)).flip();
 
       final List<String> keysFound = new ArrayList<>();
@@ -197,13 +197,13 @@ public final class TxnTest {
     final AtomicLong txId2 = new AtomicLong();
 
     try (Txn<ByteBuffer> tx1 = env.txnRead()) {
-      txId1.set(tx1.getId());
+      txId1.set(tx1.id());
     }
 
     db.put(bb(1), bb(2));
 
     try (Txn<ByteBuffer> tx2 = env.txnRead()) {
-      txId2.set(tx2.getId());
+      txId2.set(tx2.id());
     }
     // should not see the same snapshot
     assertThat(txId1.get()).isNotEqualTo(txId2.get());
@@ -346,8 +346,8 @@ public final class TxnTest {
   public void txParent() {
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
         Txn<ByteBuffer> txChild = env.txn(txRoot)) {
-      assertThat(txRoot.getParent()).isNull();
-      assertThat(txChild.getParent()).isEqualTo(txRoot);
+      assertThat(txRoot.parent()).isNull();
+      assertThat(txChild.parent()).isEqualTo(txRoot);
     }
   }
 
@@ -355,7 +355,7 @@ public final class TxnTest {
   public void txParent2() {
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
         Txn<ByteBuffer> txChild = env.txn(txRoot, (TxnFlags) null)) {
-      assertThat(txChild.getParent()).isEqualTo(txRoot);
+      assertThat(txChild.parent()).isEqualTo(txRoot);
       assertThat(txChild.isReadOnly()).isFalse();
     }
   }
@@ -364,8 +364,8 @@ public final class TxnTest {
   public void txParent3() {
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
         Txn<ByteBuffer> txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
-      assertThat(txRoot.getParent()).isNull();
-      assertThat(txChild.getParent()).isEqualTo(txRoot);
+      assertThat(txRoot.parent()).isNull();
+      assertThat(txChild.parent()).isEqualTo(txRoot);
     }
   }
 
@@ -408,7 +408,7 @@ public final class TxnTest {
               try (Txn<ByteBuffer> txRoot = env.txnWrite();
                   Txn<ByteBuffer> txChild = env.txn(txRoot)) {
                 env.close();
-                assertThat(txChild.getParent()).isEqualTo(txRoot);
+                assertThat(txChild.parent()).isEqualTo(txRoot);
               }
             })
         .isInstanceOf(EnvInUseException.class);
@@ -462,7 +462,7 @@ public final class TxnTest {
   void getIdRejectsEndedTxn() {
     final Txn<ByteBuffer> txn = env.txnRead();
     txn.commit();
-    assertThatThrownBy(txn::getId).isInstanceOf(NotReadyException.class);
+    assertThatThrownBy(txn::id).isInstanceOf(NotReadyException.class);
     txn.close();
   }
 
@@ -489,7 +489,7 @@ public final class TxnTest {
   @Test
   void txReadOnly() {
     try (Txn<ByteBuffer> txn = env.txnRead()) {
-      assertThat(txn.getParent()).isNull();
+      assertThat(txn.parent()).isNull();
       assertThat(txn.getState()).isEqualTo(READY);
       assertThat(txn.isReadOnly()).isTrue();
       txn.checkReady();
@@ -508,7 +508,7 @@ public final class TxnTest {
   @Test
   void txReadWrite() {
     final Txn<ByteBuffer> txn = env.txnWrite();
-    assertThat(txn.getParent()).isNull();
+    assertThat(txn.parent()).isNull();
     assertThat(txn.getState()).isEqualTo(READY);
     assertThat(txn.isReadOnly()).isFalse();
     txn.checkReady();

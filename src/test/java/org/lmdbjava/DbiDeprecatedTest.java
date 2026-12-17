@@ -294,7 +294,7 @@ public class DbiDeprecatedTest {
     final byte[] dbWorld = new byte[] {'w', 'o', 'r', 'l', 'd'};
     env.openDbi(dbHello, MDB_CREATE);
     env.openDbi(dbWorld, MDB_CREATE);
-    final List<byte[]> dbiNames = env.getDbiNames();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).hasSize(2);
     assertThat(dbiNames.get(0)).isEqualTo(dbHello);
     assertThat(dbiNames.get(1)).isEqualTo(dbWorld);
@@ -302,7 +302,7 @@ public class DbiDeprecatedTest {
 
   @Test
   void getNamesWhenEmpty() {
-    final List<byte[]> dbiNames = env.getDbiNames();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).isEmpty();
   }
 

@@ -31,12 +31,12 @@ public enum TxnFlags implements MaskedFlag, TxnFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<TxnFlags> getFlags() {
+  public Set<TxnFlags> flags() {
     return EnumSet.of(this);
   }
 

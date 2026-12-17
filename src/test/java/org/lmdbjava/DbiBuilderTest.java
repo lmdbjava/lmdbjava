@@ -58,9 +58,9 @@ class DbiBuilderTest {
   public void unnamed() {
     final Dbi<ByteBuffer> dbi =
         env.dbiBuilder().unnamed().defaultComparator().flags(DbiFlags.MDB_CREATE).open();
-    assertThat(dbi.getName()).isNull();
-    assertThat(dbi.getNameAsString()).isEmpty();
-    assertThat(env.getDbiNames()).isEmpty();
+    assertThat(dbi.name()).isNull();
+    assertThat(dbi.nameAsString()).isEmpty();
+    assertThat(env.dbiNames()).isEmpty();
     assertPutAndGet(dbi);
   }
 
@@ -71,10 +71,10 @@ class DbiBuilderTest {
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
-    assertThat(dbi.getNameAsString()).isEqualTo("foo");
-    assertThat(dbi.getNameAsString(StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(dbi.nameAsString()).isEqualTo("foo");
+    assertThat(dbi.nameAsString(StandardCharsets.UTF_8)).isEqualTo("foo");
   }
 
   @Test
@@ -88,10 +88,10 @@ class DbiBuilderTest {
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.US_ASCII)).isEqualTo("foo");
-    assertThat(dbi.getNameAsString()).isEqualTo("foo");
-    assertThat(dbi.getNameAsString(StandardCharsets.US_ASCII)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.US_ASCII)).isEqualTo("foo");
+    assertThat(dbi.nameAsString()).isEqualTo("foo");
+    assertThat(dbi.nameAsString(StandardCharsets.US_ASCII)).isEqualTo("foo");
   }
 
   @Test
@@ -100,7 +100,7 @@ class DbiBuilderTest {
         env.dbiBuilder().name("foo").nativeComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
-    assertThat(env.getDbiNames()).hasSize(1);
+    assertThat(env.dbiNames()).hasSize(1);
   }
 
   @Test
@@ -165,8 +165,8 @@ class DbiBuilderTest {
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
 
     TestUtils.doWithReadTxn(
         env,

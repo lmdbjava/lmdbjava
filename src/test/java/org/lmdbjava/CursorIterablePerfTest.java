@@ -113,7 +113,7 @@ class CursorIterablePerfTest {
           }
         }
 
-        final String dbName = db.getNameAsString(StandardCharsets.UTF_8);
+        final String dbName = db.nameAsString(StandardCharsets.UTF_8);
         final Instant start = Instant.now();
         try (Txn<ByteBuffer> txn = env.txnWrite()) {
           for (final Integer i : data) {
@@ -157,7 +157,7 @@ class CursorIterablePerfTest {
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
       for (final Dbi<ByteBuffer> db : dbs) {
-        final String dbName = db.getNameAsString();
+        final String dbName = db.nameAsString();
 
         final Instant start = Instant.now();
         int cnt = 0;

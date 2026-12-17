@@ -90,12 +90,12 @@ public enum DbiFlags implements MaskedFlag, DbiFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<DbiFlags> getFlags() {
+  public Set<DbiFlags> flags() {
     return EnumSet.of(this);
   }
 

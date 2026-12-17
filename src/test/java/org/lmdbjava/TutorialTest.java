@@ -101,7 +101,7 @@ public final class TutorialTest {
     // We want to store some data, so we will need a direct ByteBuffer.
     // Note that LMDB keys cannot exceed maxKeySize bytes (511 bytes by default).
     // Values can be larger.
-    final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
+    final ByteBuffer key = ByteBuffer.allocateDirect(env.maxKeySize());
     final ByteBuffer val = ByteBuffer.allocateDirect(700);
     key.put("greeting".getBytes(UTF_8)).flip();
     val.put("Hello world".getBytes(UTF_8)).flip();
@@ -148,7 +148,7 @@ public final class TutorialTest {
       final Env<ByteBuffer> env = createSimpleEnv(dir);
       final Dbi<ByteBuffer> db =
           env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
-      final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
+      final ByteBuffer key = ByteBuffer.allocateDirect(env.maxKeySize());
       final ByteBuffer val = ByteBuffer.allocateDirect(700);
 
       // Let's write and commit "key1" via a Txn. A Txn can include multiple Dbis.
@@ -225,7 +225,7 @@ public final class TutorialTest {
     final Env<ByteBuffer> env = createSimpleEnv(dir);
     final Dbi<ByteBuffer> db =
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
-    final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
+    final ByteBuffer key = ByteBuffer.allocateDirect(env.maxKeySize());
     final ByteBuffer val = ByteBuffer.allocateDirect(700);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
@@ -304,7 +304,7 @@ public final class TutorialTest {
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
-      final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
+      final ByteBuffer key = ByteBuffer.allocateDirect(env.maxKeySize());
       final ByteBuffer val = ByteBuffer.allocateDirect(700);
 
       // Insert some data. Note that ByteBuffer order defaults to Big Endian.
@@ -363,8 +363,8 @@ public final class TutorialTest {
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
 
     // Duplicate support requires both keys and values to be <= max key size.
-    final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
-    final ByteBuffer val = ByteBuffer.allocateDirect(env.getMaxKeySize());
+    final ByteBuffer key = ByteBuffer.allocateDirect(env.maxKeySize());
+    final ByteBuffer val = ByteBuffer.allocateDirect(env.maxKeySize());
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       final Cursor<ByteBuffer> c = db.openCursor(txn);
@@ -438,7 +438,7 @@ public final class TutorialTest {
     final Dbi<DirectBuffer> db =
         env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
-    final ByteBuffer keyBb = ByteBuffer.allocateDirect(env.getMaxKeySize());
+    final ByteBuffer keyBb = ByteBuffer.allocateDirect(env.maxKeySize());
     final MutableDirectBuffer key = new UnsafeBuffer(keyBb);
     final MutableDirectBuffer val = new UnsafeBuffer(ByteBuffer.allocateDirect(700));
 
@@ -453,16 +453,16 @@ public final class TutorialTest {
         c.put(key, val);
 
         c.seek(MDB_FIRST);
-        assertThat(c.key().getStringWithoutLengthUtf8(0, env.getMaxKeySize())).startsWith("ggg");
+        assertThat(c.key().getStringWithoutLengthUtf8(0, env.maxKeySize())).startsWith("ggg");
 
         c.seek(MDB_LAST);
-        assertThat(c.key().getStringWithoutLengthUtf8(0, env.getMaxKeySize())).startsWith("yyy");
+        assertThat(c.key().getStringWithoutLengthUtf8(0, env.maxKeySize())).startsWith("yyy");
 
         // DirectBuffer has no position concept. Often you don't want to store
         // the unnecessary bytes of a varying-size buffer. Let's have a look...
         final int keyLen = key.putStringWithoutLengthUtf8(0, "12characters");
         assertThat(keyLen).isEqualTo(12);
-        assertThat(key.capacity()).isEqualTo(env.getMaxKeySize());
+        assertThat(key.capacity()).isEqualTo(env.maxKeySize());
 
         // To only store the 12 characters, we simply call wrap:
         key.wrap(key, 0, keyLen);
@@ -475,7 +475,7 @@ public final class TutorialTest {
 
         // To store bigger values again, just wrap the original buffer.
         key.wrap(keyBb);
-        assertThat(key.capacity()).isEqualTo(env.getMaxKeySize());
+        assertThat(key.capacity()).isEqualTo(env.maxKeySize());
       }
       txn.commit();
     }

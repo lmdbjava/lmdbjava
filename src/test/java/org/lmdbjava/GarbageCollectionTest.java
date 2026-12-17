@@ -52,7 +52,7 @@ class GarbageCollectionTest {
         // changing the behavior of mask
         try (MockedStatic<MaskedFlag> mockedStatic = Mockito.mockStatic(MaskedFlag.class)) {
           mockedStatic
-              .when(MaskedFlag::mask)
+              .when(() -> MaskedFlag.mask(new MaskedFlag[0]))
               .thenAnswer(
                   invocationOnMock -> {
                     System.gc();

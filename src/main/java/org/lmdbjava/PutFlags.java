@@ -49,12 +49,12 @@ public enum PutFlags implements MaskedFlag, PutFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<PutFlags> getFlags() {
+  public Set<PutFlags> flags() {
     return EnumSet.of(this);
   }
 

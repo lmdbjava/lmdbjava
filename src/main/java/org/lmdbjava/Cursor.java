@@ -146,7 +146,7 @@ public final class Cursor<T> implements AutoCloseable {
       txn.checkWritesAllowed();
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
+    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.mask()));
   }
 
   /**
@@ -330,7 +330,7 @@ public final class Cursor<T> implements AutoCloseable {
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(val);
     final int rc =
-        LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.getMask());
+        LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), putFlagSet.mask());
     if (rc == MDB_KEYEXIST) {
       if (putFlagSet.isSet(MDB_NOOVERWRITE)) {
         kv.valOut(); // marked as in,out in LMDB C docs
@@ -411,8 +411,7 @@ public final class Cursor<T> implements AutoCloseable {
 
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer dataPtr = txn.kv().valInMulti(val, elements);
-    final int rc =
-        LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, putFlagSet.getMask());
+    final int rc = LIB.mdb_cursor_put(ptrCursor, txn.kv().pointerKey(), dataPtr, putFlagSet.mask());
     checkRc(rc);
     ReferenceUtil.reachabilityFence0(transientKey);
     ReferenceUtil.reachabilityFence0(dataPtr);
@@ -505,7 +504,7 @@ public final class Cursor<T> implements AutoCloseable {
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
-    final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
+    final int flagsMask = putFlagSet.maskWith(MDB_RESERVE);
     checkRc(LIB.mdb_cursor_put(ptrCursor, kv.pointerKey(), kv.pointerVal(), flagsMask));
     kv.valOut();
     ReferenceUtil.reachabilityFence0(transientKey);

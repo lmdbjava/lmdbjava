@@ -91,10 +91,10 @@ public final class CursorParamTest {
     @Override
     public final void execute(final Path tmp) {
       try (Env<T> env = env(tmp)) {
-        assertThat(env.getDbiNames()).isEmpty();
+        assertThat(env.dbiNames()).isEmpty();
         final Dbi<T> db =
             env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
-        assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
+        assertThat(env.dbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
         try (Txn<T> txn = env.txnWrite();
             Cursor<T> c = db.openCursor(txn)) {
           // populate data

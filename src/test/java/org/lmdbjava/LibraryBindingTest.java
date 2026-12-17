@@ -100,7 +100,7 @@ public final class LibraryBindingTest {
     assertThat(LIB.mdb_env_set_mapsize(handle, mapSize)).isEqualTo(MDB_SUCCESS);
     assertThat(LIB.mdb_env_set_maxdbs(handle, 4)).isEqualTo(MDB_SUCCESS);
     assertThat(LIB.mdb_env_set_maxreaders(handle, MAX_READERS)).isEqualTo(MDB_SUCCESS);
-    final int mask = EnvFlags.MDB_NOSUBDIR.getMask() | flags;
+    final int mask = EnvFlags.MDB_NOSUBDIR.mask() | flags;
     assertThat(LIB.mdb_env_open(handle, file.toString(), mask, 0664)).isEqualTo(MDB_SUCCESS);
     return handle;
   }
@@ -187,7 +187,7 @@ public final class LibraryBindingTest {
   }
 
   private static int create() {
-    return DbiFlags.MDB_CREATE.getMask();
+    return DbiFlags.MDB_CREATE.mask();
   }
 
   // ---- shape -----------------------------------------------------------------------------------
@@ -365,7 +365,7 @@ public final class LibraryBindingTest {
     try {
       final Pointer dbiSlot = sentinelSlot();
       final byte[] name = "dups\0".getBytes(UTF_8);
-      final int mask = create() | DbiFlags.MDB_DUPSORT.getMask();
+      final int mask = create() | DbiFlags.MDB_DUPSORT.mask();
       assertThat(LIB.mdb_dbi_open(txn, name, mask, dbiSlot)).isEqualTo(MDB_SUCCESS);
       assertWidth(dbiSlot, 4);
       final int dbi = dbiSlot.getInt(0);
@@ -429,10 +429,10 @@ public final class LibraryBindingTest {
 
   @Test
   void environmentFlagsSetAndGet() {
-    final int nosync = EnvFlags.MDB_NOSYNC.getMask();
+    final int nosync = EnvFlags.MDB_NOSYNC.mask();
     final Pointer flags = outSlot();
     assertThat(LIB.mdb_env_get_flags(env, flags)).isEqualTo(MDB_SUCCESS);
-    assertThat(flags.getInt(0) & EnvFlags.MDB_NOSUBDIR.getMask()).isNotZero();
+    assertThat(flags.getInt(0) & EnvFlags.MDB_NOSUBDIR.mask()).isNotZero();
     assertThat(flags.getInt(0) & nosync).isZero();
 
     assertThat(LIB.mdb_env_set_flags(env, nosync, 1)).isEqualTo(MDB_SUCCESS);
@@ -500,7 +500,7 @@ public final class LibraryBindingTest {
     final Path plain = dir.resolve("plain.mdb");
     final Path compact = dir.resolve("compact.mdb");
     assertThat(LIB.mdb_env_copy(env, plain.toString())).isEqualTo(MDB_SUCCESS);
-    assertThat(LIB.mdb_env_copy2(env, compact.toString(), CopyFlags.MDB_CP_COMPACT.getMask()))
+    assertThat(LIB.mdb_env_copy2(env, compact.toString(), CopyFlags.MDB_CP_COMPACT.mask()))
         .isEqualTo(MDB_SUCCESS);
     assertThat(readOne(plain)).isEqualTo("copied");
     assertThat(readOne(compact)).isEqualTo("copied");
@@ -512,7 +512,7 @@ public final class LibraryBindingTest {
     final Path plain = dir.resolve("plain-fd.mdb");
     final Path compact = dir.resolve("compact-fd.mdb");
     copyToHandle(plain, -1);
-    copyToHandle(compact, CopyFlags.MDB_CP_COMPACT.getMask());
+    copyToHandle(compact, CopyFlags.MDB_CP_COMPACT.mask());
     assertThat(readOne(plain)).isEqualTo("copied");
     assertThat(readOne(compact)).isEqualTo("copied");
   }
@@ -525,10 +525,10 @@ public final class LibraryBindingTest {
   }
 
   private String readOne(final Path file) {
-    final long copy = openEnv(file, MAP_SIZE, EnvFlags.MDB_RDONLY_ENV.getMask());
+    final long copy = openEnv(file, MAP_SIZE, EnvFlags.MDB_RDONLY_ENV.mask());
     try {
       final Pointer slot = outSlot();
-      assertThat(LIB.mdb_txn_begin(copy, 0, TxnFlags.MDB_RDONLY_TXN.getMask(), slot))
+      assertThat(LIB.mdb_txn_begin(copy, 0, TxnFlags.MDB_RDONLY_TXN.mask(), slot))
           .isEqualTo(MDB_SUCCESS);
       final long txn = slot.getAddress(0);
       try {
@@ -626,7 +626,7 @@ public final class LibraryBindingTest {
     assertThat(lines).containsExactly("(no active readers)\n");
     assertThat(contexts[0]).isEqualTo(42);
 
-    final long txn = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long txn = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       lines.clear();
       assertThat(LIB.mdb_reader_list(env, callback, 7)).isEqualTo(MDB_SUCCESS);
@@ -653,7 +653,7 @@ public final class LibraryBindingTest {
     assertThat(get(parent, dbi, "nested")).isEqualTo("yes");
     assertThat(LIB.mdb_txn_commit(parent)).isEqualTo(MDB_SUCCESS);
 
-    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       assertThat(get(read, dbi, "nested")).isEqualTo("yes");
     } finally {
@@ -664,7 +664,7 @@ public final class LibraryBindingTest {
   @Test
   void readTransactionsResetAndRenew() {
     writeOne("first");
-    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       final int dbi = openDbi(read, null, 0);
       final long before = LIB.mdb_txn_id(read);
@@ -684,7 +684,7 @@ public final class LibraryBindingTest {
     final int dbi = openDbi(txn, null, 0);
     put(txn, dbi, "key", "kept");
     assertThat(LIB.mdb_txn_commit2(txn, MDB_TXN_KEEP)).isEqualTo(MDB_SUCCESS);
-    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       assertThat(get(read, dbi, "key")).isEqualTo("kept");
     } finally {
@@ -729,15 +729,15 @@ public final class LibraryBindingTest {
     try {
       final int main = openDbi(txn, null, 0);
       final int a = openDbi(txn, "a", create());
-      b = openDbi(txn, "b", create() | DbiFlags.MDB_DUPSORT.getMask());
+      b = openDbi(txn, "b", create() | DbiFlags.MDB_DUPSORT.mask());
       assertThat(main).isEqualTo(1);
       assertThat(a).isEqualTo(2);
       assertThat(b).isEqualTo(3);
       final Pointer flags = outSlot();
       assertThat(LIB.mdb_dbi_flags(txn, b, flags)).isEqualTo(MDB_SUCCESS);
-      assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.getMask()).isNotZero();
+      assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.mask()).isNotZero();
       assertThat(LIB.mdb_dbi_flags(txn, a, flags)).isEqualTo(MDB_SUCCESS);
-      assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.getMask()).isZero();
+      assertThat(flags.getInt(0) & DbiFlags.MDB_DUPSORT.mask()).isZero();
     } catch (final RuntimeException | Error e) {
       LIB.mdb_txn_abort(txn);
       throw e;
@@ -757,7 +757,7 @@ public final class LibraryBindingTest {
       final int dbi = openDbi(txn, "kv", create());
       put(txn, dbi, "a", "1");
       put(txn, dbi, "b", "2");
-      assertThat(LIB.mdb_put(txn, dbi, val("a"), val("x"), PutFlags.MDB_NOOVERWRITE.getMask()))
+      assertThat(LIB.mdb_put(txn, dbi, val("a"), val("x"), PutFlags.MDB_NOOVERWRITE.mask()))
           .isEqualTo(MDB_KEYEXIST);
       assertThat(get(txn, dbi, "a")).isEqualTo("1");
       assertThat(get(txn, dbi, "missing")).isNull();
@@ -785,13 +785,13 @@ public final class LibraryBindingTest {
     final int dbi = openDbi(txn, null, 0);
     final Pointer data = allocateDirect(RUNTIME, 16, true);
     data.putAddress(0, 5);
-    assertThat(LIB.mdb_put(txn, dbi, val("r"), data, PutFlags.MDB_RESERVE.getMask()))
+    assertThat(LIB.mdb_put(txn, dbi, val("r"), data, PutFlags.MDB_RESERVE.mask()))
         .isEqualTo(MDB_SUCCESS);
     final long reserved = data.getAddress(8);
     assertThat(reserved).isNotZero();
     Pointer.wrap(RUNTIME, reserved).put(0, "hello".getBytes(UTF_8), 0, 5);
     assertThat(LIB.mdb_txn_commit(txn)).isEqualTo(MDB_SUCCESS);
-    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long read = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       assertThat(get(read, dbi, "r")).isEqualTo("hello");
     } finally {
@@ -803,7 +803,7 @@ public final class LibraryBindingTest {
   void deleteOneDuplicate() {
     final long txn = begin(0, 0);
     try {
-      final int dbi = openDbi(txn, "dups", create() | DbiFlags.MDB_DUPSORT.getMask());
+      final int dbi = openDbi(txn, "dups", create() | DbiFlags.MDB_DUPSORT.mask());
       put(txn, dbi, "k", "1");
       put(txn, dbi, "k", "2");
       assertThat(LIB.mdb_del(txn, dbi, val("k"), val("1"))).isEqualTo(MDB_SUCCESS);
@@ -833,7 +833,7 @@ public final class LibraryBindingTest {
   void cursorsPutGetCountAndDelete() {
     final long txn = begin(0, 0);
     try {
-      final int dbi = openDbi(txn, "dups", create() | DbiFlags.MDB_DUPSORT.getMask());
+      final int dbi = openDbi(txn, "dups", create() | DbiFlags.MDB_DUPSORT.mask());
       final long cursor = openCursor(txn, dbi);
       for (final String v : new String[] {"1", "2", "3"}) {
         assertThat(LIB.mdb_cursor_put(cursor, val("k"), val(v), 0)).isEqualTo(MDB_SUCCESS);
@@ -873,11 +873,11 @@ public final class LibraryBindingTest {
   @Test
   void readCursorsRenew() {
     writeOne("v");
-    final long first = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long first = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     final int dbi = openDbi(first, null, 0);
     final long cursor = openCursor(first, dbi);
     LIB.mdb_txn_abort(first);
-    final long second = begin(0, TxnFlags.MDB_RDONLY_TXN.getMask());
+    final long second = begin(0, TxnFlags.MDB_RDONLY_TXN.mask());
     try {
       assertThat(LIB.mdb_cursor_renew(second, cursor)).isEqualTo(MDB_SUCCESS);
       assertThat(LIB.mdb_cursor_txn(cursor)).isEqualTo(second);
@@ -905,7 +905,7 @@ public final class LibraryBindingTest {
   void comparatorsOrderKeysAndDuplicates() {
     final long txn = begin(0, 0);
     try {
-      final int dbi = openDbi(txn, "rev", create() | DbiFlags.MDB_DUPSORT.getMask());
+      final int dbi = openDbi(txn, "rev", create() | DbiFlags.MDB_DUPSORT.mask());
       assertThat(LIB.mdb_set_compare(txn, dbi, REVERSE)).isEqualTo(MDB_SUCCESS);
       assertThat(LIB.mdb_set_dupsort(txn, dbi, REVERSE)).isEqualTo(MDB_SUCCESS);
       put(txn, dbi, "a", "1");

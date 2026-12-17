@@ -79,7 +79,7 @@ public final class CallbackComparatorTest {
       final Dbi<ByteBuffer> db =
           env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
       db.put(bb(0), bb(0));
-      env.getDbiNames();
+      env.dbiNames();
       db.put(bb(1), bb(1));
       try (Txn<ByteBuffer> txn = env.txnRead();
           Cursor<ByteBuffer> cursor = db.openCursor(txn)) {

@@ -30,7 +30,18 @@ public interface MaskedFlag {
    *
    * @return the integer value for combination into a mask
    */
-  int getMask();
+  int mask();
+
+  /**
+   * Obtains the integer value for this enum which can be included in a mask.
+   *
+   * @return the integer value for combination into a mask
+   * @deprecated use {@link #mask()}
+   */
+  @Deprecated
+  default int getMask() {
+    return mask();
+  }
 
   /**
    * The name of the flag.
@@ -56,7 +67,7 @@ public interface MaskedFlag {
         if (flag == null) {
           continue;
         }
-        result |= flag.getMask();
+        result |= flag.mask();
       }
       return result;
     }
@@ -89,7 +100,7 @@ public interface MaskedFlag {
         if (flag == null) {
           continue;
         }
-        result |= flag.getMask();
+        result |= flag.mask();
       }
       return result;
     }
@@ -104,6 +115,6 @@ public interface MaskedFlag {
    */
   static boolean isSet(final int flags, final MaskedFlag test) {
     requireNonNull(test);
-    return (flags & test.getMask()) == test.getMask();
+    return (flags & test.mask()) == test.mask();
   }
 }

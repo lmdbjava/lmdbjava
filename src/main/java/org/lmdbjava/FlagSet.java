@@ -34,7 +34,7 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    *
    * @return The combined mask for this flagSet.
    */
-  int getMask();
+  int mask();
 
   /**
    * Combines this {@link FlagSet} with another and returns the combined mask value.
@@ -43,11 +43,11 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    * @return The result of combining the mask of this {@link FlagSet} with the mask of the other
    *     {@link FlagSet}.
    */
-  default int getMaskWith(final FlagSet<T> other) {
+  default int maskWith(final FlagSet<T> other) {
     if (other != null) {
-      return MaskedFlag.mask(getMask(), other.getMask());
+      return MaskedFlag.mask(mask(), other.mask());
     } else {
-      return getMask();
+      return mask();
     }
   }
 
@@ -56,7 +56,7 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    *
    * @return The set of flags in this {@link FlagSet}.
    */
-  Set<T> getFlags();
+  Set<T> flags();
 
   /**
    * Tests if flag is non-null and included in this {@link FlagSet}.
@@ -106,7 +106,7 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    */
   @Override
   default Iterator<T> iterator() {
-    return getFlags().iterator();
+    return flags().iterator();
   }
 
   /**
@@ -119,11 +119,11 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
   static <T extends MaskedFlag> String asString(final FlagSet<T> flagSet) {
     Objects.requireNonNull(flagSet);
     final String flagsStr =
-        flagSet.getFlags().stream()
-            .sorted(Comparator.comparing(MaskedFlag::getMask))
+        flagSet.flags().stream()
+            .sorted(Comparator.comparingInt(flag -> flag.mask()))
             .map(MaskedFlag::name)
             .collect(Collectors.joining(", "));
-    return "FlagSet{" + "flags=[" + flagsStr + "], mask=" + flagSet.getMask() + '}';
+    return "FlagSet{" + "flags=[" + flagsStr + "], mask=" + flagSet.mask() + '}';
   }
 
   /**
@@ -141,8 +141,8 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
       } else if (flagSet == null) {
         return false;
       } else {
-        return flagSet.getMask() == flagSet2.getMask()
-            && Objects.equals(flagSet.getFlags(), flagSet2.getFlags());
+        return flagSet.mask() == flagSet2.mask()
+            && Objects.equals(flagSet.flags(), flagSet2.flags());
       }
     } else {
       return false;

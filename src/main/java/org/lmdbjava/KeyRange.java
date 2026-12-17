@@ -300,8 +300,19 @@ public final class KeyRange<T> {
    *
    * @return start key (may be null)
    */
-  public T getStart() {
+  public T start() {
     return start;
+  }
+
+  /**
+   * Start key.
+   *
+   * @return start key (may be null)
+   * @deprecated use {@link #start()}
+   */
+  @Deprecated
+  public T getStart() {
+    return start();
   }
 
   /**
@@ -309,8 +320,19 @@ public final class KeyRange<T> {
    *
    * @return stop key (may be null)
    */
-  public T getStop() {
+  public T stop() {
     return stop;
+  }
+
+  /**
+   * Stop key.
+   *
+   * @return stop key (may be null)
+   * @deprecated use {@link #stop()}
+   */
+  @Deprecated
+  public T getStop() {
+    return stop();
   }
 
   /**

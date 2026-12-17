@@ -139,7 +139,7 @@ final class TxnCounterTest {
     assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
     held.close();
     try (Txn<ByteBuffer> txn = env.txnRead()) {
-      assertThat(txn.getId()).isNotNegative();
+      assertThat(txn.id()).isNotNegative();
     }
   }
 

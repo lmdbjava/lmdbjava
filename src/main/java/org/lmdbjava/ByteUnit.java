@@ -65,7 +65,7 @@ public enum ByteUnit {
    *
    * @return The factor to apply when converting this unit into bytes.
    */
-  public long getFactor() {
+  public long factor() {
     return factor;
   }
 }

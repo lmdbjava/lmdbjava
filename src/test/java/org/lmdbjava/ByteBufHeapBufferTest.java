@@ -68,7 +68,7 @@ final class ByteBufHeapBufferTest {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
           env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
-      final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(env.getMaxKeySize());
+      final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(env.maxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
         assertThat(value.hasMemoryAddress()).isFalse(); // sanity: exercising the heap path
@@ -95,7 +95,7 @@ final class ByteBufHeapBufferTest {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
           env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
-      final ByteBuf key = PooledByteBufAllocator.DEFAULT.heapBuffer(env.getMaxKeySize());
+      final ByteBuf key = PooledByteBufAllocator.DEFAULT.heapBuffer(env.maxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
         assertThat(key.hasMemoryAddress()).isFalse();

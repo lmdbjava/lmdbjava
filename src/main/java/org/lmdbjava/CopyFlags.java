@@ -32,12 +32,12 @@ public enum CopyFlags implements MaskedFlag, CopyFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<CopyFlags> getFlags() {
+  public Set<CopyFlags> flags() {
     return EnumSet.of(this);
   }
 

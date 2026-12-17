@@ -34,13 +34,13 @@ public final class MaskedFlagTest {
     assertThat(isSet(0, MDB_FIXEDMAP)).isFalse();
     assertThat(isSet(0, MDB_RDONLY_ENV)).isFalse();
 
-    assertThat(isSet(MDB_FIXEDMAP.getMask(), MDB_NOSYNC)).isFalse();
-    assertThat(isSet(MDB_FIXEDMAP.getMask(), MDB_FIXEDMAP)).isTrue();
-    assertThat(isSet(MDB_FIXEDMAP.getMask(), MDB_RDONLY_ENV)).isFalse();
+    assertThat(isSet(MDB_FIXEDMAP.mask(), MDB_NOSYNC)).isFalse();
+    assertThat(isSet(MDB_FIXEDMAP.mask(), MDB_FIXEDMAP)).isTrue();
+    assertThat(isSet(MDB_FIXEDMAP.mask(), MDB_RDONLY_ENV)).isFalse();
 
-    assertThat(isSet(MDB_NOSYNC.getMask(), MDB_NOSYNC)).isTrue();
-    assertThat(isSet(MDB_NOSYNC.getMask(), MDB_FIXEDMAP)).isFalse();
-    assertThat(isSet(MDB_NOSYNC.getMask(), MDB_RDONLY_ENV)).isFalse();
+    assertThat(isSet(MDB_NOSYNC.mask(), MDB_NOSYNC)).isTrue();
+    assertThat(isSet(MDB_NOSYNC.mask(), MDB_FIXEDMAP)).isFalse();
+    assertThat(isSet(MDB_NOSYNC.mask(), MDB_RDONLY_ENV)).isFalse();
 
     final int syncFixed = mask(MDB_NOSYNC, MDB_FIXEDMAP);
     assertThat(isSet(syncFixed, MDB_NOSYNC)).isTrue();
@@ -60,9 +60,9 @@ public final class MaskedFlagTest {
     assertThat(nullElementZero.length).isEqualTo(1);
     assertThat(mask(nullElementZero)).isEqualTo(0);
 
-    assertThat(mask(MDB_NOSYNC)).isEqualTo(MDB_NOSYNC.getMask());
+    assertThat(mask(MDB_NOSYNC)).isEqualTo(MDB_NOSYNC.mask());
 
-    final int expected = MDB_NOSYNC.getMask() + MDB_FIXEDMAP.getMask();
+    final int expected = MDB_NOSYNC.mask() + MDB_FIXEDMAP.mask();
     assertThat(mask(MDB_NOSYNC, MDB_FIXEDMAP)).isEqualTo(expected);
   }
 }

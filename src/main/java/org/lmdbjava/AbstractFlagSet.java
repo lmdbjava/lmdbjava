@@ -41,12 +41,12 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<T> getFlags() {
+  public Set<T> flags() {
     return flags;
   }
 
@@ -88,12 +88,12 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
   static class AbstractEmptyFlagSet<T extends MaskedFlag> implements FlagSet<T> {
 
     @Override
-    public int getMask() {
+    public int mask() {
       return MaskedFlag.EMPTY_MASK;
     }
 
     @Override
-    public Set<T> getFlags() {
+    public Set<T> flags() {
       return Collections.emptySet();
     }
 

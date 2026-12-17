@@ -12,7 +12,7 @@ This page discusses these issues so you are better-placed to design your keys.
 
 Every entry in an LMDB database table is identified by its immutable key. A key need only be distinct within the scope of its `Dbi`, meaning different `Dbi`s can have identical keys. Once inserted, a key cannot be changed (of course you can delete the entry and insert a new one with a different key). 
 
-A key is limited in length, as reported by `Env.getMaxKeySize()`. This key length limit defaults to 511 and is set when the LMDB native library is compiled. All LMDB libraries bundled in the LmdbJava JAR are compiled with default settings, meaning the 511 byte limit applies. You can compile and use your own LMDB library if desired. The LmdbJava `Library` class defines certain system properties that govern which LMDB native library is used.
+A key is limited in length, as reported by `Env.maxKeySize()`. This key length limit defaults to 511 and is set when the LMDB native library is compiled. All LMDB libraries bundled in the LmdbJava JAR are compiled with default settings, meaning the 511 byte limit applies. You can compile and use your own LMDB library if desired. The LmdbJava `Library` class defines certain system properties that govern which LMDB native library is used.
 
 LMDB internally maintains a B+ Tree that reflects the order of your keys. To decide where a key is placed relative to other keys in the `Dbi`, by default LMDB will simply inspect the raw bytes that were presented. For example if you had a small database which used a single byte for a key, the value 'a' would sort before 'b'. Likewise '1' would appear before '2'.
 

@@ -279,7 +279,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      * none, which {@link #withinStop()} then rejects.
      */
     private boolean positionPrefix() {
-      final T prefix = range.getStart();
+      final T prefix = range.start();
       if (proxy.isEmpty(prefix)) {
         return forward ? cursor.first() : cursor.last();
       }
@@ -297,7 +297,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     private boolean positionForward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = cursor.get(range.start(), MDB_SET_RANGE);
       if (!type.isStartKeyInclusive()) {
         // A Java comparator may treat several LMDB keys as equal to the start key, so skip
         // whole keys until one compares after it
@@ -309,7 +309,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     }
 
     private boolean positionBackward() {
-      boolean found = cursor.get(range.getStart(), MDB_SET_RANGE);
+      boolean found = cursor.get(range.start(), MDB_SET_RANGE);
       if (!found) {
         found = cursor.last();
       } else if (type.isStartKeyInclusive()) {
@@ -363,7 +363,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
         // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
         // values.
-        boolean found = c.get(range.getStop(), MDB_SET_RANGE);
+        boolean found = c.get(range.stop(), MDB_SET_RANGE);
         if (!forward && !found) {
           found = c.last();
         }
@@ -381,7 +381,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
      * @return false if there is none
      */
     private boolean seekPrefixStop(final Cursor<T> c) {
-      final T prefix = range.getStart();
+      final T prefix = range.start();
       boolean found;
       if (forward) {
         // Every key with the prefix sorts before its successor. With no successor (every byte is
@@ -419,7 +419,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
 
     /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
     private boolean hasEnd() {
-      return type.isStopKeyRequired() || prefixRange && !proxy.isEmpty(range.getStart());
+      return type.isStopKeyRequired() || prefixRange && !proxy.isEmpty(range.start());
     }
 
     /** Whether a key that compares to the stop key as {@code c} is within the range. */
@@ -456,7 +456,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || proxy.containsPrefix(cursor.key(), range.getStart());
+        return !prefixRange || proxy.containsPrefix(cursor.key(), range.start());
       }
       final int c = rangeComparator.compareToStopKey();
       if (forward) {
@@ -512,8 +512,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         final KeyRange<T> range, final Comparator<T> comparator, final Cursor<T> cursor) {
       this.comparator = comparator;
       this.cursor = cursor;
-      this.start = range.getStart();
-      this.stop = range.getStop();
+      this.start = range.start();
+      this.stop = range.stop();
     }
 
     @Override
@@ -559,8 +559,8 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
       // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.getType().isPrefix() ? null : createKey(range.getStart(), proxy);
-      stopKey = createKey(range.getStop(), proxy);
+      startKey = range.getType().isPrefix() ? null : createKey(range.start(), proxy);
+      stopKey = createKey(range.stop(), proxy);
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
     }

@@ -144,12 +144,12 @@ public enum EnvFlags implements MaskedFlag, EnvFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<EnvFlags> getFlags() {
+  public Set<EnvFlags> flags() {
     return EnumSet.of(this);
   }
 

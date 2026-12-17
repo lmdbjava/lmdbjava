@@ -415,7 +415,7 @@ public final class DbiTest {
   void getName() {
     final Dbi<ByteBuffer> db =
         env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
-    assertThat(db.getName()).isEqualTo(DB_1.getBytes(UTF_8));
+    assertThat(db.name()).isEqualTo(DB_1.getBytes(UTF_8));
   }
 
   @Test
@@ -424,7 +424,7 @@ public final class DbiTest {
     final byte[] dbWorld = new byte[] {'w', 'o', 'r', 'l', 'd'};
     env.dbiBuilder().name(dbHello).defaultComparator().flags(MDB_CREATE).open();
     env.dbiBuilder().name(dbWorld).defaultComparator().flags(MDB_CREATE).open();
-    final List<byte[]> dbiNames = env.getDbiNames();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).hasSize(2);
     assertThat(dbiNames.get(0)).isEqualTo(dbHello);
     assertThat(dbiNames.get(1)).isEqualTo(dbWorld);
@@ -432,7 +432,7 @@ public final class DbiTest {
 
   @Test
   void getNamesWhenEmpty() {
-    final List<byte[]> dbiNames = env.getDbiNames();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).isEmpty();
   }
 

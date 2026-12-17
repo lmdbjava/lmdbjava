@@ -174,7 +174,7 @@ public final class Verifier implements Callable<Long> {
   }
 
   private void deleteDbis() {
-    for (final byte[] existingDbiName : env.getDbiNames()) {
+    for (final byte[] existingDbiName : env.dbiNames()) {
       final Dbi<ByteBuffer> existingDbi =
           env.dbiBuilder().name(existingDbiName).defaultComparator().open();
       try (Txn<ByteBuffer> txn = env.txnWrite()) {

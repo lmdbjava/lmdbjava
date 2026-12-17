@@ -320,7 +320,7 @@ public final class Env<T> implements AutoCloseable {
     requireNonNull(path);
     requireNonNull(flags);
     validatePath(path);
-    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.getMask()));
+    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.mask()));
   }
 
   /**
@@ -334,7 +334,7 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return a list of DBI names (never null)
    */
-  public List<byte[]> getDbiNames() {
+  public List<byte[]> dbiNames() {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
@@ -372,9 +372,8 @@ public final class Env<T> implements AutoCloseable {
    * @param charset the {@link Charset} used to decode the names
    * @return a list of DBI names (never null)
    */
-  public List<String> getDbiNames(final Charset charset) {
-    final List<byte[]> dbiNames = getDbiNames();
-    return dbiNames.stream()
+  public List<String> dbiNames(final Charset charset) {
+    return dbiNames().stream()
         .map(nameBytes -> Dbi.getNameAsString(nameBytes, charset))
         .collect(Collectors.toList());
   }
@@ -408,8 +407,30 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return the maximum size of keys.
    */
-  public int getMaxKeySize() {
+  public int maxKeySize() {
     return maxKeySize;
+  }
+
+  /**
+   * Get the maximum size of keys and MDB_DUPSORT data we can write.
+   *
+   * @return the maximum size of keys.
+   * @deprecated use {@link #maxKeySize()}
+   */
+  @Deprecated
+  public int getMaxKeySize() {
+    return maxKeySize();
+  }
+
+  /**
+   * Obtain the DBI names.
+   *
+   * @return a list of DBI names (never null)
+   * @deprecated use {@link #dbiNames()}
+   */
+  @Deprecated
+  public List<byte[]> getDbiNames() {
+    return dbiNames();
   }
 
   /**
@@ -1023,7 +1044,7 @@ public final class Env<T> implements AutoCloseable {
         final EnvFlagSet flags = flagSetBuilder.build();
         final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
-        checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.getMask(), mode));
+        checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.mask(), mode));
         return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
@@ -1166,7 +1187,7 @@ public final class Env<T> implements AutoCloseable {
     public Builder<T> flags(final EnvFlagSet envFlagSet) {
       flagSetBuilder.clear();
       if (envFlagSet != null) {
-        this.flagSetBuilder.setFlags(envFlagSet.getFlags());
+        this.flagSetBuilder.setFlags(envFlagSet.flags());
       }
       return this;
     }

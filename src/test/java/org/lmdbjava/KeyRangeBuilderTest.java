@@ -112,8 +112,8 @@ final class KeyRangeBuilderTest {
   void matchesStaticFactory(
       final String name, final KeyRange<Integer> built, final KeyRange<Integer> expected) {
     assertThat(built.getType()).isEqualTo(expected.getType());
-    assertThat(built.getStart()).isEqualTo(expected.getStart());
-    assertThat(built.getStop()).isEqualTo(expected.getStop());
+    assertThat(built.start()).isEqualTo(expected.start());
+    assertThat(built.stop()).isEqualTo(expected.stop());
   }
 
   @Test
@@ -150,7 +150,7 @@ final class KeyRangeBuilderTest {
     final KeyRange<Integer> range =
         KeyRange.builder().startInclusive(1).startExclusive(LOW).stopInclusive(HIGH).build();
     assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
-    assertThat(range.getStart()).isEqualTo(LOW);
+    assertThat(range.start()).isEqualTo(LOW);
   }
 
   @Test
@@ -246,7 +246,7 @@ final class KeyRangeBuilderTest {
         KeyRange.builder().prefix(1).reverse().addressThreshold(5).build();
     assertThat(range.getAddressThreshold()).isEqualTo(5);
     assertThat(range.getType()).isEqualTo(KeyRangeType.BACKWARD_PREFIX);
-    assertThat(range.getStart()).isEqualTo(1);
+    assertThat(range.start()).isEqualTo(1);
   }
 
   @Test

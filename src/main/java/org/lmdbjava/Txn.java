@@ -73,7 +73,7 @@ public final class Txn<T> implements AutoCloseable {
     final Pointer txnPtr = keyVal.pointerKey();
     final long txnParentPtr = parent == null ? 0L : parent.ptr;
     try {
-      checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.getMask(), txnPtr));
+      checkRc(LIB.mdb_txn_begin(env.pointer(), txnParentPtr, flags.mask(), txnPtr));
     } catch (final RuntimeException e) {
       keyVal.close();
       release();
@@ -151,7 +151,7 @@ public final class Txn<T> implements AutoCloseable {
    *
    * @return A transaction ID, valid if input is an active transaction
    */
-  public long getId() {
+  public long id() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
       checkReady();
@@ -164,8 +164,30 @@ public final class Txn<T> implements AutoCloseable {
    *
    * @return the parent transaction (may be null)
    */
-  public Txn<T> getParent() {
+  public Txn<T> parent() {
     return parent;
+  }
+
+  /**
+   * Return the transaction's ID.
+   *
+   * @return A transaction ID, valid if input is an active transaction
+   * @deprecated use {@link #id()}
+   */
+  @Deprecated
+  public long getId() {
+    return id();
+  }
+
+  /**
+   * Obtains this transaction's parent.
+   *
+   * @return the parent transaction (may be null)
+   * @deprecated use {@link #parent()}
+   */
+  @Deprecated
+  public Txn<T> getParent() {
+    return parent();
   }
 
   /**
