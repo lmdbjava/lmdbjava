@@ -81,7 +81,7 @@ public final class ResultCodeMapperTest {
     EXCEPTIONS.add(new VersionMismatchException());
 
     for (final LmdbNativeException e : EXCEPTIONS) {
-      RESULT_CODES.add(e.getResultCode());
+      RESULT_CODES.add(e.resultCode());
     }
   }
 
@@ -92,7 +92,7 @@ public final class ResultCodeMapperTest {
         checkRc(rc);
         fail("Exception expected for RC " + rc);
       } catch (final LmdbNativeException e) {
-        assertThat(e.getResultCode()).isEqualTo(rc);
+        assertThat(e.resultCode()).isEqualTo(rc);
       }
     }
   }
@@ -133,7 +133,7 @@ public final class ResultCodeMapperTest {
     assertThatThrownBy(() -> checkRc(dbisBusy))
         .isExactlyInstanceOf(LmdbNativeException.class)
         .hasMessageContaining(LIB.mdb_strerror(dbisBusy))
-        .extracting(ex -> ((LmdbNativeException) ex).getResultCode())
+        .extracting(ex -> ((LmdbNativeException) ex).resultCode())
         .isEqualTo(dbisBusy);
   }
 

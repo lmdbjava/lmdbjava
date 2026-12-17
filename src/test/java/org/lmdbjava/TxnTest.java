@@ -363,7 +363,7 @@ public final class TxnTest {
   @Test
   public void txParent3() {
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
-        Txn<ByteBuffer> txChild = env.txn(txRoot, TxnFlagSet.EMPTY)) {
+        Txn<ByteBuffer> txChild = env.txn(txRoot, TxnFlagSet.empty())) {
       assertThat(txRoot.parent()).isNull();
       assertThat(txChild.parent()).isEqualTo(txRoot);
     }

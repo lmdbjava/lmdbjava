@@ -257,7 +257,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         throw new IllegalStateException("remove() must follow next() without hasNext()");
       }
       removable = false;
-      cursor.delete(PutFlags.EMPTY);
+      cursor.delete(PutFlagSet.empty());
     }
 
     private boolean step() {

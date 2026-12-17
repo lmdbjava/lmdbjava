@@ -29,7 +29,7 @@ LMDB has always required every transaction to be closed before its environment. 
 
 ## Accessor names
 
-Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()` and `MaskedFlag.getMask()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()` and `mask()`. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference.
+Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()`, `MaskedFlag.getMask()` and `LmdbNativeException.getResultCode()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()`, `mask()` and `resultCode()`. `GetOp.getCode()` and `SeekOp.getCode()` are deprecated without a replacement, as LMDB's codes are internal. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference.
 
 ## Opening a `Dbi`
 
@@ -145,7 +145,7 @@ Each entry's key and value are reused as iteration advances, so copy any that ar
 
 ### Building key ranges
 
-`KeyRange.builder()` builds a range from start and stop keys, each inclusive or exclusive, and replaces the bounded `KeyRange` factory methods, which are deprecated along with the public constructor and `getType()`. `all()`, `allBackward()`, `prefix()` and `prefixBackward()` remain:
+`KeyRange.builder()` builds a range from start and stop keys, each inclusive or exclusive, and replaces the bounded `KeyRange` factory methods, which are deprecated along with the public constructor, `getType()` and `KeyRangeType`. `all()`, `allBackward()`, `prefix()` and `prefixBackward()` remain:
 
 ```java
 KeyRange<ByteBuffer> range =

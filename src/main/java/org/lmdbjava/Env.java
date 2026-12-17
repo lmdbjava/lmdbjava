@@ -294,7 +294,7 @@ public final class Env<T> implements AutoCloseable {
    * @param path writable destination path as described above
    */
   public void copy(final Path path) {
-    copy(path, CopyFlagSet.EMPTY);
+    copy(path, CopyFlagSet.empty());
   }
 
   /**
@@ -505,7 +505,7 @@ public final class Env<T> implements AutoCloseable {
    */
   @Deprecated()
   public Dbi<T> openDbi(final String name, final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), flags);
+    return openDbi(Dbi.nameBytes(name), flags);
   }
 
   /**
@@ -526,7 +526,7 @@ public final class Env<T> implements AutoCloseable {
   @Deprecated()
   public Dbi<T> openDbi(
       final String name, final Comparator<T> comparator, final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), comparator, false, flags);
+    return openDbi(Dbi.nameBytes(name), comparator, false, flags);
   }
 
   /**
@@ -549,7 +549,7 @@ public final class Env<T> implements AutoCloseable {
       final Comparator<T> comparator,
       final boolean nativeCb,
       final DbiFlags... flags) {
-    return openDbi(Dbi.getNameBytes(name), comparator, nativeCb, flags);
+    return openDbi(Dbi.nameBytes(name), comparator, nativeCb, flags);
   }
 
   /**
@@ -710,7 +710,7 @@ public final class Env<T> implements AutoCloseable {
    */
   public Txn<T> txn(final Txn<T> parent) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, TxnFlagSet.EMPTY);
+    return new Txn<>(this, parent, proxy, TxnFlagSet.empty());
   }
 
   /**
@@ -729,7 +729,7 @@ public final class Env<T> implements AutoCloseable {
    */
   public Txn<T> txn(final Txn<T> parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn<>(this, parent, proxy, flags != null ? flags : TxnFlagSet.EMPTY);
+    return new Txn<>(this, parent, proxy, flags != null ? flags : TxnFlagSet.empty());
   }
 
   /**
@@ -749,7 +749,7 @@ public final class Env<T> implements AutoCloseable {
    */
   public Txn<T> txnWrite() {
     checkNotClosed();
-    return new Txn<>(this, null, proxy, TxnFlagSet.EMPTY);
+    return new Txn<>(this, null, proxy, TxnFlagSet.empty());
   }
 
   /**
@@ -972,7 +972,7 @@ public final class Env<T> implements AutoCloseable {
     private final BufferProxy<T> proxy;
     private int mode = POSIX_MODE_DEFAULT;
     private final AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> flagSetBuilder =
-        EnvFlagSet.builder();
+        EnvFlagSetImpl.builder();
 
     Builder(final BufferProxy<T> proxy) {
       requireNonNull(proxy);

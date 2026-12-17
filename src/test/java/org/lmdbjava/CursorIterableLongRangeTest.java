@@ -742,7 +742,7 @@ final class CursorIterableLongRangeTest {
   @Test
   void comparesTheRestIfFindingTheStopFails() {
     assumeAddressEnding();
-    final Comparator<byte[]> natural = PROXY_BA.getComparator(DbiFlagSet.EMPTY);
+    final Comparator<byte[]> natural = PROXY_BA.getComparator(DbiFlagSet.empty());
     final AtomicBoolean failAtStop = new AtomicBoolean();
     // Fails when asked about key 298, the stop key, which only the search for the stop entry
     // compares in this range: the iterator's own cursor never reaches it before the search.

@@ -167,7 +167,7 @@ public final class DbiTest {
                     txn,
                     "foo".getBytes(Env.DEFAULT_NAME_CHARSET),
                     PROXY_OPTIMAL,
-                    DbiFlagSet.EMPTY);
+                    DbiFlagSet.empty());
               }
             })
         .isInstanceOf(NullPointerException.class);
@@ -182,7 +182,7 @@ public final class DbiTest {
                   null,
                   "foo".getBytes(Env.DEFAULT_NAME_CHARSET),
                   PROXY_OPTIMAL,
-                  DbiFlagSet.EMPTY);
+                  DbiFlagSet.empty());
             })
         .isInstanceOf(NullPointerException.class);
   }
@@ -193,7 +193,7 @@ public final class DbiTest {
             () -> {
               try (Txn<ByteBuffer> txn = env.txnWrite()) {
                 new Dbi<>(
-                    env, txn, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), null, DbiFlagSet.EMPTY);
+                    env, txn, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), null, DbiFlagSet.empty());
               }
             })
         .isInstanceOf(NullPointerException.class);
@@ -222,7 +222,7 @@ public final class DbiTest {
                     null,
                     true,
                     PROXY_OPTIMAL,
-                    DbiFlagSet.EMPTY);
+                    DbiFlagSet.empty());
               }
             })
         .isInstanceOf(IllegalArgumentException.class)
@@ -383,7 +383,7 @@ public final class DbiTest {
     final Dbi<ByteBuffer> db =
         env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final Dbi<ByteBuffer> nameDb =
-        env.dbiBuilder().name((byte[]) null).defaultComparator().flags(DbiFlagSet.EMPTY).open();
+        env.dbiBuilder().name((byte[]) null).defaultComparator().flags(DbiFlagSet.empty()).open();
     final ByteBuffer dbNameBuffer = nameKey(DB_1);
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
@@ -832,10 +832,8 @@ public final class DbiTest {
   }
 
   @Test
-  void getNameBytes() {
-    //noinspection ConstantValue
-    assertThat(Dbi.getNameBytes(null)).isNull();
-    ;
-    assertThat(Dbi.getNameBytes("foo")).isEqualTo("foo".getBytes(Env.DEFAULT_NAME_CHARSET));
+  void nameBytes() {
+    assertThat(Dbi.nameBytes(null)).isNull();
+    assertThat(Dbi.nameBytes("foo")).isEqualTo("foo".getBytes(Env.DEFAULT_NAME_CHARSET));
   }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,5 +23,10 @@ class CopyFlagSetImpl extends AbstractFlagSet<CopyFlags> implements CopyFlagSet 
 
   CopyFlagSetImpl(final EnumSet<CopyFlags> flags) {
     super(flags);
+  }
+
+  static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
   }
 }

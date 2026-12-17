@@ -128,7 +128,7 @@ public final class Cursor<T> implements AutoCloseable {
    * <p>This function deletes the key/data pair to which the cursor refers.
    */
   public void delete() {
-    delete(PutFlagSet.EMPTY);
+    delete(PutFlagSet.empty());
   }
 
   /**
@@ -145,7 +145,7 @@ public final class Cursor<T> implements AutoCloseable {
       txn.checkReady();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.mask()));
   }
 
@@ -177,7 +177,7 @@ public final class Cursor<T> implements AutoCloseable {
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(data);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.code());
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -211,7 +211,7 @@ public final class Cursor<T> implements AutoCloseable {
     }
     final Pointer transientKey = kv.keyIn(key);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.code());
 
     if (rc == MDB_NOTFOUND) {
       return false;
@@ -292,7 +292,7 @@ public final class Cursor<T> implements AutoCloseable {
    *     key/value existed already.
    */
   public boolean put(final T key, final T val) {
-    return put(key, val, PutFlagSet.EMPTY);
+    return put(key, val, PutFlagSet.empty());
   }
 
   /**
@@ -326,7 +326,7 @@ public final class Cursor<T> implements AutoCloseable {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(val);
     final int rc =
@@ -395,7 +395,7 @@ public final class Cursor<T> implements AutoCloseable {
    *     PutFlagSet} or a single {@link PutFlags}.
    */
   public void putMultiple(final T key, final T val, final int elements, final PutFlagSet flags) {
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -475,7 +475,7 @@ public final class Cursor<T> implements AutoCloseable {
    * @return a buffer that can be used to modify the value
    */
   public T reserve(final T key, final int size) {
-    return reserve(key, size, PutFlagSet.EMPTY);
+    return reserve(key, size, PutFlagSet.empty());
   }
 
   /**
@@ -500,7 +500,7 @@ public final class Cursor<T> implements AutoCloseable {
       txn.checkReady();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     final Pointer transientKey = kv.keyIn(key);
     final Pointer transientVal = kv.valIn(size);
     // This is inconsistent with putMultiple which require MDB_MULTIPLE to be in the set.
@@ -533,7 +533,7 @@ public final class Cursor<T> implements AutoCloseable {
       }
     }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, kv.pointerKey(), kv.pointerVal(), op.code());
 
     if (rc == MDB_NOTFOUND) {
       return false;

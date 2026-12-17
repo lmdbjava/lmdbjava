@@ -381,7 +381,7 @@ public final class LibraryBindingTest {
       assertThat(LIB.mdb_cursor_open(txn, dbi, cursorSlot)).isEqualTo(MDB_SUCCESS);
       assertWidth(cursorSlot, 8);
       final long cursor = cursorSlot.getAddress(0);
-      assertThat(LIB.mdb_cursor_get(cursor, val("k"), emptyVal(), GetOp.MDB_SET_KEY.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, val("k"), emptyVal(), GetOp.MDB_SET_KEY.code()))
           .isEqualTo(MDB_SUCCESS);
       final Pointer count = sentinelSlot();
       assertThat(LIB.mdb_cursor_count(cursor, count)).isEqualTo(MDB_SUCCESS);
@@ -842,7 +842,7 @@ public final class LibraryBindingTest {
 
       final Pointer key = emptyVal();
       final Pointer data = emptyVal();
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_FIRST.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_FIRST.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key)).isEqualTo("k");
       assertThat(string(data)).isEqualTo("1");
@@ -852,17 +852,17 @@ public final class LibraryBindingTest {
 
       // MDB_GET_BOTH reads the data as well as the key
       final Pointer both = val("2");
-      assertThat(LIB.mdb_cursor_get(cursor, val("k"), both, SeekOp.MDB_GET_BOTH.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, val("k"), both, SeekOp.MDB_GET_BOTH.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(both)).isEqualTo("2");
       assertThat(LIB.mdb_cursor_del(cursor, 0)).isEqualTo(MDB_SUCCESS);
       assertThat(LIB.mdb_cursor_count(cursor, count)).isEqualTo(MDB_SUCCESS);
       assertThat(count.getAddress(0)).isEqualTo(2);
 
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_LAST.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_LAST.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key)).isEqualTo("z");
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.code()))
           .isEqualTo(MDB_NOTFOUND);
       LIB.mdb_cursor_close(cursor);
     } finally {
@@ -882,7 +882,7 @@ public final class LibraryBindingTest {
       assertThat(LIB.mdb_cursor_renew(second, cursor)).isEqualTo(MDB_SUCCESS);
       assertThat(LIB.mdb_cursor_txn(cursor)).isEqualTo(second);
       final Pointer key = emptyVal();
-      assertThat(LIB.mdb_cursor_get(cursor, key, emptyVal(), SeekOp.MDB_FIRST.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, emptyVal(), SeekOp.MDB_FIRST.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key)).isEqualTo("key");
     } finally {
@@ -915,13 +915,13 @@ public final class LibraryBindingTest {
       final long cursor = openCursor(txn, dbi);
       final Pointer key = emptyVal();
       final Pointer data = emptyVal();
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_FIRST.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_FIRST.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key) + string(data)).isEqualTo("b2");
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key) + string(data)).isEqualTo("b1");
-      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.getCode()))
+      assertThat(LIB.mdb_cursor_get(cursor, key, data, SeekOp.MDB_NEXT.code()))
           .isEqualTo(MDB_SUCCESS);
       assertThat(string(key) + string(data)).isEqualTo("a1");
       LIB.mdb_cursor_close(cursor);

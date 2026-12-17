@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when performing a "put". */
 public interface PutFlagSet extends FlagSet<PutFlags> {
 
-  /** An immutable empty {@link PutFlagSet}. */
-  PutFlagSet EMPTY = PutFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link PutFlagSet} instance.
    *
@@ -54,7 +51,7 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
     if (putFlags != null && putFlags.length == 1 && putFlags[0] != null) {
       return putFlags[0];
     }
-    return builder().setFlags(putFlags).build();
+    return PutFlagSetImpl.builder().setFlags(putFlags).build();
   }
 
   /**
@@ -64,16 +61,6 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
    * @return An immutable {@link PutFlagSet} containing putFlags.
    */
   static PutFlagSet of(final Collection<PutFlags> putFlags) {
-    return builder().setFlags(putFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link PutFlagSet}.
-   *
-   * @return A builder instance for building an {@link PutFlagSet}.
-   */
-  static AbstractFlagSet.Builder<PutFlags, PutFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        PutFlags.class, PutFlagSetImpl::new, putFlag -> putFlag, PutFlagSetEmpty::new);
+    return PutFlagSetImpl.builder().setFlags(putFlags).build();
   }
 }

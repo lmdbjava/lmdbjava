@@ -55,4 +55,12 @@ public final class AccessorDeprecatedTest {
       assertThat(range.getStop()).isSameAs(range.stop());
     }
   }
+
+  @Test
+  void oldCodeAccessorsMatchNewOnes() {
+    final LmdbNativeException e = new Dbi.KeyExistsException();
+    assertThat(e.getResultCode()).isEqualTo(e.resultCode());
+    assertThat(GetOp.MDB_SET_KEY.getCode()).isEqualTo(GetOp.MDB_SET_KEY.code());
+    assertThat(SeekOp.MDB_NEXT.getCode()).isEqualTo(SeekOp.MDB_NEXT.code());
+  }
 }

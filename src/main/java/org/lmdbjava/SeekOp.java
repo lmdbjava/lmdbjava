@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -69,8 +69,14 @@ public enum SeekOp {
    * Obtain the integer code for use by LMDB C API.
    *
    * @return the code
+   * @deprecated LMDB's codes are internal, and 1.0.0 no longer exposes them
    */
+  @Deprecated
   public int getCode() {
+    return code;
+  }
+
+  int code() {
     return code;
   }
 }

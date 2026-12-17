@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,5 +23,10 @@ class EnvFlagSetImpl extends AbstractFlagSet<EnvFlags> implements EnvFlagSet {
 
   EnvFlagSetImpl(final EnumSet<EnvFlags> flags) {
     super(flags);
+  }
+
+  static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
   }
 }

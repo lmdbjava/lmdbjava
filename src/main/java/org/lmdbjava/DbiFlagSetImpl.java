@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,5 +23,10 @@ class DbiFlagSetImpl extends AbstractFlagSet<DbiFlags> implements DbiFlagSet {
 
   DbiFlagSetImpl(final EnumSet<DbiFlags> flags) {
     super(flags);
+  }
+
+  static AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder() {
+    return new AbstractFlagSet.Builder<>(
+        DbiFlags.class, DbiFlagSetImpl::new, dbiFlag -> dbiFlag, () -> DbiFlagSetImpl.EMPTY);
   }
 }

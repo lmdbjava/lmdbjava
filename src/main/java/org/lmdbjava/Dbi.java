@@ -321,13 +321,7 @@ public final class Dbi<T> {
     return name();
   }
 
-  /**
-   * Convert the passed name into bytes using the default {@link Charset}.
-   *
-   * @param name The name to convert.
-   * @return The name as a byte[] or null if name is null.
-   */
-  public static byte[] getNameBytes(final String name) {
+  static byte[] nameBytes(final String name) {
     return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
   }
 
@@ -558,7 +552,7 @@ public final class Dbi<T> {
    */
   public void put(final T key, final T val) {
     try (Txn<T> txn = env.txnWrite()) {
-      put(txn, key, val, PutFlagSet.EMPTY);
+      put(txn, key, val, PutFlagSet.empty());
       txn.commit();
     }
   }
@@ -593,7 +587,7 @@ public final class Dbi<T> {
    * @see #put(Txn, Object, Object, PutFlagSet)
    */
   public boolean put(final Txn<T> txn, final T key, final T val) {
-    return put(txn, key, val, PutFlagSet.EMPTY);
+    return put(txn, key, val, PutFlagSet.empty());
   }
 
   /**
@@ -627,7 +621,7 @@ public final class Dbi<T> {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     final Pointer transientKey = txn.kv().keyIn(key);
     final Pointer transientVal = txn.kv().valIn(val);
     final int rc =

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,9 +20,6 @@ import java.util.Objects;
 
 /** An immutable set of flags for use when opening the {@link Env}. */
 public interface EnvFlagSet extends FlagSet<EnvFlags> {
-
-  /** An immutable empty {@link EnvFlagSet}. */
-  EnvFlagSet EMPTY = EnvFlagSetImpl.EMPTY;
 
   /**
    * Gets the immutable empty {@link EnvFlagSet} instance.
@@ -51,7 +48,7 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
    * @return An immutable {@link EnvFlagSet} containing envFlags.
    */
   static EnvFlagSet of(final EnvFlags... envFlags) {
-    return builder().setFlags(envFlags).build();
+    return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }
 
   /**
@@ -61,16 +58,6 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
    * @return An immutable {@link EnvFlagSet} containing envFlags.
    */
   static EnvFlagSet of(final Collection<EnvFlags> envFlags) {
-    return builder().setFlags(envFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link EnvFlagSet}.
-   *
-   * @return A builder instance for building an {@link EnvFlagSet}.
-   */
-  static AbstractFlagSet.Builder<EnvFlags, EnvFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        EnvFlags.class, EnvFlagSetImpl::new, envFlag -> envFlag, () -> EnvFlagSetImpl.EMPTY);
+    return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }
 }

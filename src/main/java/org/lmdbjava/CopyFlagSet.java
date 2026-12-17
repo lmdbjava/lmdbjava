@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,9 +21,6 @@ import java.util.Objects;
 
 /** An immutable set of flags for use when performing a {@link Env#copy(Path, CopyFlagSet)}. */
 public interface CopyFlagSet extends FlagSet<CopyFlags> {
-
-  /** An immutable empty {@link CopyFlagSet}. */
-  CopyFlagSet EMPTY = CopyFlagSetImpl.EMPTY;
 
   /**
    * Gets the immutable empty {@link CopyFlagSet} instance.
@@ -52,7 +49,7 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
    * @return An immutable {@link CopyFlagSet} containing copyFlags.
    */
   static CopyFlagSet of(final CopyFlags... copyFlags) {
-    return builder().setFlags(copyFlags).build();
+    return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }
 
   /**
@@ -62,16 +59,6 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
    * @return An immutable {@link CopyFlagSet} containing copyFlags.
    */
   static CopyFlagSet of(final Collection<CopyFlags> copyFlags) {
-    return builder().setFlags(copyFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link CopyFlagSet}.
-   *
-   * @return A builder instance for building an {@link CopyFlagSet}.
-   */
-  static AbstractFlagSet.Builder<CopyFlags, CopyFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        CopyFlags.class, CopyFlagSetImpl::new, copyFlag -> copyFlag, () -> CopyFlagSetImpl.EMPTY);
+    return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }
 }

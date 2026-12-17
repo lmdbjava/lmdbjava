@@ -284,7 +284,7 @@ public final class CursorTest {
         Cursor<ByteBuffer> c = db.openCursor(txn)) {
       assertThat(c.put(bb(1), bb(2), MDB_NOOVERWRITE)).isTrue();
       assertThat(c.put(bb(1), bb(4))).isTrue();
-      assertThat(c.put(bb(1), bb(6), PutFlagSet.EMPTY)).isTrue();
+      assertThat(c.put(bb(1), bb(6), PutFlagSet.empty())).isTrue();
       assertThat(c.put(bb(1), bb(8), MDB_NOOVERWRITE)).isFalse();
       assertThat(c.put(bb(2), bb(1), MDB_NOOVERWRITE)).isTrue();
       assertThat(c.put(bb(2), bb(2))).isTrue();
@@ -380,11 +380,11 @@ public final class CursorTest {
       assertThat(c.seek(MDB_FIRST)).isTrue();
       assertThat(c.key().getInt()).isEqualTo(1);
       assertThat(c.val().getInt()).isEqualTo(2);
-      c.delete(PutFlags.EMPTY);
+      c.delete(PutFlagSet.empty());
       assertThat(c.seek(MDB_FIRST)).isTrue();
       assertThat(c.key().getInt()).isEqualTo(3);
       assertThat(c.val().getInt()).isEqualTo(4);
-      c.delete(PutFlags.EMPTY);
+      c.delete(PutFlagSet.empty());
       assertThat(c.seek(MDB_FIRST)).isFalse();
     }
   }
@@ -481,7 +481,7 @@ public final class CursorTest {
         Cursor<ByteBuffer> c = db.openCursor(txn)) {
       assertThatThrownBy(
               () -> {
-                c.putMultiple(bb(100), bb(1), 1, PutFlags.EMPTY);
+                c.putMultiple(bb(100), bb(1), 1, PutFlagSet.empty());
               })
           .isInstanceOf(IllegalArgumentException.class);
     }

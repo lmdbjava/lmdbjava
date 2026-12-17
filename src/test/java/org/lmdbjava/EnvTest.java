@@ -487,7 +487,7 @@ public final class EnvTest {
     }
     try (Env<ByteBuffer> roEnv = Env.builder().maxReaders(1).flags(MDB_RDONLY_ENV).open(dir)) {
       final Dbi<ByteBuffer> roDb =
-          roEnv.dbiBuilder().name(DB_1).defaultComparator().flags(DbiFlagSet.EMPTY).open();
+          roEnv.dbiBuilder().name(DB_1).defaultComparator().flags(DbiFlagSet.empty()).open();
       try (Txn<ByteBuffer> roTxn = roEnv.txnRead()) {
         assertThat(roDb.get(roTxn, bb(1))).isNotNull();
       }

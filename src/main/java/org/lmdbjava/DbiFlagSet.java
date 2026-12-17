@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when opening a {@link Dbi}. */
 public interface DbiFlagSet extends FlagSet<DbiFlags> {
 
-  /** An immutable empty {@link DbiFlagSet}. */
-  DbiFlagSet EMPTY = DbiFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link DbiFlagSet} instance.
    *
@@ -51,7 +48,7 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
    * @return An immutable {@link DbiFlagSet} containing dbiFlags.
    */
   static DbiFlagSet of(final DbiFlags... dbiFlags) {
-    return builder().setFlags(dbiFlags).build();
+    return DbiFlagSetImpl.builder().setFlags(dbiFlags).build();
   }
 
   /**
@@ -61,16 +58,6 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
    * @return An immutable {@link DbiFlagSet} containing dbiFlags.
    */
   static DbiFlagSet of(final Collection<DbiFlags> dbiFlags) {
-    return builder().setFlags(dbiFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link DbiFlagSet}.
-   *
-   * @return A builder instance for building an {@link DbiFlagSet}.
-   */
-  static AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        DbiFlags.class, DbiFlagSetImpl::new, dbiFlag -> dbiFlag, () -> DbiFlagSetImpl.EMPTY);
+    return DbiFlagSetImpl.builder().setFlags(dbiFlags).build();
   }
 }

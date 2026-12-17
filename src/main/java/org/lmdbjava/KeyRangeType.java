@@ -23,7 +23,10 @@ package org.lmdbjava;
  * more information. LmddJava prepends either "FORWARD" or "BACKWARD" to denote the iterator order.
  *
  * <p>In the examples below, it is assumed the table has keys 2, 4, 6 and 8.
+ *
+ * @deprecated build ranges with {@link KeyRange#builder()}
  */
+@Deprecated
 public enum KeyRangeType {
 
   /**

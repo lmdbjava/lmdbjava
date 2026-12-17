@@ -39,6 +39,17 @@ public class LmdbNativeException extends LmdbException {
    *
    * @return the C-side result code
    */
+  public final int resultCode() {
+    return rc;
+  }
+
+  /**
+   * Obtain the LMDB C-side result code.
+   *
+   * @return the C-side result code
+   * @deprecated use {@link #resultCode()}
+   */
+  @Deprecated
   public final int getResultCode() {
     return rc;
   }

@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when creating a {@link Txn}. */
 public interface TxnFlagSet extends FlagSet<TxnFlags> {
 
-  /** An immutable empty {@link TxnFlagSet}. */
-  TxnFlagSet EMPTY = TxnFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link TxnFlagSet} instance.
    *
@@ -54,7 +51,7 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
     if (txnFlags != null && txnFlags.length == 1 && txnFlags[0] != null) {
       return txnFlags[0];
     }
-    return builder().setFlags(txnFlags).build();
+    return TxnFlagSetImpl.builder().setFlags(txnFlags).build();
   }
 
   /**
@@ -64,16 +61,6 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
    * @return An immutable {@link TxnFlagSet} containing txnFlags.
    */
   static TxnFlagSet of(final Collection<TxnFlags> txnFlags) {
-    return builder().setFlags(txnFlags).build();
-  }
-
-  /**
-   * Create a builder for building an {@link TxnFlagSet}.
-   *
-   * @return A builder instance for building an {@link TxnFlagSet}.
-   */
-  static AbstractFlagSet.Builder<TxnFlags, TxnFlagSet> builder() {
-    return new AbstractFlagSet.Builder<>(
-        TxnFlags.class, TxnFlagSetImpl::new, txnFlag -> txnFlag, () -> TxnFlagSetImpl.EMPTY);
+    return TxnFlagSetImpl.builder().setFlags(txnFlags).build();
   }
 }
