@@ -403,7 +403,7 @@ public final class Dbi<T> {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    if (!defaultKeyOrder && range.getType().isPrefix()) {
+    if (!defaultKeyOrder && range.type().isPrefix()) {
       throw new IllegalArgumentException(
           "Prefix ranges need LMDB's default key order, so are not supported for databases with "
               + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");

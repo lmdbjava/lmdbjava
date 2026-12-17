@@ -206,7 +206,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
   }
 
   private final class RangeIterator implements Iterator<KeyVal<T>> {
-    private final KeyRangeType type = range.getType();
+    private final KeyRangeType type = range.type();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
     // Comparisons left before the stop is found by address, or 0 if it never is
@@ -559,7 +559,7 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
       // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.getType().isPrefix() ? null : createKey(range.start(), proxy);
+      startKey = range.type().isPrefix() ? null : createKey(range.start(), proxy);
       stopKey = createKey(range.stop(), proxy);
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;

@@ -335,11 +335,11 @@ public final class TutorialTest {
         }
       }
 
-      // There are many ways to control the desired key range via KeyRange, such
-      // as arbitrary start and stop values, direction etc. We've adopted Guava's
-      // terminology for our range classes (see KeyRangeType for further details).
+      // KeyRange.builder() controls the desired key range: start and stop keys,
+      // each inclusive or exclusive, and the direction. Iterate backward from
+      // key 1, including it.
       key.putInt(1);
-      final KeyRange<ByteBuffer> range = KeyRange.atLeastBackward(key);
+      final KeyRange<ByteBuffer> range = KeyRange.builder().reverse().startInclusive(key).build();
       try (CursorIterable<ByteBuffer> ci = db.iterate(txn, range)) {
         for (final KeyVal<ByteBuffer> kv : ci) {
           assertThat(kv.key()).isNotNull();

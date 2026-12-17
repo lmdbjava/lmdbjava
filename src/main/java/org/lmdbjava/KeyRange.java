@@ -44,7 +44,9 @@ public final class KeyRange<T> {
    * @param type key type
    * @param start start key (required if applicable for the passed range type)
    * @param stop stop key (required if applicable for the passed range type)
+   * @deprecated use {@link #builder()}
    */
+  @Deprecated
   public KeyRange(final KeyRangeType type, final T start, final T stop) {
     this(type, start, stop, -1);
   }
@@ -89,7 +91,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startInclusive(start).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> atLeast(final T start) {
     return new KeyRange<>(KeyRangeType.FORWARD_AT_LEAST, start, null);
   }
@@ -100,7 +104,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().reverse().startInclusive(start).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> atLeastBackward(final T start) {
     return new KeyRange<>(KeyRangeType.BACKWARD_AT_LEAST, start, null);
   }
@@ -111,7 +117,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> atMost(final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_AT_MOST, null, stop);
   }
@@ -122,7 +130,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().reverse().stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> atMostBackward(final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_AT_MOST, null, stop);
   }
@@ -134,7 +144,9 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startInclusive(start).stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> closed(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_CLOSED, start, stop);
   }
@@ -146,7 +158,10 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code
+   *     KeyRange.builder().reverse().startInclusive(start).stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> closedBackward(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_CLOSED, start, stop);
   }
@@ -158,7 +173,9 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startInclusive(start).stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> closedOpen(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_CLOSED_OPEN, start, stop);
   }
@@ -170,7 +187,10 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code
+   *     KeyRange.builder().reverse().startInclusive(start).stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> closedOpenBackward(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_CLOSED_OPEN, start, stop);
   }
@@ -181,7 +201,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startExclusive(start).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> greaterThan(final T start) {
     return new KeyRange<>(KeyRangeType.FORWARD_GREATER_THAN, start, null);
   }
@@ -192,7 +214,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param start start key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().reverse().startExclusive(start).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> greaterThanBackward(final T start) {
     return new KeyRange<>(KeyRangeType.BACKWARD_GREATER_THAN, start, null);
   }
@@ -203,7 +227,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> lessThan(final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_LESS_THAN, null, stop);
   }
@@ -214,7 +240,9 @@ public final class KeyRange<T> {
    * @param <T> buffer type
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().reverse().stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> lessThanBackward(final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_LESS_THAN, null, stop);
   }
@@ -226,7 +254,9 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startExclusive(start).stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> open(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_OPEN, start, stop);
   }
@@ -238,7 +268,10 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code
+   *     KeyRange.builder().reverse().startExclusive(start).stopExclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> openBackward(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_OPEN, start, stop);
   }
@@ -250,7 +283,9 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code KeyRange.builder().startExclusive(start).stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> openClosed(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.FORWARD_OPEN_CLOSED, start, stop);
   }
@@ -262,7 +297,10 @@ public final class KeyRange<T> {
    * @param start start key (required)
    * @param stop stop key (required)
    * @return a key range (never null)
+   * @deprecated use {@code
+   *     KeyRange.builder().reverse().startExclusive(start).stopInclusive(stop).build()}
    */
+  @Deprecated
   public static <T> KeyRange<T> openClosedBackward(final T start, final T stop) {
     return new KeyRange<>(KeyRangeType.BACKWARD_OPEN_CLOSED, start, stop);
   }
@@ -339,8 +377,14 @@ public final class KeyRange<T> {
    * Key range type.
    *
    * @return type (never null)
+   * @deprecated build ranges with {@link #builder()}, which says the bounds and direction directly
    */
+  @Deprecated
   public KeyRangeType getType() {
+    return type;
+  }
+
+  KeyRangeType type() {
     return type;
   }
 

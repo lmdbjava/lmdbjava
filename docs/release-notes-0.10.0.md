@@ -145,7 +145,7 @@ Each entry's key and value are reused as iteration advances, so copy any that ar
 
 ### Building key ranges
 
-`KeyRange.builder()` builds a range from start and stop keys, each inclusive or exclusive, as an alternative to choosing a `KeyRange` factory method:
+`KeyRange.builder()` builds a range from start and stop keys, each inclusive or exclusive, and replaces the bounded `KeyRange` factory methods, which are deprecated along with the public constructor and `getType()`. `all()`, `allBackward()`, `prefix()` and `prefixBackward()` remain:
 
 ```java
 KeyRange<ByteBuffer> range =
