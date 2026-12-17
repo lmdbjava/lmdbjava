@@ -98,6 +98,41 @@ public final class CallbackComparatorTest {
   }
 
   @Test
+  void droppedDbiOrderNotInheritedBySlotReuse() {
+    try (TempDir tempDir = new TempDir();
+        Env env =
+            create()
+                .setMapSize(4, ByteUnit.MEBIBYTES)
+                .setMaxDbs(1)
+                .setEnvFlags(MDB_NOSUBDIR)
+                .open(tempDir.createTempFile())) {
+      final Dbi reversed = open(env, "reversed", NATURAL.reversed());
+      try (Txn txn = env.txnWrite()) {
+        reversed.drop(txn, true);
+        txn.commit();
+      }
+      // One database slot, so LMDB reuses the dropped one with its default order
+      final Dbi natural =
+          env.createDbi()
+              .setDbName("natural")
+              .withDefaultComparator()
+              .setDbiFlags(MDB_CREATE)
+              .open();
+      for (int i = 1; i <= 5; i++) {
+        natural.put(bb(i), bb(i));
+      }
+      final List<Integer> found = new ArrayList<>();
+      try (Txn txn = env.txnRead();
+          CursorIterable it = natural.iterate(txn, KeyRange.closed(bb(2), bb(4)))) {
+        for (final CursorIterable.KeyVal kv : it) {
+          found.add(getInt(kv.key()));
+        }
+      }
+      assertThat(found).containsExactly(2, 3, 4);
+    }
+  }
+
+  @Test
   void throwingCallbackAbortsItsTxn() {
     try (TempDir tempDir = new TempDir();
         Env env =
