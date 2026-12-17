@@ -33,11 +33,11 @@ import java.util.Objects;
 /**
  * LMDB transaction.
  *
- * <p>When {@link SystemProperties#CHECKS} is {@code all}, the segments a transaction returns cannot
- * be read once it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOLOCK}, they also cannot
- * be read on another thread, and the transaction cannot be ended on another thread, for a write
- * transaction, and for a read-only one unless the {@link Env} uses {@link EnvFlags#MDB_NOTLS}.
- * Either throws {@link WrongThreadException} and leaves the transaction open.
+ * <p>Unless {@link SystemProperties#CHECKS} is {@code none}, the segments a transaction returns
+ * cannot be read once it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOLOCK}, they also
+ * cannot be read on another thread, and the transaction cannot be ended on another thread, for a
+ * write transaction, and for a read-only one unless the {@link Env} uses {@link
+ * EnvFlags#MDB_NOTLS}. Either throws {@link WrongThreadException} and leaves the transaction open.
  */
 public final class Txn implements AutoCloseable {
 

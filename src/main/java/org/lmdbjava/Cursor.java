@@ -39,7 +39,7 @@ import java.lang.foreign.MemorySegment;
  * A cursor handle for iterating through the key-value pairs of a {@link Dbi}.
  *
  * <p>A cursor belongs to a {@link Txn}. LMDB frees a read-write transaction's cursors when it
- * commits or aborts, so {@link #close()} is optional for them, but if called it must be before the
+ * commits or aborts, so {@link #close()} is optional for them, and may be called after the
  * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
  * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
  * cursor, for example with try-with-resources, is good practice.
@@ -339,7 +339,8 @@ public final class Cursor implements AutoCloseable {
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
    * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
    * count that is not positive or does not divide the buffer's size throws {@link
-   * IllegalArgumentException}; without them, the remainder is silently dropped.
+   * IllegalArgumentException}. Without them the remainder is silently dropped, and a count that is
+   * not positive is undefined.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)
@@ -357,7 +358,8 @@ public final class Cursor implements AutoCloseable {
    * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
    * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
    * count that is not positive or does not divide the buffer's size throws {@link
-   * IllegalArgumentException}; without them, the remainder is silently dropped.
+   * IllegalArgumentException}. Without them the remainder is silently dropped, and a count that is
+   * not positive is undefined.
    *
    * @param key key to store in the database (not null)
    * @param val value to store in the database (not null)

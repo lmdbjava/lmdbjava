@@ -420,9 +420,9 @@ public final class Dbi {
    * @throws IllegalArgumentException if the range is a prefix range and this database does not use
    *     LMDB's default key order: it has {@link DbiFlags#MDB_REVERSEKEY} or {@link
    *     DbiFlags#MDB_INTEGERKEY}, or this {@link Dbi} set a callback comparator. LMDB keeps one
-   *     comparator per database, so a callback comparator set by another {@link Dbi} on the same
-   *     database is not detected, and prefix ranges must not be used on such a database: there a
-   *     prefix range can stop early or, once a long range is ended by key address, return keys
+   *     comparator per database, so a callback comparator set by a {@link Dbi} opened later on the
+   *     same database is not detected, and prefix ranges must not be used on such a database: there
+   *     a prefix range can stop early or, once a long range is ended by key address, return keys
    *     without the prefix.
    */
   public CursorIterable iterate(final Txn txn, final KeyRange range) {

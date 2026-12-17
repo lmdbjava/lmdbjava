@@ -162,7 +162,8 @@ public final class DbiBuilder {
      *
      * <p>An exception cannot pass back through LMDB. If the comparator throws, LMDB is given 0 and
      * the transaction ends with a {@link Dbi.ComparatorException}: it is aborted rather than
-     * committed, as the comparisons it made can no longer be trusted.
+     * committed, as the comparisons it made can no longer be trusted. The failure is kept for the
+     * thread the comparator ran on, so end the transaction on the thread that last used it.
      *
      * @param comparatorFactory A factory to create a comparator. {@link
      *     ComparatorFactory#create(DbiFlagSet)} will be called once during the initialisation of

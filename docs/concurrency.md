@@ -25,7 +25,7 @@ Due to the way LMDB uses [MVCC](https://en.wikipedia.org/wiki/Multiversion_concu
 
 By default the LMDB native library use thread-local storage for transactions. This means you must not acquire a `Txn` and pass it to a different thread. If you wish to disable LMDB from using thread-local storage, open the `Env` with `EnvFlags.MDB_NOTLS`. This means you can pass transactions between threads, or a given thread can open multiple, parallel read transactions. 
 
-Read-only transactions offer additional flexibility. In particular read-only `Txn` object allocations can be minimised by using `Txn.release()` and `Txn.renew()`. A related allocation-minimising approach is to reuse read-only cursors by presenting a new, active transaction with`Cursor.renew(Txn)`. 
+Read-only transactions offer additional flexibility. In particular read-only `Txn` object allocations can be minimised by using `Txn.reset()` and `Txn.renew()`. A related allocation-minimising approach is to reuse read-only cursors by presenting a new, active transaction with`Cursor.renew(Txn)`. 
 
 
 ## Virtual Threads
@@ -49,7 +49,7 @@ While LMDB allows concurrent access, often it’s a single Java process that wil
 * Blocking write transaction acquisition until all read transactions have concluded
 * Passing transactions between threads
 
-To fully control transactions from Java, open the `Env` with `EnvFlags.MDB_NOLOCK`.
+To fully control transactions from Java, open the `Env` with `EnvFlags.MDB_NOLOCK`. Write transactions are then no longer tied to one thread either. With a callback comparator, end a transaction on the thread that last used it, as a comparator failure is kept for that thread.
 
 In certain cases it may also be feasible to use a single, long-lived transaction. This provides maximum performance while avoiding transactional complexities or MVCC-related file growth. A constructor or `open` method may create a read-write transaction and an `AutoCloseable` method (or other convenient checkpoint) may commit the write transaction and obtain a new one. This obviously means different threads aren’t isolated from each other and data may be lost before the deferred commit, but this is often not an issue where the source data can be reloaded.
 

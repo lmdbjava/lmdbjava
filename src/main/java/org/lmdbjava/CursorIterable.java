@@ -437,7 +437,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // In LMDB's default key order, which prefix ranges require, the cursor is now past the
       // prefix's keys. Step over any that still have it, with the test withinStopByComparison()
       // uses, so the range ends exactly where testing every key would end it. In another order,
-      // set by a callback comparator that Dbi#iterate cannot detect, neither holds. Duplicates
+      // set by a callback comparator a later Dbi set, which Dbi#iterate cannot detect, neither
+      // holds. Duplicates
       // share a key address, so keys are stepped.
       while (found && Segments.containsPrefix(c.key(), prefix)) {
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
