@@ -64,8 +64,10 @@ public final class Cursor implements AutoCloseable {
   // Set when its transaction is reset, until the cursor is renewed.
   private boolean renewRequired;
   private final Env env;
+  // Whether the database was opened with MDB_INTEGERKEY, for the long key overloads.
+  private final boolean integerKey;
 
-  Cursor(final long ptr, final int dbi, final Txn txn, final Env env) {
+  Cursor(final long ptr, final int dbi, final Txn txn, final Env env, final boolean integerKey) {
     requireNonNull(txn);
     this.ptrCursor = ptr;
     this.dbi = dbi;
@@ -76,6 +78,7 @@ public final class Cursor implements AutoCloseable {
     this.ptrKeyAddress = ptrKey.address();
     this.ptrValAddress = ptrVal.address();
     this.env = env;
+    this.integerKey = integerKey;
     if (txn.isReadOnly()) {
       txn.attach(this);
     }
@@ -228,6 +231,52 @@ public final class Cursor implements AutoCloseable {
   }
 
   /**
+   * Reposition the key/value buffers based on the passed native-order long key and operation, as
+   * {@link #get(MemorySegment, GetOp)}.
+   *
+   * @param key to search for
+   * @param op options for this operation
+   * @return false if key not found
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean get(final long key, final GetOp op) {
+    if (SHOULD_CHECK) {
+      requireNonNull(op);
+      checkUsable();
+    }
+    Dbi.checkIntegerKey(integerKey);
+    kv.keyIn(key);
+
+    // MDB_SET leaves the key as given, while MDB_SET_KEY returns LMDB's stored key.
+    final int code = op == GetOp.MDB_SET ? GetOp.MDB_SET_KEY.code() : op.code();
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, code);
+    reachabilityFence(kv);
+
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+
+    checkRc(rc);
+    return true;
+  }
+
+  /**
+   * Reads the key as a native-order long.
+   *
+   * @return the key that the cursor is located at
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}, or if the stored key is not exactly {@link Long#BYTES} long
+   */
+  public long keyAsLong() {
+    if (SHOULD_CHECK) {
+      checkNotClosed();
+    }
+    Dbi.checkIntegerKey(integerKey);
+    return kv.keyOutLong();
+  }
+
+  /**
    * Obtain the key.
    *
    * @return the key that the cursor is located at.
@@ -326,6 +375,61 @@ public final class Cursor implements AutoCloseable {
     checkRc(rc);
     keyFromLmdb(key);
     reachabilityFence(key);
+    reachabilityFence(val);
+    return true;
+  }
+
+  /**
+   * Store by cursor, as {@link #put(MemorySegment, MemorySegment)}, with a native-order long key.
+   *
+   * @param key key to store
+   * @param val data to store
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean put(final long key, final MemorySegment val) {
+    return put(key, val, PutFlagSet.empty());
+  }
+
+  /**
+   * Store by cursor, as {@link #put(MemorySegment, MemorySegment, PutFlagSet)}, with a native-order
+   * long key.
+   *
+   * @param key key to store
+   * @param val data to store
+   * @param flags options for this operation (may be null)
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean put(final long key, final MemorySegment val, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(val);
+      checkUsable();
+      txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_MULTIPLE)) {
+        throw new IllegalArgumentException("Use putMultiple for " + MDB_MULTIPLE);
+      }
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
+    }
+    Dbi.checkIntegerKey(integerKey);
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
+    kv.keyIn(key);
+    kv.valIn(val);
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.mask());
+    reachabilityFence(kv);
+    if (rc == MDB_KEYEXIST) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
+        checkRc(rc);
+      }
+      return false;
+    }
+    checkRc(rc);
     reachabilityFence(val);
     return true;
   }

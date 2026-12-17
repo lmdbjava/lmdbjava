@@ -59,6 +59,12 @@ public final class Dbi {
   private final Comparator<MemorySegment> comparator;
   // Whether keys are in LMDB's default order, which prefix ranges rely on
   private final boolean defaultKeyOrder;
+  // Whether this database was opened with MDB_INTEGERKEY
+  private final boolean integerKey;
+  // Whether a long/int KeyRange's bounds can be compared as unsigned numbers without
+  // materializing a segment: MDB_INTEGERKEY is set, and either no Java comparator is in use
+  // (LMDB's own native order) or the Java comparator is the one that matches it exactly.
+  private final boolean integerKeyOrder;
   private final Env env;
   private final byte[] name;
   private final int ptr;
@@ -113,11 +119,14 @@ public final class Dbi {
       this.comparator =
           comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
     }
+    this.integerKey = storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+    this.integerKeyOrder =
+        integerKey && (this.comparator == null || KeyComparators.isIntegerKeys(this.comparator));
     this.defaultKeyOrder =
         !nativeCb
             && inherited == null
             && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
-            && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+            && !integerKey;
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final MemorySegment callback = Library.upcall(CALLBACK.bindTo(this), Arena.ofAuto());
@@ -185,6 +194,25 @@ public final class Dbi {
 
   int pointer() {
     return ptr;
+  }
+
+  boolean integerKey() {
+    return integerKey;
+  }
+
+  boolean integerKeyOrder() {
+    return integerKeyOrder;
+  }
+
+  /**
+   * Checks a long/int key overload is only used on a database opened with {@link
+   * DbiFlags#MDB_INTEGERKEY}. LMDB does not itself validate a key's size for that flag, so a
+   * wrong-mode call would otherwise silently corrupt the database's order instead of failing.
+   */
+  static void checkIntegerKey(final boolean integerKey) {
+    if (!integerKey) {
+      throw new IllegalStateException("Database was not opened with " + DbiFlags.MDB_INTEGERKEY);
+    }
   }
 
   /**
@@ -275,6 +303,73 @@ public final class Dbi {
   }
 
   /**
+   * Starts a new read-write transaction and deletes the long key.
+   *
+   * @param key key to delete from the database
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   * @see #delete(Txn, long, MemorySegment)
+   */
+  public boolean delete(final long key) {
+    try (Txn txn = env.txnWrite()) {
+      final boolean ret = delete(txn, key);
+      txn.commit();
+      return ret;
+    }
+  }
+
+  /**
+   * Deletes the long key using the passed transaction.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to delete from the database
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   * @see #delete(Txn, long, MemorySegment)
+   */
+  public boolean delete(final Txn txn, final long key) {
+    return delete(txn, key, null);
+  }
+
+  /**
+   * Removes key/data pairs from the database, as {@link #delete(Txn, MemorySegment,
+   * MemorySegment)}, with a native-order long key.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to delete from the database
+   * @param val value to delete from the database (null permitted)
+   * @return true if the key/data pair was found, false otherwise
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean delete(final Txn txn, final long key, final MemorySegment val) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+    }
+    checkIntegerKey(integerKey);
+
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    MemorySegment data = MemorySegment.NULL;
+    if (val != null) {
+      kv.valIn(val);
+      data = kv.pointerVal();
+    }
+    final int rc = LIB.mdb_del(txn.pointer(), ptr, kv.pointerKey().address(), data.address());
+    reachabilityFence(kv);
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+    checkRc(rc);
+    reachabilityFence(val);
+    return true;
+  }
+
+  /**
    * Drops the data in this database, leaving the database open for further use.
    *
    * <p>This method slightly differs from the LMDB C API in that it does not provide support for
@@ -350,6 +445,53 @@ public final class Dbi {
         LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address());
     reachabilityFence(kv);
     reachabilityFence(key);
+    if (rc == MDB_NOTFOUND) {
+      return false;
+    }
+    checkRc(rc);
+    return true;
+  }
+
+  /**
+   * Get items from a database, as {@link #get(Txn, MemorySegment)}, with a native-order long key.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param key key to search for in the database
+   * @return the data or null if not found
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public MemorySegment get(final Txn txn, final long key) {
+    return find(txn, key) ? txn.val() : null;
+  }
+
+  /**
+   * Copies the value of a long key into memory the caller owns, as {@link #get(Txn, MemorySegment,
+   * MemorySegment)}.
+   *
+   * @param txn transaction handle (not null; not committed)
+   * @param key key to search for in the database
+   * @param into where to copy the value (not null)
+   * @return the size of the value, or -1 if the key was not found
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public long get(final Txn txn, final long key, final MemorySegment into) {
+    return find(txn, key) ? txn.kv().copyVal(into) : -1;
+  }
+
+  private boolean find(final Txn txn, final long key) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      env.checkNotClosed();
+      checkTxn(txn);
+    }
+    checkIntegerKey(integerKey);
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    final int rc =
+        LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address());
+    reachabilityFence(kv);
     if (rc == MDB_NOTFOUND) {
       return false;
     }
@@ -436,6 +578,9 @@ public final class Dbi {
       throw new IllegalArgumentException(
           "Prefix ranges need LMDB's default key order, so are not supported for databases with "
               + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");
+    }
+    if (range.longKeys()) {
+      checkIntegerKey(integerKey);
     }
     return new CursorIterable(txn, this, range, comparator);
   }
@@ -603,7 +748,7 @@ public final class Dbi {
     final MemorySegment cursorPtr = txn.kv().pointerHandle();
     checkRc(LIB.mdb_cursor_open(txn.pointer(), ptr, cursorPtr.address()));
     reachabilityFence(cursorPtr);
-    return new Cursor(cursorPtr.get(JAVA_LONG, 0), ptr, txn, env);
+    return new Cursor(cursorPtr.get(JAVA_LONG, 0), ptr, txn, env, integerKey);
   }
 
   /**
@@ -690,6 +835,87 @@ public final class Dbi {
   }
 
   /**
+   * Starts a new read-write transaction and puts the long key/data pair.
+   *
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   * @see #put(Txn, long, MemorySegment, PutFlagSet)
+   */
+  public void put(final long key, final MemorySegment val) {
+    try (Txn txn = env.txnWrite()) {
+      put(txn, key, val, PutFlagSet.empty());
+      txn.commit();
+    }
+  }
+
+  /**
+   * Store a long key/value pair in the database.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   * @see #put(Txn, long, MemorySegment, PutFlagSet)
+   */
+  public boolean put(final Txn txn, final long key, final MemorySegment val) {
+    return put(txn, key, val, PutFlagSet.empty());
+  }
+
+  /**
+   * Store a long key/value pair in the database, as {@link #put(Txn, MemorySegment, MemorySegment,
+   * PutFlagSet)}, with a native-order long key.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param val value to store in the database (not null)
+   * @param flags Special options for this operation (may be null).
+   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+   *     key/value existed already.
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public boolean put(
+      final Txn txn, final long key, final MemorySegment val, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      requireNonNull(val);
+      env.checkNotClosed();
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+      if (flags != null && flags.isSet(MDB_RESERVE)) {
+        throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
+      }
+    }
+    checkIntegerKey(integerKey);
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    kv.valIn(val);
+    final int rc =
+        LIB.mdb_put(
+            txn.pointer(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            putFlagSet.mask());
+    reachabilityFence(kv);
+    if (rc == MDB_KEYEXIST) {
+      if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
+        checkRc(rc);
+      }
+      return false;
+    }
+    checkRc(rc);
+    reachabilityFence(val);
+    return true;
+  }
+
+  /**
    * Reserve space for data of the given size, but don't copy the given val. Instead, return a
    * pointer to the reserved space, which the caller can fill in later - before the next update
    * operation or the transaction ends. This saves an extra memcpy if the data is being generated
@@ -741,6 +967,59 @@ public final class Dbi {
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
+    return txn.reserved();
+  }
+
+  /**
+   * Reserve space for data of the given size, as {@link #reserve(Txn, MemorySegment, int)}, with a
+   * native-order long key.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param size size of the value to be stored in the database
+   * @return a buffer that can be used to modify the value
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public MemorySegment reserve(final Txn txn, final long key, final int size) {
+    return reserve(txn, key, size, PutFlagSet.empty());
+  }
+
+  /**
+   * Reserve space for data of the given size, as {@link #reserve(Txn, long, int)}, with flags.
+   * {@link PutFlags#MDB_RESERVE} is added to them.
+   *
+   * @param txn transaction handle (not null; not committed; must be R-W)
+   * @param key key to store in the database
+   * @param size size of the value to be stored in the database
+   * @param flags options for this operation, either a {@link PutFlagSet} or a single {@link
+   *     PutFlags} (may be null for none)
+   * @return a buffer that can be used to modify the value
+   * @throws IllegalStateException if this database was not opened with {@link
+   *     DbiFlags#MDB_INTEGERKEY}
+   */
+  public MemorySegment reserve(
+      final Txn txn, final long key, final int size, final PutFlagSet flags) {
+    if (SHOULD_CHECK) {
+      requireNonNull(txn);
+      env.checkNotClosed();
+      checkTxn(txn);
+      txn.checkWritesAllowed();
+    }
+    checkIntegerKey(integerKey);
+    final KeyVal kv = txn.kv();
+    kv.keyIn(key);
+    kv.valIn(size);
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
+    final int rc =
+        LIB.mdb_put(
+            txn.pointer(),
+            ptr,
+            kv.pointerKey().address(),
+            kv.pointerVal().address(),
+            putFlagSet.maskWith(MDB_RESERVE));
+    reachabilityFence(kv);
+    checkRc(rc);
     return txn.reserved();
   }
 

@@ -64,6 +64,13 @@ public final class Codec {
   public static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
   /**
+   * A native-order <code>long</code> at any address, as {@link DbiFlags#MDB_INTEGERKEY} stores an 8
+   * byte key. Equivalent to {@link ValueLayout#JAVA_LONG_UNALIGNED}, named to match {@link
+   * #BE_LONG}.
+   */
+  public static final ValueLayout.OfLong NATIVE_LONG = JAVA_LONG_UNALIGNED;
+
+  /**
    * A big-endian <code>float</code> at any address, as a direct {@link java.nio.ByteBuffer} stores
    * it. Its bytes do not sort as the numbers do when some are negative.
    */

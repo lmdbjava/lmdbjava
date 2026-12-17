@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.lang.ref.Reference.reachabilityFence;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
@@ -25,6 +26,7 @@ import static org.lmdbjava.SeekOp.MDB_NEXT_NODUP;
 import static org.lmdbjava.SeekOp.MDB_PREV_NODUP;
 import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_DATA;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -122,6 +124,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   }
 
   private RangeComparator rangeComparator(final Cursor c, final KeyVal kv) {
+    if (range.longKeys() && dbi.integerKeyOrder()) {
+      // The range's bounds, and LMDB's actual key order, are both unsigned longs: compare them
+      // directly, without materializing a segment for either side.
+      return new LongRangeComparator(c, range);
+    }
     if (comparator != null) {
       // User supplied Java-side comparator so use that
       return new JavaRangeComparator(range, comparator, kv);
@@ -302,6 +309,17 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return found;
     }
 
+    private boolean seekRangeLong(final long key) {
+      if (SHOULD_CHECK) {
+        cursor.checkUsable();
+      }
+      cursor.keyVal().keyIn(key);
+      final boolean found =
+          found(LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, SET_RANGE));
+      reachabilityFence(cursor);
+      return found;
+    }
+
     private boolean position() {
       if (!type.isStartKeyRequired()) {
         return forward ? moveFirst() : moveLast();
@@ -334,7 +352,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean positionForward() {
-      boolean found = seekRange(range.start());
+      boolean found =
+          range.longKeys() ? seekRangeLong(range.startLong()) : seekRange(range.start());
       if (!type.isStartKeyInclusive()) {
         // A Java comparator may treat several LMDB keys as equal to the start key, so skip
         // whole keys until one compares after it
@@ -346,7 +365,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean positionBackward() {
-      boolean found = seekRange(range.start());
+      boolean found =
+          range.longKeys() ? seekRangeLong(range.startLong()) : seekRange(range.start());
       if (!found) {
         found = moveLast();
       } else if (type.isStartKeyInclusive()) {
@@ -405,7 +425,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
       // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
       // values.
-      boolean found = c.get(range.stop(), GetOp.MDB_SET_RANGE);
+      boolean found =
+          range.longKeys()
+              ? c.get(range.stopLong(), GetOp.MDB_SET_RANGE)
+              : c.get(range.stop(), GetOp.MDB_SET_RANGE);
       if (!forward && !found) {
         found = c.last();
       }
@@ -497,6 +520,13 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
+        if (range.longKeys()) {
+          // No comparator call would otherwise ever check the found key's width for a range with
+          // no stop key, so check it here instead, the one place every entry of such a range
+          // passes through.
+          cursor.keyAsLong();
+          return true;
+        }
         // Prefix ranges have no stop key: they end at the first key without the prefix.
         return !prefixRange || Segments.startsWithInPlace(entry.ptrKey, range.start());
       }
@@ -545,6 +575,20 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       }
       return Segments.out(ptrVal, txn.scope());
     }
+
+    /**
+     * The key, as a native-order long, as {@link Cursor#keyAsLong()}.
+     *
+     * @return key
+     * @throws IllegalStateException if the database was not opened with {@link
+     *     DbiFlags#MDB_INTEGERKEY}, or if the key is not exactly {@link Long#BYTES} long
+     */
+    public long keyAsLong() {
+      if (SHOULD_CHECK) {
+        cursor.checkNotClosed();
+      }
+      return cursor.keyAsLong();
+    }
   }
 
   private static final class JavaRangeComparator implements RangeComparator {
@@ -561,8 +605,13 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       this.comparator = comparator;
       this.entry = entry;
       this.inPlace = KeyComparators.isLexicographic(comparator);
-      this.start = range.start();
-      this.stop = range.stop();
+      if (range.longKeys()) {
+        this.start = longSegment(range.startLong());
+        this.stop = longSegment(range.stopLong());
+      } else {
+        this.start = range.start();
+        this.stop = range.stop();
+      }
     }
 
     @Override
@@ -577,6 +626,42 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return inPlace
           ? Segments.compareInPlace(entry.ptrKey, stop)
           : comparator.compare(entry.key(), stop);
+    }
+  }
+
+  /** A native-order long range bound, materialized once per range, for a user's comparator. */
+  private static MemorySegment longSegment(final long value) {
+    final MemorySegment segment = Arena.ofAuto().allocate(JAVA_LONG_UNALIGNED);
+    segment.set(JAVA_LONG_UNALIGNED, 0, value);
+    return segment;
+  }
+
+  /**
+   * Compares a range's native-order long bounds directly against the cursor's current key, read as
+   * a long, with no segment materialized for either side. Only used when LMDB's actual key order
+   * for the database is the unsigned long/int order {@link DbiFlags#MDB_INTEGERKEY} gives it; see
+   * {@link Dbi#integerKeyOrder()}.
+   */
+  private static final class LongRangeComparator implements RangeComparator {
+
+    private final org.lmdbjava.KeyVal keyVal;
+    private final long start;
+    private final long stop;
+
+    LongRangeComparator(final Cursor cursor, final KeyRange range) {
+      this.keyVal = cursor.keyVal();
+      this.start = range.startLong();
+      this.stop = range.stopLong();
+    }
+
+    @Override
+    public int compareToStartKey() {
+      return Long.compareUnsigned(keyVal.keyOutLong(), start);
+    }
+
+    @Override
+    public int compareToStopKey() {
+      return Long.compareUnsigned(keyVal.keyOutLong(), stop);
     }
   }
 
@@ -606,9 +691,14 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // Allocate buffers for use with the start/stop keys if required.
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
-      // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.type().isPrefix() ? null : createKey(range.start());
-      stopKey = createKey(range.stop());
+      if (range.longKeys()) {
+        startKey = createKeyLong(range.startLong());
+        stopKey = createKeyLong(range.stopLong());
+      } else {
+        // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
+        startKey = range.type().isPrefix() ? null : createKey(range.start());
+        stopKey = createKey(range.stop());
+      }
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
       cursorKeyAddress = cursorKeyPointer.address();
@@ -638,6 +728,12 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       } else {
         return null;
       }
+    }
+
+    private Key createKeyLong(final long value) {
+      final Key key = new Key();
+      key.keyIn(value);
+      return key;
     }
   }
 }

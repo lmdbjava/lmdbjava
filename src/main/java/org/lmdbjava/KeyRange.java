@@ -34,6 +34,9 @@ public final class KeyRange {
   private final MemorySegment stop;
   private final KeyRangeType type;
   private final int addressThreshold;
+  private final long startLong;
+  private final long stopLong;
+  private final boolean longKeys;
 
   /**
    * Construct a key range.
@@ -62,6 +65,32 @@ public final class KeyRange {
     this.stop = stop;
     this.type = type;
     this.addressThreshold = addressThreshold;
+    this.startLong = 0;
+    this.stopLong = 0;
+    this.longKeys = false;
+  }
+
+  /**
+   * Construct a key range with native-order long bounds, for {@link DbiFlags#MDB_INTEGERKEY}.
+   *
+   * @param type key type
+   * @param startLong start key, if applicable for the passed range type
+   * @param stopLong stop key, if applicable for the passed range type
+   * @param addressThreshold see {@link #getAddressThreshold()}
+   */
+  KeyRange(
+      final KeyRangeType type,
+      final long startLong,
+      final long stopLong,
+      final int addressThreshold) {
+    requireNonNull(type, "Key range type is required");
+    this.start = null;
+    this.stop = null;
+    this.type = type;
+    this.addressThreshold = addressThreshold;
+    this.startLong = startLong;
+    this.stopLong = stopLong;
+    this.longKeys = true;
   }
 
   /**
@@ -304,6 +333,35 @@ public final class KeyRange {
   }
 
   /**
+   * Whether this range's bounds are native-order longs, set through {@link
+   * Builder#startInclusive(long)} or one of its siblings, rather than {@link MemorySegment} bounds.
+   * {@link #start()} and {@link #stop()} are null when this is true.
+   *
+   * @return true if this range has long bounds
+   */
+  boolean longKeys() {
+    return longKeys;
+  }
+
+  /**
+   * Start key, as a native-order long.
+   *
+   * @return start key, meaningful only if {@link #longKeys()}
+   */
+  long startLong() {
+    return startLong;
+  }
+
+  /**
+   * Stop key, as a native-order long.
+   *
+   * @return stop key, meaningful only if {@link #longKeys()}
+   */
+  long stopLong() {
+    return stopLong;
+  }
+
+  /**
    * How many entries of this range are compared with its stop key, or tested for its prefix, in a
    * read-only transaction before the rest is ended by key address, as set by {@link
    * RangeBuilder#addressThreshold(int)} or {@link PrefixBuilder#addressThreshold(int)}.
@@ -397,6 +455,40 @@ public final class KeyRange {
     }
 
     /**
+     * Begin iteration at the start key, including it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param start start key
+     * @return a builder for the range
+     */
+    public RangeBuilder startInclusive(final long start) {
+      return start(start, true);
+    }
+
+    /**
+     * Begin iteration just past the start key, excluding it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param start start key
+     * @return a builder for the range
+     */
+    public RangeBuilder startExclusive(final long start) {
+      return start(start, false);
+    }
+
+    /**
+     * Begin iteration at the start key, as a native-order long for {@link DbiFlags#MDB_INTEGERKEY}.
+     * A range built this way must not also set a {@link MemorySegment} bound.
+     *
+     * @param start start key
+     * @param inclusive whether the start key itself is in the range
+     * @return a builder for the range
+     */
+    public RangeBuilder start(final long start, final boolean inclusive) {
+      return new RangeBuilder(forward).start(start, inclusive);
+    }
+
+    /**
      * End iteration at the stop key, including it.
      *
      * @param stop stop key (not null)
@@ -424,6 +516,40 @@ public final class KeyRange {
      * @return a builder for the range
      */
     public RangeBuilder stop(final MemorySegment stop, final boolean inclusive) {
+      return new RangeBuilder(forward).stop(stop, inclusive);
+    }
+
+    /**
+     * End iteration at the stop key, including it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param stop stop key
+     * @return a builder for the range
+     */
+    public RangeBuilder stopInclusive(final long stop) {
+      return stop(stop, true);
+    }
+
+    /**
+     * End iteration just before the stop key, excluding it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param stop stop key
+     * @return a builder for the range
+     */
+    public RangeBuilder stopExclusive(final long stop) {
+      return stop(stop, false);
+    }
+
+    /**
+     * End iteration at the stop key, as a native-order long for {@link DbiFlags#MDB_INTEGERKEY}. A
+     * range built this way must not also set a {@link MemorySegment} bound.
+     *
+     * @param stop stop key
+     * @param inclusive whether the stop key itself is in the range
+     * @return a builder for the range
+     */
+    public RangeBuilder stop(final long stop, final boolean inclusive) {
       return new RangeBuilder(forward).stop(stop, inclusive);
     }
 
@@ -534,6 +660,10 @@ public final class KeyRange {
     private MemorySegment stop;
     private boolean stopInclusive;
     private int addressThreshold = -1;
+    private long startLong;
+    private boolean startLongSet;
+    private long stopLong;
+    private boolean stopLongSet;
 
     private RangeBuilder(final boolean forward) {
       this.forward = forward;
@@ -593,6 +723,43 @@ public final class KeyRange {
     }
 
     /**
+     * Begin iteration at the start key, including it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param start start key
+     * @return this builder
+     */
+    public RangeBuilder startInclusive(final long start) {
+      return start(start, true);
+    }
+
+    /**
+     * Begin iteration just past the start key, excluding it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param start start key
+     * @return this builder
+     */
+    public RangeBuilder startExclusive(final long start) {
+      return start(start, false);
+    }
+
+    /**
+     * Begin iteration at the start key, as a native-order long for {@link DbiFlags#MDB_INTEGERKEY}.
+     * A range built this way must not also set a {@link MemorySegment} bound.
+     *
+     * @param start start key
+     * @param inclusive whether the start key itself is in the range
+     * @return this builder
+     */
+    public RangeBuilder start(final long start, final boolean inclusive) {
+      this.startLong = start;
+      this.startLongSet = true;
+      this.startInclusive = inclusive;
+      return this;
+    }
+
+    /**
      * End iteration at the stop key, including it.
      *
      * @param stop stop key (not null)
@@ -621,6 +788,43 @@ public final class KeyRange {
      */
     public RangeBuilder stop(final MemorySegment stop, final boolean inclusive) {
       this.stop = requireNonNull(stop, "stop");
+      this.stopInclusive = inclusive;
+      return this;
+    }
+
+    /**
+     * End iteration at the stop key, including it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param stop stop key
+     * @return this builder
+     */
+    public RangeBuilder stopInclusive(final long stop) {
+      return stop(stop, true);
+    }
+
+    /**
+     * End iteration just before the stop key, excluding it, as a native-order long for {@link
+     * DbiFlags#MDB_INTEGERKEY}.
+     *
+     * @param stop stop key
+     * @return this builder
+     */
+    public RangeBuilder stopExclusive(final long stop) {
+      return stop(stop, false);
+    }
+
+    /**
+     * End iteration at the stop key, as a native-order long for {@link DbiFlags#MDB_INTEGERKEY}. A
+     * range built this way must not also set a {@link MemorySegment} bound.
+     *
+     * @param stop stop key
+     * @param inclusive whether the stop key itself is in the range
+     * @return this builder
+     */
+    public RangeBuilder stop(final long stop, final boolean inclusive) {
+      this.stopLong = stop;
+      this.stopLongSet = true;
       this.stopInclusive = inclusive;
       return this;
     }
@@ -657,19 +861,30 @@ public final class KeyRange {
      * Build the range.
      *
      * @return a key range with the matching {@link KeyRangeType} (never null)
+     * @throws IllegalArgumentException if both a long bound and a {@link MemorySegment} bound were
+     *     set
      */
     public KeyRange build() {
+      if ((startLongSet || stopLongSet) && (start != null || stop != null)) {
+        throw new IllegalArgumentException(
+            "A range cannot mix a long bound with a MemorySegment bound");
+      }
+      if (startLongSet || stopLongSet) {
+        return new KeyRange(type(), startLong, stopLong, addressThreshold);
+      }
       return new KeyRange(type(), start, stop, addressThreshold);
     }
 
     private KeyRangeType type() {
-      if (stop == null) {
+      final boolean hasStart = start != null || startLongSet;
+      final boolean hasStop = stop != null || stopLongSet;
+      if (!hasStop) {
         if (forward) {
           return startInclusive ? KeyRangeType.FORWARD_AT_LEAST : KeyRangeType.FORWARD_GREATER_THAN;
         }
         return startInclusive ? KeyRangeType.BACKWARD_AT_LEAST : KeyRangeType.BACKWARD_GREATER_THAN;
       }
-      if (start == null) {
+      if (!hasStart) {
         if (forward) {
           return stopInclusive ? KeyRangeType.FORWARD_AT_MOST : KeyRangeType.FORWARD_LESS_THAN;
         }

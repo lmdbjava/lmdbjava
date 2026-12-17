@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import static java.lang.ThreadLocal.withInitial;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
 import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_DATA;
 import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
@@ -41,6 +42,7 @@ final class KeyVal implements AutoCloseable {
   private final MemorySegment ptrArray;
   private final MemorySegment ptrHandle;
   private final MemorySegment ptrKey;
+  private final MemorySegment ptrKeyLong;
   private final MemorySegment ptrVal;
   private MemorySegment valScratch = MemorySegment.NULL;
 
@@ -50,6 +52,8 @@ final class KeyVal implements AutoCloseable {
     ptrArray = block.asSlice(MDB_VAL_STRUCT_SIZE, MDB_VAL_STRUCT_SIZE * 2);
     ptrVal = ptrArray.asSlice(0, MDB_VAL_STRUCT_SIZE);
     ptrHandle = block.asSlice(MDB_VAL_STRUCT_SIZE * 3, Long.BYTES);
+    // Spare room in the same block, so a long key costs no extra allocation.
+    ptrKeyLong = block.asSlice(MDB_VAL_STRUCT_SIZE * 3 + Long.BYTES, Long.BYTES);
     clearPointers();
   }
 
@@ -108,6 +112,32 @@ final class KeyVal implements AutoCloseable {
   }
 
   /**
+   * Points the key {@code MDB_val} at a native-order long key, written into this instance's own
+   * scratch, for {@link DbiFlags#MDB_INTEGERKEY}. Nothing is allocated.
+   *
+   * @param key the key
+   */
+  void keyIn(final long key) {
+    ptrKeyLong.set(JAVA_LONG_UNALIGNED, 0, key);
+    Segments.point(ptrKeyLong, ptrKey);
+  }
+
+  /**
+   * Reads the key {@code MDB_val} back as a native-order long, from wherever LMDB last left it.
+   *
+   * @return the key
+   * @throws IllegalStateException if it is not exactly {@link Long#BYTES} long
+   */
+  long keyOutLong() {
+    final MemorySegment keySegment = Segments.out(ptrKey);
+    if (keySegment.byteSize() != Long.BYTES) {
+      throw new IllegalStateException(
+          "Key is " + keySegment.byteSize() + " bytes, not a long (" + Long.BYTES + " bytes)");
+    }
+    return keySegment.get(JAVA_LONG_UNALIGNED, 0);
+  }
+
+  /**
    * Points both {@code MDB_val}s, copying heap segments into this instance's scratch buffers. A
    * segment an earlier call returned can lie in a scratch buffer, so a native argument there is
    * copied aside before the other argument's copy overwrites it.
@@ -158,7 +188,7 @@ final class KeyVal implements AutoCloseable {
     return Segments.writable(ptrVal, scope);
   }
 
-  private void valIn(final MemorySegment val) {
+  void valIn(final MemorySegment val) {
     if (val.isNative()) {
       Segments.point(val, ptrVal);
     } else {

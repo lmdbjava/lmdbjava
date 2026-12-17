@@ -43,6 +43,15 @@ public final class KeyComparators {
   }
 
   /**
+   * Whether a comparator is the shared instance {@link #forFlags} returns for {@link
+   * DbiFlags#MDB_INTEGERKEY}, so a range over such a comparator's keys can compare them as unsigned
+   * longs or ints directly, without materializing a segment.
+   */
+  static boolean isIntegerKeys(final Comparator<MemorySegment> comparator) {
+    return comparator == INTEGER_KEYS;
+  }
+
+  /**
    * Compares keys as unsigned bytes, as LMDB does by default.
    *
    * @param o1 left operand (required)
