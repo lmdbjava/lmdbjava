@@ -44,7 +44,7 @@ class DbiBuilderTest {
             .mapSize(64, ByteUnit.MEBIBYTES)
             .maxReaders(2)
             .maxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -57,7 +57,7 @@ class DbiBuilderTest {
   @Test
   public void unnamed() {
     final Dbi<ByteBuffer> dbi =
-        env.dbiBuilder().unnamed().defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
+        env.dbiBuilder().unnamed().defaultComparator().flags(DbiFlags.MDB_CREATE).open();
     assertThat(dbi.getName()).isNull();
     assertThat(dbi.getNameAsString()).isEmpty();
     assertThat(env.getDbiNames()).isEmpty();
@@ -67,7 +67,7 @@ class DbiBuilderTest {
   @Test
   public void named() {
     final Dbi<ByteBuffer> dbi =
-        env.dbiBuilder().name("foo").defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
+        env.dbiBuilder().name("foo").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
 
@@ -83,7 +83,7 @@ class DbiBuilderTest {
         env.dbiBuilder()
             .name("foo".getBytes(StandardCharsets.US_ASCII))
             .defaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     assertPutAndGet(dbi);
@@ -97,7 +97,7 @@ class DbiBuilderTest {
   @Test
   public void nativeComparator() {
     final Dbi<ByteBuffer> dbi =
-        env.dbiBuilder().name("foo").nativeComparator().addDbiFlags(DbiFlags.MDB_CREATE).open();
+        env.dbiBuilder().name("foo").nativeComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
     assertThat(env.getDbiNames()).hasSize(1);
@@ -121,7 +121,7 @@ class DbiBuilderTest {
         env.dbiBuilder()
             .name("foo")
             .callbackComparator(ignored -> comparator)
-            .addDbiFlags(DbiFlags.MDB_CREATE)
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     TestUtils.doWithWriteTxn(
@@ -155,13 +155,12 @@ class DbiBuilderTest {
         env.dbiBuilder()
             .name("foo")
             .defaultComparator()
-            .setDbiFlags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
-            .setDbiFlags() // clear them
-            .setDbiFlags(Collections.singletonList(DbiFlags.MDB_INTEGERDUP))
-            .setDbiFlags() // clear them
-            .addDbiFlags(DbiFlags.MDB_CREATE) // Not a dbi flag as far as lmdb is concerned.
-            .addDbiFlags(DbiFlags.MDB_INTEGERKEY)
-            .addDbiFlags(DbiFlags.MDB_REVERSEKEY)
+            .flags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
+            .flags() // clear them
+            .flags(DbiFlagSet.of(Collections.singletonList(DbiFlags.MDB_INTEGERDUP)))
+            .flags() // clear them
+            // MDB_CREATE is not a dbi flag as far as lmdb is concerned.
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_REVERSEKEY)
             .open();
 
     assertPutAndGet(dbi);

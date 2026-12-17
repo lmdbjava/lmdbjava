@@ -70,12 +70,12 @@ public final class ByteBufferProxyTest {
         Env<ByteBuffer> env =
             Env.builder()
                 .maxReaders(1)
-                .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+                .flags(MDB_NOSUBDIR, MDB_NOTLS)
                 .open(tempDir.createTempFile());
         Env<DirectBuffer> envDb =
             Env.builder(PROXY_DB)
                 .maxReaders(1)
-                .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+                .flags(MDB_NOSUBDIR, MDB_NOTLS)
                 .open(tempDir.createTempFile())) {
       for (int i = 0; i < 100; i++) {
         opener.submit(env::txnRead).get().close();
@@ -96,11 +96,7 @@ public final class ByteBufferProxyTest {
                 final Path dir = tempDir.createTempDir();
                 try (Env<ByteBuffer> env = Env.builder().maxReaders(1).open(dir)) {
                   final Dbi<ByteBuffer> db =
-                      env.dbiBuilder()
-                          .name(DB_1)
-                          .defaultComparator()
-                          .setDbiFlags(MDB_CREATE)
-                          .open();
+                      env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
                   final ByteBuffer key = allocate(100);
                   key.putInt(1).flip();
                   final ByteBuffer val = allocate(100);

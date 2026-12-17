@@ -263,12 +263,12 @@ public final class CursorIterableRangeTest {
               .mapSize(256, ByteUnit.KIBIBYTES)
               .maxReaders(1)
               .maxDbs(1)
-              .setEnvFlags(EnvFlags.MDB_NOSUBDIR)
+              .flags(EnvFlags.MDB_NOSUBDIR)
               .open(file)) {
 
         final DbiBuilder.Stage2<ByteBuffer> builderStage2 = env.dbiBuilder().name(DB_1);
         final DbiBuilder.Stage3<ByteBuffer> builderStage3 = comparatorFunc.apply(builderStage2);
-        final Dbi<ByteBuffer> dbi = builderStage3.setDbiFlags(dbiFlags).open();
+        final Dbi<ByteBuffer> dbi = builderStage3.flags(dbiFlags).open();
 
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {

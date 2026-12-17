@@ -33,7 +33,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -967,12 +966,12 @@ public final class Env<T> implements AutoCloseable {
      * @param flags the flags for this new environment
      * @return an environment ready for use
      * @deprecated Instead use {@link Builder#open(Path)}, {@link Builder#filePermissions(int)} and
-     *     {@link Builder#setEnvFlags(EnvFlags...)}.
+     *     {@link Builder#flags(EnvFlags...)}.
      */
     @Deprecated
     public Env<T> open(final File path, final int mode, final EnvFlags... flags) {
       filePermissions(mode);
-      setEnvFlags(flags);
+      flags(flags);
       return open(requireNonNull(path).toPath());
     }
 
@@ -994,12 +993,11 @@ public final class Env<T> implements AutoCloseable {
      * @param path file system destination
      * @param flags the flags for this new environment
      * @return an environment ready for use
-     * @deprecated Instead use {@link Builder#open(Path)} and {@link
-     *     Builder#setEnvFlags(EnvFlags...)}.
+     * @deprecated Instead use {@link Builder#open(Path)} and {@link Builder#flags(EnvFlags...)}.
      */
     @Deprecated
     public Env<T> open(final File path, final EnvFlags... flags) {
-      setEnvFlags(flags);
+      flags(flags);
       return open(requireNonNull(path).toPath());
     }
 
@@ -1145,28 +1143,12 @@ public final class Env<T> implements AutoCloseable {
     }
 
     /**
-     * Sets all the flags used to open this {@link Env}.
+     * Sets the flags used to open this {@link Env}, replacing any set before.
      *
-     * @param envFlags The flags to use. Clears any existing flags. A null value results in no flags
-     *     being set.
+     * @param envFlags the flags to use. A null array clears them, and null items are ignored.
      * @return this builder instance.
      */
-    public Builder<T> setEnvFlags(final Collection<EnvFlags> envFlags) {
-      flagSetBuilder.clear();
-      if (envFlags != null) {
-        envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
-      return this;
-    }
-
-    /**
-     * Sets all the flags used to open this {@link Env}.
-     *
-     * @param envFlags The flags to use. Clears any existing flags. A null value results in no flags
-     *     being set.
-     * @return this builder instance.
-     */
-    public Builder<T> setEnvFlags(final EnvFlags... envFlags) {
+    public Builder<T> flags(final EnvFlags... envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
         Arrays.stream(envFlags).filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
@@ -1175,54 +1157,16 @@ public final class Env<T> implements AutoCloseable {
     }
 
     /**
-     * Sets all the flags used to open this {@link Env}.
+     * Sets the flags used to open this {@link Env}, replacing any set before. Flags chosen
+     * conditionally can be collected and passed as {@link EnvFlagSet#of(java.util.Collection)}.
      *
-     * @param envFlagSet The flags to use. Clears any existing flags. A null value results in no
-     *     flags being set.
+     * @param envFlagSet the flags to use. A null value clears them.
      * @return this builder instance.
      */
-    public Builder<T> setEnvFlags(final EnvFlagSet envFlagSet) {
+    public Builder<T> flags(final EnvFlagSet envFlagSet) {
       flagSetBuilder.clear();
       if (envFlagSet != null) {
         this.flagSetBuilder.setFlags(envFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a single {@link EnvFlags} to any existing flags.
-     *
-     * @param envFlag The flag to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Builder<T> addEnvFlag(final EnvFlags envFlag) {
-      this.flagSetBuilder.addFlag(envFlag);
-      return this;
-    }
-
-    /**
-     * Adds the contents of an {@link EnvFlagSet} to any existing flags.
-     *
-     * @param envFlagSet The set of flags to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Builder<T> addEnvFlags(final EnvFlagSet envFlagSet) {
-      if (envFlagSet != null) {
-        flagSetBuilder.addFlags(envFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a {@link Collection} of {@link EnvFlags} to any existing flags.
-     *
-     * @param envFlags The {@link Collection} of flags to add to any existing flags. A null value is
-     *     a no-op.
-     * @return this builder instance.
-     */
-    public Builder<T> addEnvFlags(final Collection<EnvFlags> envFlags) {
-      if (envFlags != null) {
-        flagSetBuilder.addFlags(envFlags);
       }
       return this;
     }

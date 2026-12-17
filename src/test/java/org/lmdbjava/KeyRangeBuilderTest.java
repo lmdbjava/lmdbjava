@@ -170,7 +170,7 @@ final class KeyRangeBuilderTest {
         Env.builder()
             .mapSize(1, ByteUnit.MEBIBYTES)
             .maxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
       final Dbi<ByteBuffer> dbi = env.openDbi(DB_1, MDB_CREATE);
       try (Txn<ByteBuffer> txn = env.txnWrite()) {

@@ -114,9 +114,7 @@ final class DbiModelTest {
     final DbiBuilder.Stage2<ByteBuffer> named = env.dbiBuilder().name("model");
     final DbiBuilder.Stage3<ByteBuffer> compared =
         nativeComparator ? named.nativeComparator() : named.defaultComparator();
-    dbi =
-        (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
-            .open();
+    dbi = (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
 
     for (int t = 0; t < TRANSACTIONS; t++) {
       final NavigableMap<byte[], NavigableSet<byte[]>> before = copy(model);

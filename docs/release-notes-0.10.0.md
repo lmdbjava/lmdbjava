@@ -19,11 +19,11 @@ After:
 final Env<ByteBuffer> env = Env.builder()
     .mapSize(10, ByteUnit.MEBIBYTES)
     .maxDbs(1)
-    .setEnvFlags(MDB_NOSUBDIR)
+    .flags(MDB_NOSUBDIR)
     .open(Paths.get("/tmp/my.db"));
 ```
 
-The builder provides `filePermissions(int)`, which replaces the `mode` argument of the deprecated `open` method. It accepts environment flags with `setEnvFlags`, which replaces any flags already set, or `addEnvFlag` and `addEnvFlags`, which add to them. More information about flags is in the [Flags](#flags) section below.
+The builder provides `filePermissions(int)`, which replaces the `mode` argument of the deprecated `open` method. It accepts environment flags with `flags`, as varargs or a flag set, which replaces any flags already set. Flags chosen conditionally can be collected in an `EnumSet` and passed as `EnvFlagSet.of(set)`. More information about flags is in the [Flags](#flags) section below.
 
 LMDB has always required every transaction to be closed before its environment. This release detects and enforces more of that requirement, and `Env.close()` now throws `Env.EnvInUseException` if transactions are still open. Using try-with-resources for each `Txn` is the simplest way to close them in time. The check is skipped when the `lmdbjava.disable.checks` system property is set to `true`.
 
@@ -43,7 +43,7 @@ After:
 final Dbi<ByteBuffer> db = env.dbiBuilder()
     .name("db1")
     .defaultComparator()
-    .setDbiFlags(MDB_CREATE)
+    .flags(MDB_CREATE)
     .open();
 ```
 
@@ -89,18 +89,18 @@ After:
 final Dbi<ByteBuffer> db = env.dbiBuilder()
     .name("db2")
     .callbackComparator(flags -> myComparator)
-    .setDbiFlags(MDB_CREATE)
+    .flags(MDB_CREATE)
     .open();
 ```
 
 The deprecated methods map to the builder as follows.
 
-| Deprecated                                        | Builder                                       |
-|---------------------------------------------------|-----------------------------------------------|
+| Deprecated                                        | Builder                                   |
+|---------------------------------------------------|-------------------------------------------|
 | `openDbi(name, flags)`                            | `defaultComparator()`                     |
 | `openDbi(name, comparator, flags)`                | `iteratorComparator(flags -> comparator)` |
 | `openDbi(name, comparator, true, flags)`          | `callbackComparator(flags -> comparator)` |
-| `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `setTxn(txn)`                  |
+| `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `txn(txn)`                 |
 
 If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB stored that database in signed key order. That call is now rejected and LmdbJava no longer provides signed comparators, so supply your own signed comparator with `callbackComparator` to keep reading the database in the order it was written.
 

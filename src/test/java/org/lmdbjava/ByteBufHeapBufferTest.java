@@ -67,7 +67,7 @@ final class ByteBufHeapBufferTest {
   void putGet_withHeapValue() {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(env.getMaxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
@@ -94,7 +94,7 @@ final class ByteBufHeapBufferTest {
   void putGet_withHeapKeyAndValue() {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       final ByteBuf key = PooledByteBufAllocator.DEFAULT.heapBuffer(env.getMaxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
@@ -121,7 +121,7 @@ final class ByteBufHeapBufferTest {
   void cursorKeyAfterSetWithHeapKey() throws InterruptedException {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       final ByteBuf key = heap(7);
       final ByteBuf value = direct(9);
       try {
@@ -147,11 +147,7 @@ final class ByteBufHeapBufferTest {
   void cursorKeyAfterGetBothWithHeapKey() throws InterruptedException {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.dbiBuilder()
-              .name("db")
-              .defaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-              .open();
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
       final ByteBuf key = heap(7);
       final ByteBuf first = direct(8);
       final ByteBuf second = direct(9);

@@ -48,7 +48,7 @@ final class TxnCounterTest {
             .mapSize(1, ByteUnit.MEBIBYTES)
             .maxDbs(1)
             .maxReaders(64)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -120,7 +120,7 @@ final class TxnCounterTest {
   @Test
   void renewedCursorCoveredByItsTxn() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name("db").defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final Txn<ByteBuffer> first = env.txnRead();
     final Cursor<ByteBuffer> cursor = db.openCursor(first);
     first.close();
@@ -154,7 +154,7 @@ final class TxnCounterTest {
     try (Env<ByteBuffer> notls =
         Env.builder()
             .mapSize(1, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+            .flags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
       final Txn<ByteBuffer> txn = notls.txnRead();
       final Thread closer = new Thread(txn::close);
@@ -168,7 +168,7 @@ final class TxnCounterTest {
   @Test
   void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name("db").defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final ByteBuffer key = allocateDirect(Integer.BYTES).putInt(0, 1);
     final ByteBuffer val = allocateDirect(Integer.BYTES).putInt(0, 42);
     db.put(key, val);

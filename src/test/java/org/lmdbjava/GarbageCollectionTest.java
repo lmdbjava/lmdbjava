@@ -39,7 +39,7 @@ class GarbageCollectionTest {
       final Path dir = tempDir.createTempDir();
       try (Env<ByteBuffer> env = Env.builder().mapSize(2_085_760_999).maxDbs(1).open(dir)) {
         final Dbi<ByteBuffer> db =
-            env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
+            env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
         try (Txn<ByteBuffer> txn = env.txnWrite()) {
           for (int i = 0; i < 5_000; i++) {

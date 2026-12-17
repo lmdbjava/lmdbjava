@@ -56,7 +56,7 @@ final class CursorIterableDupsortTest {
         (unsigned
                 ? stage2.defaultComparator()
                 : stage2.iteratorComparator(ignored -> ByteBuffer::compareTo))
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+            .flags(MDB_CREATE, MDB_DUPSORT)
             .open();
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       for (final int key : KEYS) {

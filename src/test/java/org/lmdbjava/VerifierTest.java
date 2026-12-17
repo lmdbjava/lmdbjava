@@ -37,11 +37,11 @@ public final class VerifierTest {
               .maxReaders(1)
               .maxDbs(Verifier.DBI_COUNT)
               .mapSize(10, ByteUnit.MEBIBYTES)
-              .setEnvFlags(MDB_NOSUBDIR)
+              .flags(MDB_NOSUBDIR)
               .open(file)) {
 
         // Create a DB to ensure that the verifier can c
-        env.dbiBuilder().name("db1").defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
+        env.dbiBuilder().name("db1").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
 
         Assertions.assertThat(env.getDbiNames(Env.DEFAULT_NAME_CHARSET)).containsExactly("db1");
 

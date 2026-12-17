@@ -78,10 +78,10 @@ final class SnapshotIsolationTest {
         Env.builder().mapSize(16, ByteUnit.MEBIBYTES).maxDbs(1).maxReaders(16);
     try (Env<ByteBuffer> env =
         notls
-            ? builder.setEnvFlags(MDB_NOTLS).open(tempDir.createTempDir())
+            ? builder.flags(MDB_NOTLS).open(tempDir.createTempDir())
             : builder.open(tempDir.createTempDir())) {
       final Dbi<ByteBuffer> dbi =
-          env.dbiBuilder().name("accounts").defaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().name("accounts").defaultComparator().flags(MDB_CREATE).open();
       final ByteBuffer key = allocateDirect(Integer.BYTES);
       final ByteBuffer val = allocateDirect(Long.BYTES);
       try (Txn<ByteBuffer> txn = env.txnWrite()) {

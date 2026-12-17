@@ -72,7 +72,7 @@ public final class TxnTest {
             .mapSize(256, ByteUnit.KIBIBYTES)
             .maxReaders(1)
             .maxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(file);
   }
 
@@ -87,7 +87,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Dbi<ByteBuffer> dbi =
-                  env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               final ByteBuffer key = allocateDirect(env.getMaxKeySize() + 1);
               key.limit(key.capacity());
               dbi.put(key, bb(2));
@@ -98,7 +98,7 @@ public final class TxnTest {
   @Test
   void rangeSearch() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     final ByteBuffer key = allocateDirect(env.getMaxKeySize());
     key.put("cherry".getBytes(UTF_8)).flip();
@@ -132,9 +132,9 @@ public final class TxnTest {
 
   @Test
   void readOnlyTxnAllowedInReadOnlyEnv() {
-    env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+    env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Env<ByteBuffer> roEnv =
-        Env.builder().maxReaders(1).setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
+        Env.builder().maxReaders(1).flags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
       try (Txn<ByteBuffer> txn = roEnv.txnRead()) {
         assertThat(txn).isNotNull();
       }
@@ -145,13 +145,10 @@ public final class TxnTest {
   void readWriteTxnDeniedInReadOnlyEnv() {
     assertThatThrownBy(
             () -> {
-              env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+              env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               env.close();
               try (Env<ByteBuffer> roEnv =
-                  Env.builder()
-                      .maxReaders(1)
-                      .setEnvFlags(MDB_NOSUBDIR, MDB_RDONLY_ENV)
-                      .open(file)) {
+                  Env.builder().maxReaders(1).flags(MDB_NOSUBDIR, MDB_RDONLY_ENV).open(file)) {
                 roEnv.txnWrite(); // error
               }
             })
@@ -195,7 +192,7 @@ public final class TxnTest {
   @Test
   void testGetId() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final AtomicLong txId1 = new AtomicLong();
     final AtomicLong txId2 = new AtomicLong();
 
@@ -291,7 +288,7 @@ public final class TxnTest {
         Env.builder()
             .mapSize(256, ByteUnit.KIBIBYTES)
             .maxReaders(1)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+            .flags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
       for (int i = 0; i < 3; i++) {
         final Txn<ByteBuffer> txn = notls.txnRead();
@@ -375,7 +372,7 @@ public final class TxnTest {
   @Test
   void txChildEndsWithParentAbort() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
         Txn<ByteBuffer> txChild = env.txn(txRoot)) {
       db.put(txChild, bb(1), bb(1));
@@ -390,7 +387,7 @@ public final class TxnTest {
   @Test
   void txChildEndsWithParentCommit() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn<ByteBuffer> txRoot = env.txnWrite();
         Txn<ByteBuffer> txChild = env.txn(txRoot);
         Txn<ByteBuffer> txGrandchild = env.txn(txChild)) {
@@ -454,7 +451,7 @@ public final class TxnTest {
     final Env<ByteBuf> nettyEnv =
         Env.builder(new ByteBufProxy(allocator))
             .maxReaders(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
     fail.set(true);
     assertThatThrownBy(nettyEnv::txnRead).hasMessage("allocation failed");
@@ -472,7 +469,7 @@ public final class TxnTest {
   @Test
   void txParentFromAnotherEnvIncompatible() {
     try (Env<ByteBuffer> other =
-            Env.builder().maxReaders(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
+            Env.builder().maxReaders(1).flags(MDB_NOSUBDIR).open(tempDir.createTempFile());
         Txn<ByteBuffer> txRoot = other.txnWrite()) {
       assertThatThrownBy(() -> env.txn(txRoot)).isInstanceOf(IncompatibleParent.class);
     }
@@ -563,7 +560,7 @@ public final class TxnTest {
   @Test
   void txResetDeniedForCommittedTransaction() {
     final Dbi<ByteBuffer> db =
-        env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn<ByteBuffer> txn = env.txnRead()) {
       txn.commit();
       try (Txn<ByteBuffer> live = env.txnRead()) {
@@ -589,7 +586,7 @@ public final class TxnTest {
     assertThatThrownBy(
             () -> {
               final Dbi<ByteBuffer> dbi =
-                  env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               final ByteBuffer key = allocateDirect(4);
               key.putInt(1);
               assertThat(key.remaining()).isEqualTo(0); // because key.flip() skipped

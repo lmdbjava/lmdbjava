@@ -50,23 +50,23 @@ class CursorIterablePerfTest {
             .mapSize(1, ByteUnit.GIBIBYTES)
             .maxReaders(1)
             .maxDbs(3)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
     Dbi<ByteBuffer> dbJavaComparator =
-        env.dbiBuilder().name("JavaComparator").defaultComparator().setDbiFlags(dbiFlagSet).open();
+        env.dbiBuilder().name("JavaComparator").defaultComparator().flags(dbiFlagSet).open();
     // Use LMDB comparator for start/stop keys
     Dbi<ByteBuffer> dbLmdbComparator =
-        env.dbiBuilder().name("LmdbComparator").nativeComparator().setDbiFlags(dbiFlagSet).open();
+        env.dbiBuilder().name("LmdbComparator").nativeComparator().flags(dbiFlagSet).open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
     Dbi<ByteBuffer> dbCallbackComparator =
         env.dbiBuilder()
             .name("CallBackComparator")
             .callbackComparator(bufferProxy::getComparator)
-            .setDbiFlags(dbiFlagSet)
+            .flags(dbiFlagSet)
             .open();
 
     dbs.add(dbJavaComparator);

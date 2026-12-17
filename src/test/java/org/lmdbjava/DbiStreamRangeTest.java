@@ -171,7 +171,7 @@ public final class DbiStreamRangeTest {
               .mapSize(256, ByteUnit.KIBIBYTES)
               .maxReaders(1)
               .maxDbs(1)
-              .setEnvFlags(MDB_NOSUBDIR)
+              .flags(MDB_NOSUBDIR)
               .open(file)) {
         final Dbi<ByteBuffer> dbi =
             env.openDbi(DB_1, comparator, nativeCb, flags.toArray(new DbiFlags[0]));

@@ -51,7 +51,7 @@ public final class TxnDeprecatedTest {
             .mapSize(256, ByteUnit.KIBIBYTES)
             .maxReaders(1)
             .maxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(file);
   }
 

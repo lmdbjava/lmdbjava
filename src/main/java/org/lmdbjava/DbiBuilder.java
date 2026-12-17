@@ -19,7 +19,6 @@ import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
 
@@ -223,42 +222,16 @@ public final class DbiBuilder<T> {
     }
 
     /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
+     * Sets the flags used to open the database, replacing any set before.
      *
      * <p>An existing database keeps the flags it was created with, so these flags only take effect
      * when the database is created.
      *
-     * @param dbiFlags to open the database with. A null {@link Collection} will just clear all set
-     *     flags. Null items are ignored.
-     * @return This builder instance.
+     * @param dbiFlags the flags to open the database with. A null array clears them, and null items
+     *     are ignored.
+     * @return this builder instance.
      */
-    public Stage3<T> setDbiFlags(final Collection<DbiFlags> dbiFlags) {
-      flagSetBuilder.clear();
-      if (dbiFlags != null) {
-        dbiFlags.stream().filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
-      }
-      return this;
-    }
-
-    /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlags to open the database with. A null array will just clear all set flags. Null
-     *     items are ignored.
-     * @return This builder instance.
-     */
-    public Stage3<T> setDbiFlags(final DbiFlags... dbiFlags) {
+    public Stage3<T> flags(final DbiFlags... dbiFlags) {
       flagSetBuilder.clear();
       if (dbiFlags != null) {
         Arrays.stream(dbiFlags).filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
@@ -267,56 +240,19 @@ public final class DbiBuilder<T> {
     }
 
     /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
+     * Sets the flags used to open the database, replacing any set before. Flags chosen
+     * conditionally can be collected and passed as {@link DbiFlagSet#of(java.util.Collection)}.
      *
      * <p>An existing database keeps the flags it was created with, so these flags only take effect
      * when the database is created.
      *
-     * @param dbiFlagSet to open the database with. A null value will just clear all set flags.
-     * @return This builder instance.
+     * @param dbiFlagSet the flags to open the database with. A null value clears them.
+     * @return this builder instance.
      */
-    public Stage3<T> setDbiFlags(final DbiFlagSet dbiFlagSet) {
+    public Stage3<T> flags(final DbiFlagSet dbiFlagSet) {
       flagSetBuilder.clear();
       if (dbiFlagSet != null) {
         this.flagSetBuilder.setFlags(dbiFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a dbiFlag to those flags already added to this builder by {@link
-     * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlag to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Stage3<T> addDbiFlag(final DbiFlags dbiFlag) {
-      this.flagSetBuilder.addFlag(dbiFlag);
-      return this;
-    }
-
-    /**
-     * Adds a dbiFlag to those flags already added to this builder by {@link
-     * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlagSet to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Stage3<T> addDbiFlags(final DbiFlagSet dbiFlagSet) {
-      if (dbiFlagSet != null) {
-        this.flagSetBuilder.addFlags(dbiFlagSet.getFlags());
       }
       return this;
     }

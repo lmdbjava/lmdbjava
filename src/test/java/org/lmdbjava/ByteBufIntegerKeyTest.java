@@ -78,11 +78,7 @@ final class ByteBufIntegerKeyTest {
             .maxDbs(1)
             .open(tempDir.createTempDir())) {
       final Dbi<ByteBuf> db =
-          env.dbiBuilder()
-              .name("db")
-              .defaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
-              .open();
+          env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE, MDB_INTEGERKEY).open();
       for (long i = 1; i <= 5; i++) {
         final ByteBuf k = longKey(i);
         final ByteBuf v = longKey(i * 10);

@@ -40,7 +40,7 @@ class DirectBufferProxyTest {
     try (TempDir tempDir = new TempDir();
         Env<DirectBuffer> env = Env.builder(PROXY_DB).maxReaders(1).open(tempDir.createTempDir())) {
       final Dbi<DirectBuffer> db =
-          env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       final UnsafeBuffer key = new UnsafeBuffer(new byte[Integer.BYTES]);
       final UnsafeBuffer val = new UnsafeBuffer(new byte[Integer.BYTES]);
       assertThatThrownBy(() -> db.put(key, val)).isInstanceOf(BufferMustBeDirectException.class);

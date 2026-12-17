@@ -50,13 +50,13 @@ public final class DbiStoredFlagsTest {
         Env.builder()
             .mapSize(1, ByteUnit.MEBIBYTES)
             .maxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
     envBa =
         Env.builder(PROXY_BA)
             .mapSize(1, ByteUnit.MEBIBYTES)
             .maxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -115,7 +115,7 @@ public final class DbiStoredFlagsTest {
   }
 
   private static <T> Dbi<T> open(final Env<T> env, final DbiFlags... flags) {
-    return env.dbiBuilder().name("db").defaultComparator().setDbiFlags(flags).open();
+    return env.dbiBuilder().name("db").defaultComparator().flags(flags).open();
   }
 
   private static <T, R> List<R> range(

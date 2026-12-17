@@ -47,7 +47,7 @@ final class DbiStreamTest {
             .mapSize(64, ByteUnit.MEBIBYTES)
             .maxReaders(2)
             .maxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(file);
     dbi = env.openDbi(DB_1, MDB_CREATE);
     try (Txn<ByteBuffer> txn = env.txnWrite()) {

@@ -93,11 +93,7 @@ public final class CursorParamTest {
       try (Env<T> env = env(tmp)) {
         assertThat(env.getDbiNames()).isEmpty();
         final Dbi<T> db =
-            env.dbiBuilder()
-                .name(DB_1)
-                .defaultComparator()
-                .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-                .open();
+            env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
         assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
         try (Txn<T> txn = env.txnWrite();
             Cursor<T> c = db.openCursor(txn)) {
@@ -168,7 +164,7 @@ public final class CursorParamTest {
           .mapSize(1, ByteUnit.MEBIBYTES)
           .maxReaders(1)
           .maxDbs(1)
-          .setEnvFlags(MDB_NOSUBDIR)
+          .flags(MDB_NOSUBDIR)
           .open(tmp.resolve("db"));
     }
   }

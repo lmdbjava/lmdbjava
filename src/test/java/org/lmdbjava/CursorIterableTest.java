@@ -95,7 +95,7 @@ public final class CursorIterableTest {
             .mapSize(256, ByteUnit.KIBIBYTES)
             .maxReaders(1)
             .maxDbs(3)
-            .setEnvFlags(MDB_NOSUBDIR)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
     populateTestDataList();
@@ -305,7 +305,7 @@ public final class CursorIterableTest {
         env.dbiBuilder()
             .name(DB_1)
             .callbackComparator(ignored -> comparator)
-            .setDbiFlags(MDB_CREATE)
+            .flags(MDB_CREATE)
             .open();
     populateDatabase(guavaDbi);
     verify(openClosedBackward(bb(7), bb(2)), guavaDbi, 6, 4, 2);
@@ -594,11 +594,11 @@ public final class CursorIterableTest {
       final DbiFactory defaultComparatorDb =
           new DbiFactory(
               "defaultComparator",
-              env -> env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(DBI_FLAGS).open());
+              env -> env.dbiBuilder().name(DB_1).defaultComparator().flags(DBI_FLAGS).open());
       final DbiFactory nativeComparatorDb =
           new DbiFactory(
               "nativeComparator",
-              env -> env.dbiBuilder().name(DB_2).nativeComparator().setDbiFlags(DBI_FLAGS).open());
+              env -> env.dbiBuilder().name(DB_2).nativeComparator().flags(DBI_FLAGS).open());
       final DbiFactory callbackComparatorDb =
           new DbiFactory(
               "callbackComparator",
@@ -606,7 +606,7 @@ public final class CursorIterableTest {
                   env.dbiBuilder()
                       .name(DB_3)
                       .callbackComparator(BUFFER_PROXY::getComparator)
-                      .setDbiFlags(DBI_FLAGS)
+                      .flags(DBI_FLAGS)
                       .open());
       final DbiFactory iteratorComparatorDb =
           new DbiFactory(
@@ -615,7 +615,7 @@ public final class CursorIterableTest {
                   env.dbiBuilder()
                       .name(DB_4)
                       .iteratorComparator(BUFFER_PROXY::getComparator)
-                      .setDbiFlags(DBI_FLAGS)
+                      .flags(DBI_FLAGS)
                       .open());
       return Stream.of(
               defaultComparatorDb, nativeComparatorDb, callbackComparatorDb, iteratorComparatorDb)

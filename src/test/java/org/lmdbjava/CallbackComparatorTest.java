@@ -41,7 +41,7 @@ public final class CallbackComparatorTest {
             Env.builder()
                 .mapSize(4, ByteUnit.MEBIBYTES)
                 .maxDbs(40)
-                .setEnvFlags(MDB_NOSUBDIR)
+                .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final WeakReference<Dbi<ByteBuffer>> reversed =
           new WeakReference<>(open(env, "reversed", NATURAL.reversed()));
@@ -74,7 +74,7 @@ public final class CallbackComparatorTest {
         Env<ByteBuffer> env =
             Env.builder()
                 .mapSize(4, ByteUnit.MEBIBYTES)
-                .setEnvFlags(MDB_NOSUBDIR)
+                .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final Dbi<ByteBuffer> db =
           env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
@@ -96,7 +96,7 @@ public final class CallbackComparatorTest {
             Env.builder()
                 .mapSize(4, ByteUnit.MEBIBYTES)
                 .maxDbs(40)
-                .setEnvFlags(MDB_NOSUBDIR)
+                .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
       final Comparator<ByteBuffer> counting =
@@ -125,7 +125,7 @@ public final class CallbackComparatorTest {
     return env.dbiBuilder()
         .name(name)
         .callbackComparator(flags -> comparator)
-        .setDbiFlags(MDB_CREATE)
+        .flags(MDB_CREATE)
         .open();
   }
 }

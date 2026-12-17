@@ -297,7 +297,7 @@ final class CursorIterablePrefixTest {
             env.dbiBuilder()
                 .name("db")
                 .callbackComparator(flags -> PROXY_BA.getComparator(flags))
-                .setDbiFlags(MDB_CREATE)
+                .flags(MDB_CREATE)
                 .open());
   }
 
@@ -324,7 +324,7 @@ final class CursorIterablePrefixTest {
           env.dbiBuilder()
               .name("db")
               .iteratorComparator(flags -> PROXY_BA.getComparator(flags))
-              .setDbiFlags(MDB_CREATE)
+              .flags(MDB_CREATE)
               .open();
       try (Txn<byte[]> txn = env.txnWrite()) {
         dbi.put(txn, new byte[] {1, 1}, new byte[] {0});
