@@ -49,7 +49,8 @@ final class WindowsMessages {
     final boolean lmdb09 = Meta.version().major == 0;
     // MDB_LAST_ERRCODE is MDB_BAD_DBI in 0.9 and MDB_ADDR_BUSY in 1.0
     final int lastLmdbCode = lmdb09 ? -30_780 : -30_769;
-    if (rc >= MDB_KEYEXIST && rc <= lastLmdbCode) {
+    // LMDB returns a static string for 0 before any system lookup
+    if (rc == 0 || rc >= MDB_KEYEXIST && rc <= lastLmdbCode) {
       return false;
     }
     final Set<Integer> fromStrerror = lmdb09 ? Set.of(2, 5, 12, 13, 16, 22, 28) : Set.of(12, 22);

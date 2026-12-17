@@ -37,6 +37,11 @@ public final class MetaTest {
   }
 
   @Test
+  void successIsLmdbsOwnMessage() {
+    assertThat(error(0)).isEqualTo("Successful return: 0");
+  }
+
+  @Test
   void version() {
     final Version v = Meta.version();
     assertThat(v).isNotNull();
