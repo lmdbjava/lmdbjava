@@ -12,6 +12,7 @@ This is the log of changes made in each release of LMDBJava.
 * Add `Dbi.stream()` ([#304](https://github.com/lmdbjava/lmdbjava/pull/304))
 * Add a `KeyRange` builder ([#305](https://github.com/lmdbjava/lmdbjava/pull/305))
 * Add prefix key ranges with `KeyRange.prefix()` ([#307](https://github.com/lmdbjava/lmdbjava/pull/307))
+* Split `Dbi`, `KeyRange` and `CursorIterable`/`KeyVal` into sealed interfaces with `MemorySegmentDbi`, `LongDbi` and `IntDbi` implementations, and add `DbiBuilder.longKeys()`/`intKeys()` for primitive `long`/`int` keyed databases, so `MDB_INTEGERKEY` databases no longer need to encode/decode keys through buffers ([#342](https://github.com/lmdbjava/lmdbjava/issues/342))
 * Improve `CursorIterable` performance by about 25% ([#270](https://github.com/lmdbjava/lmdbjava/pull/270))
 * Improve performance by reusing native memory in `Txn` and `Cursor` ([020bc96](https://github.com/lmdbjava/lmdbjava/commit/020bc969753a7f103612b0b66fed9efc583dae84))
 * Improve `CursorIterable` performance by letting `next()` inline ([#310](https://github.com/lmdbjava/lmdbjava/pull/310))
@@ -52,6 +53,7 @@ This is the log of changes made in each release of LMDBJava.
 * Reject `MDB_REVERSEKEY` in `BufferProxy.getComparator()`, which ignored it ([9c644e2](https://github.com/lmdbjava/lmdbjava/commit/9c644e2e3a23d5249a930d8c28246bb6a4f23e80))
 * Reject closing a `Cursor` after its `Env`, which LMDB forbids ([ee7dd0a](https://github.com/lmdbjava/lmdbjava/commit/ee7dd0a568dd393a246ab7eb09116917c4aa8cdd))
 * Document `put()` with `MDB_APPEND` may return false for unordered keys ([e356631](https://github.com/lmdbjava/lmdbjava/commit/e3566311a2c496eebfe5ebead680debd3234172e))
+* Note: an `MDB_INTEGERKEY` `MemorySegmentDbi` with a callback/iterator comparator and a `long`/`int`-shaped `KeyRange` bound now always compares that bound as a buffer instead of as an unsigned number; use `LongDbi`/`IntDbi` for the fast unsigned path ([#342](https://github.com/lmdbjava/lmdbjava/issues/342))
 * Fix `ByteBufProxy` failing when Netty's leak detector wraps a buffer ([#317](https://github.com/lmdbjava/lmdbjava/pull/317))
 
 ### 0.9.4 (10 Dec 2026)
