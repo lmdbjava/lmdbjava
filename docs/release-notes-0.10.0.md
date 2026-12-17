@@ -51,7 +51,7 @@ final Dbi<ByteBuffer> db = env.dbiBuilder()
     .open();
 ```
 
-Use `unnamed()` instead of `name` for the unnamed database. To open a `Dbi` within an existing transaction, call `setTxn(txn)` before `open()`, then commit that transaction as before.
+Use `unnamed()` instead of `name` for the unnamed database. To open a `Dbi` within an existing transaction, call `txn(txn)` before `open()`, then commit that transaction as before.
 
 The builder requires a choice of comparator. Use `defaultComparator()` unless you previously supplied your own comparator, in which case see [Comparators](#comparators) below.
 
@@ -59,7 +59,7 @@ The builder requires a choice of comparator. Use `defaultComparator()` unless yo
 
 Methods taking flags as varargs, such as `Dbi.put(Txn, T, T, PutFlags...)`, are deprecated in favour of overloads taking a flag set (`EnvFlagSet`, `DbiFlagSet`, `TxnFlagSet`, `PutFlagSet` or `CopyFlagSet`). A flag set computes the mask LMDB needs once, rather than on every call.
 
-Each flag enum is itself a flag set, so code passing no flags or a single flag needs no change. For several flags, create a flag set and ideally hold it in a `static final` field for reuse. Each flag set type also has a builder.
+Each flag enum is itself a flag set, so code passing no flags or a single flag needs no change. For several flags, create a flag set with `of(...)` and ideally hold it in a `static final` field for reuse.
 
 ```java
 private static final PutFlagSet APPEND_NEW_DUP = PutFlagSet.of(MDB_APPENDDUP, MDB_NODUPDATA);
