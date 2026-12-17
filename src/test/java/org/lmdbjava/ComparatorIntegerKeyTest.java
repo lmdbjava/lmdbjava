@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package org.lmdbjava;
 
 import static io.netty.buffer.PooledByteBufAllocator.DEFAULT;
@@ -133,7 +132,7 @@ public final class ComparatorIntegerKeyTest {
       final ComparatorResult result2 = ComparatorResult.get(runner.compare(long2, long1));
       final ComparatorResult expectedResult2 = expectedResult.opposite();
 
-      assertThat(result)
+      assertThat(result2)
           .withFailMessage(
               () ->
                   "Compare mismatch for - long2: "
@@ -144,7 +143,7 @@ public final class ComparatorIntegerKeyTest {
                       + expectedResult2
                       + ", actual2: "
                       + result2)
-          .isEqualTo(expectedResult);
+          .isEqualTo(expectedResult2);
     }
   }
 
@@ -179,7 +178,7 @@ public final class ComparatorIntegerKeyTest {
       final ComparatorResult result2 = ComparatorResult.get(runner.compare(int2, int1));
       final ComparatorResult expectedResult2 = expectedResult.opposite();
 
-      assertThat(result)
+      assertThat(result2)
           .withFailMessage(
               () ->
                   "Compare mismatch for - int2: "
@@ -190,7 +189,7 @@ public final class ComparatorIntegerKeyTest {
                       + expectedResult2
                       + ", actual2: "
                       + result2)
-          .isEqualTo(expectedResult);
+          .isEqualTo(expectedResult2);
     }
   }
 
