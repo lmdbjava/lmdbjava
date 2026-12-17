@@ -133,7 +133,7 @@ With checks on, which is the default, every key and value also belongs to its tr
 `iterate`, `forEach` and `stream` work as in 0.10.0. Each entry's key and value are views that the next entry replaces, so copy any you need later:
 
 ```java
-try (CursorIterable it = db.iterate(txn, KeyRange.atLeast(start))) {
+try (CursorIterable it = db.iterate(txn, KeyRange.builder().startInclusive(start).build())) {
   for (CursorIterable.KeyVal kv : it) {
     sum += kv.val().get(BE_LONG, 0);
   }

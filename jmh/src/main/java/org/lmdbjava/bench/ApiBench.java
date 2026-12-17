@@ -188,7 +188,7 @@ public class ApiBench {
     final long first = r.random.nextLong(ENTRIES - RANGE);
     r.start.set(LONG, 0, first);
     r.stop.set(LONG, 0, first + RANGE - 1);
-    return scan(db.dbi, s.txn, KeyRange.closed(r.start, r.stop));
+    return scan(db.dbi, s.txn, KeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
   }
 
   @Benchmark
@@ -248,7 +248,7 @@ public class ApiBench {
     final long first = r.random.nextLong(ENTRIES - SHORT_RANGE);
     r.start.set(LONG, 0, first);
     r.stop.set(LONG, 0, first + SHORT_RANGE - 1);
-    return scan(db.dbi, s.txn, KeyRange.closed(r.start, r.stop));
+    return scan(db.dbi, s.txn, KeyRange.builder().startInclusive(r.start).stopInclusive(r.stop).build());
   }
 
   @Benchmark

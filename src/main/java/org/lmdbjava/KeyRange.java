@@ -38,14 +38,11 @@ public final class KeyRange {
   /**
    * Construct a key range.
    *
-   * <p>End user code may find it more expressive to use one of the static methods provided on this
-   * class.
-   *
    * @param type key type
    * @param start start key (required if applicable for the passed range type)
    * @param stop stop key (required if applicable for the passed range type)
    */
-  public KeyRange(final KeyRangeType type, final MemorySegment start, final MemorySegment stop) {
+  KeyRange(final KeyRangeType type, final MemorySegment start, final MemorySegment stop) {
     this(type, start, stop, -1);
   }
 
@@ -68,7 +65,7 @@ public final class KeyRange {
   }
 
   /**
-   * Create a {@link KeyRangeType#FORWARD_ALL} range.
+   * A range of every key, in key order.
    *
    * @return a key range (never null)
    */
@@ -77,7 +74,7 @@ public final class KeyRange {
   }
 
   /**
-   * Create a {@link KeyRangeType#BACKWARD_ALL} range.
+   * A range of every key, in reverse key order.
    *
    * @return a key range (never null)
    */
@@ -91,7 +88,7 @@ public final class KeyRange {
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static KeyRange atLeast(final MemorySegment start) {
+  static KeyRange atLeast(final MemorySegment start) {
     return new KeyRange(KeyRangeType.FORWARD_AT_LEAST, start, null);
   }
 
@@ -101,7 +98,7 @@ public final class KeyRange {
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static KeyRange atLeastBackward(final MemorySegment start) {
+  static KeyRange atLeastBackward(final MemorySegment start) {
     return new KeyRange(KeyRangeType.BACKWARD_AT_LEAST, start, null);
   }
 
@@ -111,7 +108,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange atMost(final MemorySegment stop) {
+  static KeyRange atMost(final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_AT_MOST, null, stop);
   }
 
@@ -121,7 +118,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange atMostBackward(final MemorySegment stop) {
+  static KeyRange atMostBackward(final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_AT_MOST, null, stop);
   }
 
@@ -132,7 +129,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange closed(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange closed(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_CLOSED, start, stop);
   }
 
@@ -143,7 +140,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange closedBackward(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange closedBackward(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_CLOSED, start, stop);
   }
 
@@ -154,7 +151,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange closedOpen(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange closedOpen(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_CLOSED_OPEN, start, stop);
   }
 
@@ -165,7 +162,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange closedOpenBackward(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange closedOpenBackward(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_CLOSED_OPEN, start, stop);
   }
 
@@ -175,7 +172,7 @@ public final class KeyRange {
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static KeyRange greaterThan(final MemorySegment start) {
+  static KeyRange greaterThan(final MemorySegment start) {
     return new KeyRange(KeyRangeType.FORWARD_GREATER_THAN, start, null);
   }
 
@@ -185,7 +182,7 @@ public final class KeyRange {
    * @param start start key (required)
    * @return a key range (never null)
    */
-  public static KeyRange greaterThanBackward(final MemorySegment start) {
+  static KeyRange greaterThanBackward(final MemorySegment start) {
     return new KeyRange(KeyRangeType.BACKWARD_GREATER_THAN, start, null);
   }
 
@@ -195,7 +192,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange lessThan(final MemorySegment stop) {
+  static KeyRange lessThan(final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_LESS_THAN, null, stop);
   }
 
@@ -205,7 +202,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange lessThanBackward(final MemorySegment stop) {
+  static KeyRange lessThanBackward(final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_LESS_THAN, null, stop);
   }
 
@@ -216,7 +213,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange open(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange open(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_OPEN, start, stop);
   }
 
@@ -227,7 +224,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange openBackward(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange openBackward(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_OPEN, start, stop);
   }
 
@@ -238,7 +235,7 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange openClosed(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange openClosed(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.FORWARD_OPEN_CLOSED, start, stop);
   }
 
@@ -249,13 +246,13 @@ public final class KeyRange {
    * @param stop stop key (required)
    * @return a key range (never null)
    */
-  public static KeyRange openClosedBackward(final MemorySegment start, final MemorySegment stop) {
+  static KeyRange openClosedBackward(final MemorySegment start, final MemorySegment stop) {
     return new KeyRange(KeyRangeType.BACKWARD_OPEN_CLOSED, start, stop);
   }
 
   /**
-   * Create a {@link KeyRangeType#FORWARD_PREFIX} range: every key that starts with the prefix's
-   * bytes, in key order. The prefix is the range's start key. An empty prefix matches every key.
+   * A range of every key that starts with the prefix's bytes, in key order. The prefix is the
+   * range's start key. An empty prefix matches every key.
    *
    * <p>Prefix ranges rely on LMDB's default key order, so are not supported for databases with
    * {@link DbiFlags#MDB_REVERSEKEY}, {@link DbiFlags#MDB_INTEGERKEY} or a native callback
@@ -269,8 +266,8 @@ public final class KeyRange {
   }
 
   /**
-   * Create a {@link KeyRangeType#BACKWARD_PREFIX} range: every key that starts with the prefix's
-   * bytes, in reverse key order. See {@link #prefix(MemorySegment)}.
+   * A range of every key that starts with the prefix's bytes, in reverse key order. See {@link
+   * #prefix(MemorySegment)}.
    *
    * @param prefix key prefix (required)
    * @return a key range (never null)
@@ -302,7 +299,7 @@ public final class KeyRange {
    *
    * @return type (never null)
    */
-  public KeyRangeType type() {
+  KeyRangeType type() {
     return type;
   }
 

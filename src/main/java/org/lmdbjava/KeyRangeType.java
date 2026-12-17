@@ -24,7 +24,7 @@ package org.lmdbjava;
  *
  * <p>In the examples below, it is assumed the table has keys 2, 4, 6 and 8.
  */
-public enum KeyRangeType {
+enum KeyRangeType {
 
   /**
    * Starting on the first key and iterate forward until no keys remain.
