@@ -284,7 +284,7 @@ public final class KeyRange {
    *
    * @return start key (may be null)
    */
-  public MemorySegment getStart() {
+  public MemorySegment start() {
     return start;
   }
 
@@ -293,7 +293,7 @@ public final class KeyRange {
    *
    * @return stop key (may be null)
    */
-  public MemorySegment getStop() {
+  public MemorySegment stop() {
     return stop;
   }
 
@@ -302,7 +302,7 @@ public final class KeyRange {
    *
    * @return type (never null)
    */
-  public KeyRangeType getType() {
+  public KeyRangeType type() {
     return type;
   }
 
@@ -327,7 +327,7 @@ public final class KeyRange {
    *
    * <p>The start key is where iteration begins and the stop key is where it ends, so in a reversed
    * range the start key is the higher one, as with the backward factories. A bound that is not set
-   * is unbounded. The result is an ordinary range whose {@link #getType()} is the matching {@link
+   * is unbounded. The result is an ordinary range whose {@link #type()} is the matching {@link
    * KeyRangeType}.
    *
    * @return a new builder (never null)

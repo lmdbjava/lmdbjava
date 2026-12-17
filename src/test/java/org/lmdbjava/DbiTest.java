@@ -29,7 +29,7 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
 import static org.lmdbjava.KeyRange.atMost;
@@ -78,11 +78,11 @@ public final class DbiTest {
     tempDir = new TempDir();
     final Path file = tempDir.createTempFile();
     env =
-        create()
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxReaders(2)
-            .setMaxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxReaders(2)
+            .maxDbs(2)
+            .flags(MDB_NOSUBDIR)
             .open(file);
   }
 
@@ -94,8 +94,7 @@ public final class DbiTest {
 
   @Test
   void listFlagsRejectsEndedTxn() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final Txn txn = env.txnRead();
     txn.commit();
     assertThatThrownBy(() -> db.listFlags(txn)).isInstanceOf(NotReadyException.class);
@@ -104,10 +103,8 @@ public final class DbiTest {
 
   @Test
   void dbiRejectsTxnFromAnotherEnv() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    try (Env other =
-            create().setMaxDbs(1).setEnvFlags(MDB_NOSUBDIR).open(tempDir.createTempFile());
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    try (Env other = builder().maxDbs(1).flags(MDB_NOSUBDIR).open(tempDir.createTempFile());
         Txn txn = other.txnWrite()) {
       assertThatThrownBy(() -> db.put(txn, bb(1), bb(2)))
           .isInstanceOf(IllegalArgumentException.class);
@@ -120,11 +117,7 @@ public final class DbiTest {
     assertThatThrownBy(
             () -> {
               final Dbi db =
-                  env.createDbi()
-                      .setDbName(DB_1)
-                      .withDefaultComparator()
-                      .addDbiFlag(MDB_CREATE)
-                      .open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               db.put(bb(1), bb(42));
               db.close();
               db.put(bb(2), bb(42)); // error
@@ -136,12 +129,7 @@ public final class DbiTest {
   void nameWithNulRejected() {
     final byte[] name = {'a', 0, 'b'};
     assertThatThrownBy(
-            () ->
-                env.createDbi()
-                    .setDbName(name)
-                    .withDefaultComparator()
-                    .addDbiFlag(MDB_CREATE)
-                    .open())
+            () -> env.dbiBuilder().name(name).defaultComparator().flags(MDB_CREATE).open())
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -150,7 +138,7 @@ public final class DbiTest {
     assertThatThrownBy(
             () -> {
               try (Txn txn = env.txnWrite()) {
-                new Dbi(null, txn, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), DbiFlagSet.EMPTY);
+                new Dbi(null, txn, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), DbiFlagSet.empty());
               }
             })
         .isInstanceOf(NullPointerException.class);
@@ -160,7 +148,7 @@ public final class DbiTest {
   void constructorArgsNullTxn() {
     assertThatThrownBy(
             () -> {
-              new Dbi(env, null, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), DbiFlagSet.EMPTY);
+              new Dbi(env, null, "foo".getBytes(Env.DEFAULT_NAME_CHARSET), DbiFlagSet.empty());
             })
         .isInstanceOf(NullPointerException.class);
   }
@@ -187,7 +175,7 @@ public final class DbiTest {
                     "foo".getBytes(Env.DEFAULT_NAME_CHARSET),
                     null,
                     true,
-                    DbiFlagSet.EMPTY);
+                    DbiFlagSet.empty());
               }
             })
         .isInstanceOf(IllegalArgumentException.class)
@@ -216,10 +204,10 @@ public final class DbiTest {
   private void doCustomComparator(
       final Comparator<MemorySegment> comparator, final IntFunction<MemorySegment> serializer) {
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withCallbackComparator(ignored -> comparator)
-            .setDbiFlags(MDB_CREATE)
+        env.dbiBuilder()
+            .name(DB_1)
+            .callbackComparator(ignored -> comparator)
+            .flags(MDB_CREATE)
             .open();
     try (Txn txn = env.txnWrite()) {
       assertThat(db.put(txn, serializer.apply(2), serializer.apply(3))).isTrue();
@@ -241,21 +229,9 @@ public final class DbiTest {
   void dbOpenMaxDatabases() {
     assertThatThrownBy(
             () -> {
-              env.createDbi()
-                  .setDbName("db1 is OK")
-                  .withDefaultComparator()
-                  .setDbiFlags(MDB_CREATE)
-                  .open();
-              env.createDbi()
-                  .setDbName("db2 is OK")
-                  .withDefaultComparator()
-                  .setDbiFlags(MDB_CREATE)
-                  .open();
-              env.createDbi()
-                  .setDbName("db3 fails")
-                  .withDefaultComparator()
-                  .setDbiFlags(MDB_CREATE)
-                  .open();
+              env.dbiBuilder().name("db1 is OK").defaultComparator().flags(MDB_CREATE).open();
+              env.dbiBuilder().name("db2 is OK").defaultComparator().flags(MDB_CREATE).open();
+              env.dbiBuilder().name("db3 fails").defaultComparator().flags(MDB_CREATE).open();
             })
         .isInstanceOf(DbFullException.class);
   }
@@ -274,11 +250,7 @@ public final class DbiTest {
     final DbiFlagSet flags = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
     final Comparator<MemorySegment> comparator = KeyComparators.lexicographic();
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withCallbackComparator(ignored -> comparator)
-            .setDbiFlags(flags)
-            .open();
+        env.dbiBuilder().name(DB_1).callbackComparator(ignored -> comparator).flags(flags).open();
 
     final List<Integer> keys = range(0, 1_000).boxed().collect(toList());
 
@@ -326,8 +298,7 @@ public final class DbiTest {
 
   @Test
   void drop() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(1), bb(42));
       db.put(txn, bb(2), bb(42));
@@ -345,14 +316,9 @@ public final class DbiTest {
 
   @Test
   void dropAndDelete() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     final Dbi nameDb =
-        env.createDbi()
-            .setDbName((byte[]) null)
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlagSet.EMPTY)
-            .open();
+        env.dbiBuilder().name((byte[]) null).defaultComparator().flags(DbiFlagSet.empty()).open();
     final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
@@ -366,8 +332,8 @@ public final class DbiTest {
   @Test
   void dropAndDeleteAnonymousDb() {
     // LMDB 1.x refuses to drop the unnamed database while a named database is open
-    env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open().close();
-    final Dbi nameDb = env.createDbi().withoutDbName().withDefaultComparator().open();
+    env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open().close();
+    final Dbi nameDb = env.dbiBuilder().unnamed().defaultComparator().open();
     final MemorySegment dbNameBuffer = nameKey(DB_1);
 
     try (Txn txn = env.txnWrite()) {
@@ -382,18 +348,17 @@ public final class DbiTest {
 
   @Test
   void getName() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    assertThat(db.getName()).isEqualTo(DB_1.getBytes(UTF_8));
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    assertThat(db.name()).isEqualTo(DB_1.getBytes(UTF_8));
   }
 
   @Test
   void getNamesWhenDbisPresent() {
     final byte[] dbHello = new byte[] {'h', 'e', 'l', 'l', 'o'};
     final byte[] dbWorld = new byte[] {'w', 'o', 'r', 'l', 'd'};
-    env.createDbi().setDbName(dbHello).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    env.createDbi().setDbName(dbWorld).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    final List<byte[]> dbiNames = env.getDbiNames();
+    env.dbiBuilder().name(dbHello).defaultComparator().flags(MDB_CREATE).open();
+    env.dbiBuilder().name(dbWorld).defaultComparator().flags(MDB_CREATE).open();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).hasSize(2);
     assertThat(dbiNames.get(0)).isEqualTo(dbHello);
     assertThat(dbiNames.get(1)).isEqualTo(dbWorld);
@@ -401,17 +366,17 @@ public final class DbiTest {
 
   @Test
   void getNamesWhenEmpty() {
-    final List<byte[]> dbiNames = env.getDbiNames();
+    final List<byte[]> dbiNames = env.dbiNames();
     assertThat(dbiNames).isEmpty();
   }
 
   @Test
   void listsFlags() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT, MDB_REVERSEKEY)
+        env.dbiBuilder()
+            .name(DB_1)
+            .defaultComparator()
+            .flags(MDB_CREATE, MDB_DUPSORT, MDB_REVERSEKEY)
             .open();
 
     try (Txn txn = env.txnRead()) {
@@ -422,8 +387,7 @@ public final class DbiTest {
 
   @Test
   void putAbortGet() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(5), bb(5));
@@ -437,8 +401,7 @@ public final class DbiTest {
 
   @Test
   void getInto() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     db.put(bb(5), bb(7L));
     try (Txn txn = env.txnRead()) {
       final MemorySegment into = Arena.ofAuto().allocate(16);
@@ -459,8 +422,7 @@ public final class DbiTest {
 
   @Test
   void putAndGetAndDeleteWithInternalTx() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     db.put(bb(5), bb(5));
     try (Txn txn = env.txnRead()) {
@@ -478,8 +440,7 @@ public final class DbiTest {
 
   @Test
   void putWithNullFlags() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       assertThat(db.put(txn, bb(5), bb(5), (PutFlags) null)).isTrue();
       assertThat(db.get(txn, bb(5))).isNotNull();
@@ -488,8 +449,7 @@ public final class DbiTest {
 
   @Test
   void putCommitGet() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(5), bb(5));
       txn.commit();
@@ -504,8 +464,7 @@ public final class DbiTest {
 
   @Test
   void putDelete() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(5), bb(5));
@@ -519,11 +478,7 @@ public final class DbiTest {
   @Test
   void putDuplicateDelete() {
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
 
     try (Txn txn = env.txnWrite()) {
       db.put(txn, bb(5), bb(5));
@@ -545,8 +500,7 @@ public final class DbiTest {
 
   @Test
   void putReserve() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     final MemorySegment key = bb(5);
     try (Txn txn = env.txnWrite()) {
@@ -567,8 +521,7 @@ public final class DbiTest {
 
   @Test
   void putZeroByteValueForNonMdbDupSortDatabase() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       final MemorySegment val = bb(new byte[0]);
       db.put(txn, bb(5), val);
@@ -585,11 +538,7 @@ public final class DbiTest {
   @Test
   void returnValueForNoDupData() {
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
     try (Txn txn = env.txnWrite()) {
       // ok
       assertThat(db.put(txn, bb(5), bb(6), MDB_NODUPDATA)).isTrue();
@@ -600,8 +549,7 @@ public final class DbiTest {
 
   @Test
   void returnValueForNoOverwrite() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
       // ok
       assertThat(db.put(txn, bb(5), bb(6), MDB_NOOVERWRITE)).isTrue();
@@ -613,8 +561,7 @@ public final class DbiTest {
 
   @Test
   void stats() {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     db.put(bb(1), bb(42));
     db.put(bb(2), bb(42));
     db.put(bb(3), bb(42));
@@ -636,11 +583,7 @@ public final class DbiTest {
     assertThatThrownBy(
             () -> {
               final Dbi db =
-                  env.createDbi()
-                      .setDbName(DB_1)
-                      .withDefaultComparator()
-                      .setDbiFlags(MDB_CREATE)
-                      .open();
+                  env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
               try (Txn txn = env.txnWrite()) {
                 final MemorySegment v;
                 try {
@@ -661,8 +604,7 @@ public final class DbiTest {
       return; // Windows VMs run this test too slowly
     }
 
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     // Travis CI has 1.5 cores for legacy builds
     nCopies(2, null).parallelStream()
@@ -679,11 +621,7 @@ public final class DbiTest {
     assertThatThrownBy(
             () -> {
               env.close();
-              env.createDbi()
-                  .setDbName(DB_1)
-                  .withDefaultComparator()
-                  .setDbiFlags(MDB_CREATE)
-                  .open();
+              env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
             })
         .isInstanceOf(AlreadyClosedException.class);
   }
@@ -791,8 +729,7 @@ public final class DbiTest {
   private void doEnvClosedTest(
       final BiConsumer<Dbi, Txn> workBeforeEnvClosed,
       final BiConsumer<Dbi, Txn> workAfterEnvClose) {
-    final Dbi db =
-        env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
 
     db.put(bb(1), bb(10));
     db.put(bb(2), bb(20));
@@ -815,10 +752,10 @@ public final class DbiTest {
   }
 
   @Test
-  void getNameBytes() {
+  void nameBytes() {
     //noinspection ConstantValue
-    assertThat(Dbi.getNameBytes(null)).isNull();
+    assertThat(Dbi.nameBytes(null)).isNull();
     ;
-    assertThat(Dbi.getNameBytes("foo")).isEqualTo("foo".getBytes(Env.DEFAULT_NAME_CHARSET));
+    assertThat(Dbi.nameBytes("foo")).isEqualTo("foo".getBytes(Env.DEFAULT_NAME_CHARSET));
   }
 }

@@ -35,7 +35,7 @@ public enum GetBothOp {
     this.code = code;
   }
 
-  int getCode() {
+  int code() {
     return code;
   }
 }

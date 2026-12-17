@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when performing a "put". */
 public interface PutFlagSet extends FlagSet<PutFlags> {
 
-  /** An immutable empty {@link PutFlagSet}. */
-  PutFlagSet EMPTY = PutFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link PutFlagSet} instance.
    *

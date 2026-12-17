@@ -51,14 +51,13 @@ final class CursorIterableDupsortTest {
 
   private void populate(final boolean unsigned) {
     final Path dir = tempDir.createTempDir();
-    env = Env.create().setMaxDbs(1).open(dir);
-    final DbiBuilder.Stage2 stage2 = env.createDbi().setDbName(DB_1);
+    env = Env.builder().maxDbs(1).open(dir);
+    final DbiBuilder.Stage2 stage2 = env.dbiBuilder().name(DB_1);
     db =
         (unsigned
-                ? stage2.withDefaultComparator()
-                : stage2.withIteratorComparator(
-                    ignored -> CursorIterableDupsortTest::compareSigned))
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
+                ? stage2.defaultComparator()
+                : stage2.iteratorComparator(ignored -> CursorIterableDupsortTest::compareSigned))
+            .flags(MDB_CREATE, MDB_DUPSORT)
             .open();
     try (Txn txn = env.txnWrite()) {
       for (final int key : KEYS) {

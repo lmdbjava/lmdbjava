@@ -21,7 +21,7 @@ import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERDUP;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.bbNative;
@@ -44,10 +44,10 @@ public final class DbiStoredFlagsTest {
   void beforeEach() {
     tempDir = new TempDir();
     env =
-        create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -88,7 +88,7 @@ public final class DbiStoredFlagsTest {
   }
 
   private static Dbi open(final Env env, final DbiFlags... flags) {
-    return env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(flags).open();
+    return env.dbiBuilder().name("db").defaultComparator().flags(flags).open();
   }
 
   private static <R> List<R> range(

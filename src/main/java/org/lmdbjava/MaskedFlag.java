@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,7 +30,7 @@ public interface MaskedFlag {
    *
    * @return the integer value for combination into a mask
    */
-  int getMask();
+  int mask();
 
   /**
    * The name of the flag.
@@ -47,7 +47,7 @@ public interface MaskedFlag {
    * @return the integer mask for use in C
    */
   @SafeVarargs
-  static <M extends MaskedFlag> int mask(final M... flags) {
+  static <M extends MaskedFlag> int combine(final M... flags) {
     if (flags == null || flags.length == 0) {
       return EMPTY_MASK;
     } else {
@@ -56,7 +56,7 @@ public interface MaskedFlag {
         if (flag == null) {
           continue;
         }
-        result |= flag.getMask();
+        result |= flag.mask();
       }
       return result;
     }
@@ -69,7 +69,7 @@ public interface MaskedFlag {
    * @param mask2 The mask to combine with mask1.
    * @return The combined mask value for the two passed masks.
    */
-  static int mask(final int mask1, final int mask2) {
+  static int combine(final int mask1, final int mask2) {
     return mask1 | mask2;
   }
 
@@ -80,7 +80,7 @@ public interface MaskedFlag {
    * @param flags to mask (null or empty returns zero)
    * @return the integer mask for use in C
    */
-  static <M extends MaskedFlag> int mask(final Collection<M> flags) {
+  static <M extends MaskedFlag> int combine(final Collection<M> flags) {
     if (flags == null || flags.isEmpty()) {
       return EMPTY_MASK;
     } else {
@@ -89,7 +89,7 @@ public interface MaskedFlag {
         if (flag == null) {
           continue;
         }
-        result |= flag.getMask();
+        result |= flag.mask();
       }
       return result;
     }
@@ -98,12 +98,12 @@ public interface MaskedFlag {
   /**
    * Indicates whether the passed flag has the relevant masked flag high.
    *
-   * @param flags to evaluate (usually produced by {@link #mask(org.lmdbjava.MaskedFlag...)}
+   * @param flags to evaluate (usually produced by {@link #combine(org.lmdbjava.MaskedFlag...)}
    * @param test the flag being sought (required)
    * @return true if set.
    */
   static boolean isSet(final int flags, final MaskedFlag test) {
     requireNonNull(test);
-    return (flags & test.getMask()) == test.getMask();
+    return (flags & test.mask()) == test.mask();
   }
 }

@@ -15,7 +15,7 @@ The simplest path is two steps:
 
 **JVM options.** Remove `--add-opens java.base/java.nio=ALL-UNNAMED`, `--add-opens java.base/sun.nio.ch=ALL-UNNAMED` and any `--sun-misc-unsafe-memory-access` setting added for LmdbJava. Add `--enable-native-access=ALL-UNNAMED` on the class path, or `--enable-native-access=org.lmdbjava` on the module path. Without it Java prints a warning when LmdbJava first calls LMDB, and later Java releases are expected to refuse the call instead.
 
-**System properties are renamed.** Setting a 0.10.0 name makes `Env.create()` throw, so an old setting is never silently ignored. The most common is `-Dlmdbjava.disable.checks=true`, which becomes `-Dlmdbjava.checks=none`. [System Properties](system-properties.md#renamed-in-100) lists them all.
+**System properties are renamed.** Setting a 0.10.0 name makes `Env.builder()` throw, so an old setting is never silently ignored. The most common is `-Dlmdbjava.disable.checks=true`, which becomes `-Dlmdbjava.checks=none`. [System Properties](system-properties.md#renamed-in-100) lists them all.
 
 ## Your data files
 
@@ -61,7 +61,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | 0.10.0 | 1.0.0 |
 |---|---|
 | `Env<ByteBuffer>`, `Dbi<ByteBuffer>`, `Txn<ByteBuffer>`, `Cursor<ByteBuffer>`, `CursorIterable<ByteBuffer>`, `KeyRange<ByteBuffer>` | `Env`, `Dbi`, `Txn`, `Cursor`, `CursorIterable`, `KeyRange` |
-| `Env.create()`, `Env.create(PROXY_OPTIMAL)` or another `BufferProxy` | `Env.create()`: there are no buffer proxies |
+| `Env.builder()`, `Env.builder(PROXY_OPTIMAL)` or another `BufferProxy` | `Env.builder()`: there are no buffer proxies |
 | `ByteBuffer`, `DirectBuffer`, `ByteBuf` or `byte[]` keys and values | `MemorySegment` keys and values |
 | `dbi.get(txn, key)` returning a buffer or null | The same, returning a read-only `MemorySegment` or null |
 | | New: `dbi.get(txn, key, into)` copies the value into your segment if it fits, and returns its size, or -1 if not found. Compare the size with `into.byteSize()` |
@@ -105,7 +105,7 @@ MemorySegment key = arena.allocate(8);
 key.set(BE_LONG, 0, id);
 ```
 
-For keys of several lengths, keep one buffer of `env.getMaxKeySize()` bytes and pass a slice: `db.get(txn, buffer.asSlice(0, length))`.
+For keys of several lengths, keep one buffer of `env.maxKeySize()` bytes and pass a slice: `db.get(txn, buffer.asSlice(0, length))`.
 
 `segment.asByteBuffer()` is big-endian, like any new `ByteBuffer`, and read-only for a segment LmdbJava returned.
 
@@ -161,10 +161,10 @@ out.set(BE_LONG, 8, count);
 A comparator now compares two `MemorySegment`s. Wrap an existing one in a lambda as before:
 
 ```java
-Dbi db = env.createDbi()
-    .setDbName("by-name")
-    .withCallbackComparator(flags -> myComparator)
-    .setDbiFlags(MDB_CREATE)
+Dbi db = env.dbiBuilder()
+    .name("by-name")
+    .callbackComparator(flags -> myComparator)
+    .flags(MDB_CREATE)
     .open();
 ```
 
@@ -172,7 +172,7 @@ A callback comparator should not throw, as LMDB calls it from C and an exception
 
 ## Removed
 
-* `BufferProxy` and its implementations: `ByteBufferProxy` (`PROXY_OPTIMAL`, `PROXY_SAFE`), `DirectBufferProxy`, `ByteBufProxy` and `ByteArrayProxy`, and with them `Env.create(BufferProxy)`.
+* `BufferProxy` and its implementations: `ByteBufferProxy` (`PROXY_OPTIMAL`, `PROXY_SAFE`), `DirectBufferProxy`, `ByteBufProxy` and `ByteArrayProxy`, and with them `Env.builder(BufferProxy)`.
 * Every method deprecated in 0.10.0.
 * The `lmdbjava.disable.unsafe` property, as there is no `Unsafe`.
 * `SeekOp.getCode()`, `GetOp.getCode()`, `Dbi.getNameBytes`, `TargetName`, `ReferenceUtil` and `ByteBufferProxy.BufferMustBeDirectException`.

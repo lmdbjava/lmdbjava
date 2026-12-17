@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -31,12 +31,12 @@ public enum TxnFlags implements MaskedFlag, TxnFlagSet {
   }
 
   @Override
-  public int getMask() {
+  public int mask() {
     return mask;
   }
 
   @Override
-  public Set<TxnFlags> getFlags() {
+  public Set<TxnFlags> flags() {
     return EnumSet.of(this);
   }
 

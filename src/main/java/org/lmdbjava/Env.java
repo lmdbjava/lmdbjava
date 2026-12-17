@@ -34,7 +34,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -110,7 +109,7 @@ public final class Env implements AutoCloseable {
    * @return the builder (never null)
    * @throws IllegalStateException if a {@link SystemProperties} value is retired or invalid
    */
-  public static Builder create() {
+  public static Builder builder() {
     SystemProperties.requireValid();
     return new Builder();
   }
@@ -200,7 +199,7 @@ public final class Env implements AutoCloseable {
    * @param path writable destination path as described above
    */
   public void copy(final Path path) {
-    copy(path, CopyFlagSet.EMPTY);
+    copy(path, CopyFlagSet.empty());
   }
 
   /**
@@ -227,7 +226,7 @@ public final class Env implements AutoCloseable {
     validatePath(path);
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
-      checkRc(LIB.mdb_env_copy2(ptr, nativePath, flags.getMask()));
+      checkRc(LIB.mdb_env_copy2(ptr, nativePath, flags.mask()));
     }
   }
 
@@ -242,7 +241,7 @@ public final class Env implements AutoCloseable {
    *
    * @return a list of DBI names (never null)
    */
-  public List<byte[]> getDbiNames() {
+  public List<byte[]> dbiNames() {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
     // Opening the unnamed DB would reset its callback comparator, so use LMDB's handle for it
@@ -280,10 +279,10 @@ public final class Env implements AutoCloseable {
    * @param charset the {@link Charset} used to decode the names
    * @return a list of DBI names (never null)
    */
-  public List<String> getDbiNames(final Charset charset) {
-    final List<byte[]> dbiNames = getDbiNames();
+  public List<String> dbiNames(final Charset charset) {
+    final List<byte[]> dbiNames = dbiNames();
     return dbiNames.stream()
-        .map(nameBytes -> Dbi.getNameAsString(nameBytes, charset))
+        .map(nameBytes -> Dbi.nameAsString(nameBytes, charset))
         .collect(Collectors.toList());
   }
 
@@ -339,7 +338,7 @@ public final class Env implements AutoCloseable {
    *
    * @return the maximum size of keys.
    */
-  public int getMaxKeySize() {
+  public int maxKeySize() {
     return maxKeySize;
   }
 
@@ -389,7 +388,7 @@ public final class Env implements AutoCloseable {
    *
    * @return A new builder instance for creating/opening a {@link Dbi}.
    */
-  public DbiBuilder createDbi() {
+  public DbiBuilder dbiBuilder() {
     return new DbiBuilder(this, readOnly);
   }
 
@@ -432,7 +431,7 @@ public final class Env implements AutoCloseable {
    */
   public Txn txn(final Txn parent) {
     checkNotClosed();
-    return new Txn(this, parent, TxnFlagSet.EMPTY);
+    return new Txn(this, parent, TxnFlagSet.empty());
   }
 
   /**
@@ -450,7 +449,7 @@ public final class Env implements AutoCloseable {
    */
   public Txn txn(final Txn parent, final TxnFlagSet flags) {
     checkNotClosed();
-    return new Txn(this, parent, flags != null ? flags : TxnFlagSet.EMPTY);
+    return new Txn(this, parent, flags != null ? flags : TxnFlagSet.empty());
   }
 
   /**
@@ -470,7 +469,7 @@ public final class Env implements AutoCloseable {
    */
   public Txn txnWrite() {
     checkNotClosed();
-    return new Txn(this, null, TxnFlagSet.EMPTY);
+    return new Txn(this, null, TxnFlagSet.empty());
   }
 
   /**
@@ -719,7 +718,7 @@ public final class Env implements AutoCloseable {
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
         try (Arena arena = Arena.ofConfined()) {
           final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
-          checkRc(LIB.mdb_env_open(ptr, nativePath, flags.getMask(), mode));
+          checkRc(LIB.mdb_env_open(ptr, nativePath, flags.mask(), mode));
         }
         final Env env = new Env(ptr, readOnly, noSubDir, path, flags);
         // Only now, so a failed open, such as on a missing directory, can be retried
@@ -737,7 +736,7 @@ public final class Env implements AutoCloseable {
      * @param mapSize new limit in bytes
      * @return the builder
      */
-    public Builder setMapSize(final long mapSize) {
+    public Builder mapSize(final long mapSize) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -755,12 +754,12 @@ public final class Env implements AutoCloseable {
      * @param byteUnit The unit that mapSize is in.
      * @return the builder
      */
-    public Builder setMapSize(final long mapSize, final ByteUnit byteUnit) {
+    public Builder mapSize(final long mapSize, final ByteUnit byteUnit) {
       requireNonNull(byteUnit);
       if (mapSize < 0) {
         throw new IllegalArgumentException("Negative value; overflow?");
       }
-      return setMapSize(byteUnit.toBytes(mapSize));
+      return mapSize(byteUnit.toBytes(mapSize));
     }
 
     /**
@@ -769,7 +768,7 @@ public final class Env implements AutoCloseable {
      * @param dbs new limit
      * @return the builder
      */
-    public Builder setMaxDbs(final int dbs) {
+    public Builder maxDbs(final int dbs) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -783,7 +782,7 @@ public final class Env implements AutoCloseable {
      * @param readers new limit
      * @return the builder
      */
-    public Builder setMaxReaders(final int readers) {
+    public Builder maxReaders(final int readers) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -798,7 +797,7 @@ public final class Env implements AutoCloseable {
      * @param mode Unix permissions to set on created files and semaphores
      * @return the builder
      */
-    public Builder setFilePermissions(final int mode) {
+    public Builder filePermissions(final int mode) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -813,22 +812,7 @@ public final class Env implements AutoCloseable {
      *     being set.
      * @return this builder instance.
      */
-    public Builder setEnvFlags(final Collection<EnvFlags> envFlags) {
-      flagSetBuilder.clear();
-      if (envFlags != null) {
-        envFlags.stream().filter(Objects::nonNull).forEach(flagSetBuilder::addFlag);
-      }
-      return this;
-    }
-
-    /**
-     * Sets all the flags used to open this {@link Env}.
-     *
-     * @param envFlags The flags to use. Clears any existing flags. A null value results in no flags
-     *     being set.
-     * @return this builder instance.
-     */
-    public Builder setEnvFlags(final EnvFlags... envFlags) {
+    public Builder flags(final EnvFlags... envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
         Arrays.stream(envFlags).filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
@@ -837,54 +821,16 @@ public final class Env implements AutoCloseable {
     }
 
     /**
-     * Sets all the flags used to open this {@link Env}.
+     * Sets the flags used to open this {@link Env}, replacing any set before. Flags chosen
+     * conditionally can be collected and passed as {@link EnvFlagSet#of(java.util.Collection)}.
      *
-     * @param envFlagSet The flags to use. Clears any existing flags. A null value results in no
-     *     flags being set.
+     * @param envFlagSet the flags to use. A null value clears them.
      * @return this builder instance.
      */
-    public Builder setEnvFlags(final EnvFlagSet envFlagSet) {
+    public Builder flags(final EnvFlagSet envFlagSet) {
       flagSetBuilder.clear();
       if (envFlagSet != null) {
-        this.flagSetBuilder.setFlags(envFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a single {@link EnvFlags} to any existing flags.
-     *
-     * @param envFlag The flag to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Builder addEnvFlag(final EnvFlags envFlag) {
-      this.flagSetBuilder.addFlag(envFlag);
-      return this;
-    }
-
-    /**
-     * Adds the contents of an {@link EnvFlagSet} to any existing flags.
-     *
-     * @param envFlagSet The set of flags to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Builder addEnvFlags(final EnvFlagSet envFlagSet) {
-      if (envFlagSet != null) {
-        flagSetBuilder.addFlags(envFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a {@link Collection} of {@link EnvFlags} to any existing flags.
-     *
-     * @param envFlags The {@link Collection} of flags to add to any existing flags. A null value is
-     *     a no-op.
-     * @return this builder instance.
-     */
-    public Builder addEnvFlags(final Collection<EnvFlags> envFlags) {
-      if (envFlags != null) {
-        flagSetBuilder.addFlags(envFlags);
+        this.flagSetBuilder.setFlags(envFlagSet.flags());
       }
       return this;
     }

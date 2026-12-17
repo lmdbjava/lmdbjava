@@ -18,7 +18,7 @@ package org.lmdbjava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
@@ -112,28 +112,25 @@ final class KeyRangeBuilderTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("equivalents")
   void matchesStaticFactory(final String name, final KeyRange built, final KeyRange expected) {
-    assertThat(built.getType()).isEqualTo(expected.getType());
-    assertThat(built.getStart()).isEqualTo(expected.getStart());
-    assertThat(built.getStop()).isEqualTo(expected.getStop());
+    assertThat(built.type()).isEqualTo(expected.type());
+    assertThat(built.start()).isEqualTo(expected.start());
+    assertThat(built.stop()).isEqualTo(expected.stop());
   }
 
   @Test
   void coversEveryKeyRangeType() {
-    assertThat(equivalents().map(a -> ((KeyRange) a.get()[1]).getType()))
+    assertThat(equivalents().map(a -> ((KeyRange) a.get()[1]).type()))
         .containsExactlyInAnyOrder(KeyRangeType.values());
   }
 
   @Test
   void reverseCanBeSetAtAnyPoint() {
     final KeyRangeType expected = KeyRangeType.BACKWARD_CLOSED;
-    assertThat(
-            KeyRange.builder().reverse().startInclusive(HIGH).stopInclusive(LOW).build().getType())
+    assertThat(KeyRange.builder().reverse().startInclusive(HIGH).stopInclusive(LOW).build().type())
         .isEqualTo(expected);
-    assertThat(
-            KeyRange.builder().startInclusive(HIGH).reverse().stopInclusive(LOW).build().getType())
+    assertThat(KeyRange.builder().startInclusive(HIGH).reverse().stopInclusive(LOW).build().type())
         .isEqualTo(expected);
-    assertThat(
-            KeyRange.builder().startInclusive(HIGH).stopInclusive(LOW).reverse().build().getType())
+    assertThat(KeyRange.builder().startInclusive(HIGH).stopInclusive(LOW).reverse().build().type())
         .isEqualTo(expected);
     assertThat(
             KeyRange.builder()
@@ -142,7 +139,7 @@ final class KeyRangeBuilderTest {
                 .stopInclusive(HIGH)
                 .reverse(false)
                 .build()
-                .getType())
+                .type())
         .isEqualTo(KeyRangeType.FORWARD_CLOSED);
   }
 
@@ -150,8 +147,8 @@ final class KeyRangeBuilderTest {
   void laterBoundReplacesEarlierOne() {
     final KeyRange range =
         KeyRange.builder().startInclusive(bb(1)).startExclusive(LOW).stopInclusive(HIGH).build();
-    assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
-    assertThat(range.getStart()).isEqualTo(LOW);
+    assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_OPEN_CLOSED);
+    assertThat(range.start()).isEqualTo(LOW);
   }
 
   @Test
@@ -168,13 +165,12 @@ final class KeyRangeBuilderTest {
   void builtRangeIteratesLikeTheFactoryRange() {
     final TempDir tempDir = new TempDir();
     try (Env env =
-        create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
-      final Dbi dbi =
-          env.createDbi().setDbName(DB_1).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi dbi = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
         for (int i = 1; i <= 9; i++) {
           dbi.put(txn, bb(i), bb(i));
@@ -231,7 +227,7 @@ final class KeyRangeBuilderTest {
     final KeyRange range =
         KeyRange.builder().startInclusive(LOW).stopInclusive(HIGH).addressThreshold(1).build();
     assertThat(range.getAddressThreshold()).isEqualTo(1);
-    assertThat(range.getType()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
+    assertThat(range.type()).isEqualTo(KeyRangeType.FORWARD_CLOSED);
   }
 
   @Test
@@ -250,8 +246,8 @@ final class KeyRangeBuilderTest {
   void prefixAddressThresholdIsKept() {
     final KeyRange range = KeyRange.builder().prefix(LOW).reverse().addressThreshold(5).build();
     assertThat(range.getAddressThreshold()).isEqualTo(5);
-    assertThat(range.getType()).isEqualTo(KeyRangeType.BACKWARD_PREFIX);
-    assertThat(range.getStart()).isEqualTo(LOW);
+    assertThat(range.type()).isEqualTo(KeyRangeType.BACKWARD_PREFIX);
+    assertThat(range.start()).isEqualTo(LOW);
   }
 
   @Test

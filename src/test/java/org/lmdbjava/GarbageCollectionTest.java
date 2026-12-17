@@ -36,13 +36,8 @@ class GarbageCollectionTest {
   void buffersNotGarbageCollectedTest() {
     try (final TempDir tempDir = new TempDir()) {
       final Path dir = tempDir.createTempDir();
-      try (Env env = Env.create().setMapSize(2_085_760_999).setMaxDbs(1).open(dir)) {
-        final Dbi db =
-            env.createDbi()
-                .setDbName(DB_NAME)
-                .withDefaultComparator()
-                .setDbiFlags(MDB_CREATE)
-                .open();
+      try (Env env = Env.builder().mapSize(2_085_760_999).maxDbs(1).open(dir)) {
+        final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
         try (Txn txn = env.txnWrite()) {
           for (int i = 0; i < 5_000; i++) {
@@ -55,7 +50,7 @@ class GarbageCollectionTest {
         // changing the behavior of mask
         try (MockedStatic<MaskedFlag> mockedStatic = Mockito.mockStatic(MaskedFlag.class)) {
           mockedStatic
-              .when(MaskedFlag::mask)
+              .when(() -> MaskedFlag.combine(new MaskedFlag[0]))
               .thenAnswer(
                   invocationOnMock -> {
                     System.gc();

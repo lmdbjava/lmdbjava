@@ -60,10 +60,10 @@ final class CodecTest {
   void before() {
     tempDir = new TempDir();
     env =
-        Env.create()
-            .setMapSize(16, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(16, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
     arena = Arena.ofConfined();
   }
@@ -123,9 +123,8 @@ final class CodecTest {
 
   @Test
   void stringKeysAndValuesRoundTripThroughLmdb() {
-    final Dbi db =
-        env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
-    final MemorySegment keyBuffer = arena.allocate(env.getMaxKeySize());
+    final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
+    final MemorySegment keyBuffer = arena.allocate(env.maxKeySize());
     try (Txn txn = env.txnWrite()) {
       // What LmdbJava 0.9 stores for the string "apples": its bytes, no terminating zero
       db.put(
@@ -144,8 +143,7 @@ final class CodecTest {
 
   @Test
   void bigEndianLongsSortAsNumbers() {
-    final Dbi db =
-        env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
     final long[] keys = {256L, 1L, 65_536L, 0L, Long.MAX_VALUE, 255L};
     try (Txn txn = env.txnWrite()) {
       for (final long k : keys) {

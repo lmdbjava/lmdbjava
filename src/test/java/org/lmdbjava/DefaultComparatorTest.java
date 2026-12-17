@@ -36,7 +36,7 @@ final class DefaultComparatorTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
+    env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
   }
 
   @AfterEach
@@ -50,15 +50,11 @@ final class DefaultComparatorTest {
   @Test
   void comparatorFollowsStoredFlags() {
     final Dbi created =
-        env.createDbi()
-            .setDbName("db")
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
-            .open();
+        env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE, MDB_INTEGERKEY).open();
     for (final int key : new int[] {1, 2, 256}) {
       created.put(bbNative(key), bbNative(key));
     }
-    final Dbi reopened = env.createDbi().setDbName("db").withDefaultComparator().open();
+    final Dbi reopened = env.dbiBuilder().name("db").defaultComparator().open();
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable it = reopened.iterate(txn, KeyRange.closed(bbNative(1), bbNative(2)))) {

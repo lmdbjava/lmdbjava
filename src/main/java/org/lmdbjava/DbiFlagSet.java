@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when opening a {@link Dbi}. */
 public interface DbiFlagSet extends FlagSet<DbiFlags> {
 
-  /** An immutable empty {@link DbiFlagSet}. */
-  DbiFlagSet EMPTY = DbiFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link DbiFlagSet} instance.
    *

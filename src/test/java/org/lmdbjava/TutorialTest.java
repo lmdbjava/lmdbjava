@@ -86,11 +86,11 @@ public final class TutorialTest {
     // We always need an Env. An Env owns a physical on-disk storage file. One
     // Env can store many different databases (ie sorted maps).
     final Env env =
-        Env.create()
+        Env.builder()
             // LMDB also needs to know how large our DB might be. Over-estimating is OK.
-            .setMapSize(10_485_760)
+            .mapSize(10_485_760)
             // LMDB also needs to know how many DBs (Dbi) we want to store in this Env.
-            .setMaxDbs(1)
+            .maxDbs(1)
             // Now let's open the Env. The same path can be concurrently opened and
             // used in different processes, but do not open the same path twice in
             // the same process at the same time.
@@ -98,8 +98,7 @@ public final class TutorialTest {
 
     // We need a Dbi for each DB. A Dbi roughly equates to a sorted map. The
     // MDB_CREATE flag causes the DB to be created if it doesn't already exist.
-    final Dbi db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
     // We want to store some data, so we will need a MemorySegment. Native segments
     // are passed straight to LMDB, while heap segments are copied first.
@@ -143,8 +142,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     try {
       final Env env = createSimpleEnv(dir);
-      final Dbi db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key1 = utf8("key1");
       final MemorySegment key2 = utf8("key2");
       final MemorySegment val = utf8("lmdb");
@@ -217,8 +215,7 @@ public final class TutorialTest {
   void tutorial3() {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
-    final Dbi db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment val = utf8("lmdb");
 
     try (Txn txn = env.txnWrite()) {
@@ -287,8 +284,7 @@ public final class TutorialTest {
   void tutorial4() {
     final Path dir = tempDir.createTempDir();
     final Env env = createSimpleEnv(dir);
-    final Dbi db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE).open();
 
     try (Txn txn = env.txnWrite()) {
       // Insert some data. LMDB compares keys as unsigned bytes, so write numeric
@@ -340,11 +336,7 @@ public final class TutorialTest {
     // This time we're going to tell the Dbi it can store > 1 value per key.
     // There are other flags available if we're storing integers etc.
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-            .open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
 
     // Duplicate support requires both keys and values to be <= max key size.
     final MemorySegment key = utf8("key");
@@ -387,7 +379,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     // Note we need to specify the Verifier's DBI_COUNT for the Env.
     final Env env =
-        Env.create().setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(Verifier.DBI_COUNT).open(dir);
+        Env.builder().mapSize(10, ByteUnit.MEBIBYTES).maxDbs(Verifier.DBI_COUNT).open(dir);
 
     // Create a Verifier (it's a Callable<Long> for those needing full control).
     final Verifier v = new Verifier(env);
@@ -412,11 +404,7 @@ public final class TutorialTest {
     // MDB_INTEGERKEY applies to both int and long keys.
     // LMDB can make optimisations for better performance.
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
-            .open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_INTEGERKEY).open();
 
     // MDB_INTEGERKEY requires that the keys are written/read in native order,
     // which is the order of the JAVA_LONG layout.
@@ -455,11 +443,7 @@ public final class TutorialTest {
     final Env env = createSimpleEnv(dir);
 
     final Dbi db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
-            .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
-            .open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().flags(MDB_CREATE, MDB_REVERSEKEY).open();
 
     try (Txn txn = env.txnWrite()) {
 
@@ -494,7 +478,7 @@ public final class TutorialTest {
   // or reverse ordered keys, using SystemProperties.CHECKS etc), but you now
   // know enough to tackle the JavaDocs with confidence. Have fun!
   private Env createSimpleEnv(final Path path) {
-    return Env.create().setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(1).setMaxReaders(1).open(path);
+    return Env.builder().mapSize(10, ByteUnit.MEBIBYTES).maxDbs(1).maxReaders(1).open(path);
   }
 
   // Copies a string's UTF-8 bytes into native memory, freed once unreachable.

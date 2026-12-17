@@ -55,12 +55,12 @@ public abstract class AbstractFlagSetTest<
   @Test
   void testEmpty() {
     final F emptyFlagSet = getEmptyFlagSet();
-    assertThat(emptyFlagSet.getMask()).isEqualTo(0);
-    assertThat(emptyFlagSet.getFlags()).isEmpty();
+    assertThat(emptyFlagSet.mask()).isEqualTo(0);
+    assertThat(emptyFlagSet.flags()).isEmpty();
     assertThat(emptyFlagSet.isEmpty()).isTrue();
     assertThat(emptyFlagSet.size()).isEqualTo(0);
     assertThat(emptyFlagSet.isSet(getFirst())).isFalse();
-    assertThat(getBuilder().build().getFlags()).isEqualTo(emptyFlagSet.getFlags());
+    assertThat(getBuilder().build().flags()).isEqualTo(emptyFlagSet.flags());
   }
 
   @Test
@@ -68,38 +68,38 @@ public abstract class AbstractFlagSetTest<
     final List<T> allFlags = getAllFlags();
     for (T flag : allFlags) {
       final F flagSet = getBuilder().addFlag(flag).build();
-      assertThat(flagSet.getMask()).isEqualTo(flag.getMask());
-      assertThat(flagSet.getMask()).isEqualTo(MaskedFlag.mask(flag));
-      assertThat(flagSet.getFlags()).containsExactly(flag);
+      assertThat(flagSet.mask()).isEqualTo(flag.mask());
+      assertThat(flagSet.mask()).isEqualTo(MaskedFlag.combine(flag));
+      assertThat(flagSet.flags()).containsExactly(flag);
       assertThat(flagSet.size()).isEqualTo(1);
       assertThat(FlagSet.equals(flagSet, new Object())).isFalse();
       assertThat(FlagSet.equals(flagSet, null)).isFalse();
       assertThat(FlagSet.equals(flag, flag)).isTrue();
       assertThat(FlagSet.equals(flagSet, flag)).isTrue();
       assertThat(FlagSet.equals(flagSet, getFlagSet(flag))).isTrue();
-      assertThat(FlagSet.equals(flagSet, getFlagSet(flagSet.getFlags()))).isTrue();
+      assertThat(FlagSet.equals(flagSet, getFlagSet(flagSet.flags()))).isTrue();
       assertThat(flagSet.areAnySet(flag)).isTrue();
       assertThat(flagSet.areAnySet(null)).isFalse();
       assertThat(flagSet.areAnySet(getEmptyFlagSet())).isFalse();
       assertThat(flagSet.isSet(null)).isFalse();
       assertThat(flagSet.isSet(getFirst())).isEqualTo(getFirst() == flag);
       if (getFirst() == flag) {
-        assertThat(flagSet.getMask()).isEqualTo(MaskedFlag.mask(getFirst()));
+        assertThat(flagSet.mask()).isEqualTo(MaskedFlag.combine(getFirst()));
       } else {
-        assertThat(flagSet.getMask()).isNotEqualTo(MaskedFlag.mask(getFirst()));
-        assertThat(flagSet.getMaskWith(getFirst())).isEqualTo(MaskedFlag.mask(flag, getFirst()));
+        assertThat(flagSet.mask()).isNotEqualTo(MaskedFlag.combine(getFirst()));
+        assertThat(flagSet.maskWith(getFirst())).isEqualTo(MaskedFlag.combine(flag, getFirst()));
       }
       assertThat(flagSet.toString()).isNotNull();
       assertThat(flag.name()).isNotNull();
       assertThat(flag.isSet(flag)).isTrue();
       assertThat(flag.isSet(null)).isFalse();
-      assertThat(flagSet.getMaskWith(null)).isEqualTo(flagSet.getMask());
+      assertThat(flagSet.maskWith(null)).isEqualTo(flagSet.mask());
       assertThat(flag.isEmpty()).isFalse();
       assertThat(flag.size()).isEqualTo(1);
 
-      assertThat(flag.getFlags()).containsExactlyElementsOf(getFlagSet(flag).getFlags());
-      assertThat(flag.getFlags()).hasSize(1);
-      assertThat(flag.getMask()).isEqualTo(getFlagSet(flag).getMask());
+      assertThat(flag.flags()).containsExactlyElementsOf(getFlagSet(flag).flags());
+      assertThat(flag.flags()).hasSize(1);
+      assertThat(flag.mask()).isEqualTo(getFlagSet(flag).mask());
     }
   }
 
@@ -112,15 +112,15 @@ public abstract class AbstractFlagSetTest<
     for (T flag : allFlags) {
       flags.add(flag);
       final F flagSet = getBuilder().setFlags(flags).build();
-      final int flagSetMask = flagSet.getMask();
+      final int flagSetMask = flagSet.mask();
 
       // Make sure all the mask values are unique
       assertThat(masks).doesNotContain(flagSetMask);
       masks.add(flagSetMask);
-      assertThat(flagSetMask).isEqualTo(MaskedFlag.mask(flags));
+      assertThat(flagSetMask).isEqualTo(MaskedFlag.combine(flags));
       final T[] flagsArr = flags.stream().toArray(this::toArray);
-      assertThat(flagSetMask).isEqualTo(MaskedFlag.mask(flagsArr));
-      assertThat(flagSet.getFlags()).containsExactlyElementsOf(flags);
+      assertThat(flagSetMask).isEqualTo(MaskedFlag.combine(flagsArr));
+      assertThat(flagSet.flags()).containsExactlyElementsOf(flags);
       assertThat(flagSet).isNotEmpty();
       assertThat(FlagSet.equals(flagSet, getBuilder().setFlags(flagsArr).build())).isTrue();
       assertThat(FlagSet.equals(flagSet, getFlagSet(flags))).isTrue();
@@ -128,10 +128,10 @@ public abstract class AbstractFlagSetTest<
       assertThat(flagSet.size()).isEqualTo(flags.size());
       assertThat(flagSet.isSet(getFirst())).isEqualTo(true);
 
-      final int maskWith = flagSet.getMaskWith(firstFlag);
+      final int maskWith = flagSet.maskWith(firstFlag);
       final List<T> combinedList = new ArrayList<>(flags);
       combinedList.add(firstFlag);
-      assertThat(maskWith).isEqualTo(MaskedFlag.mask(combinedList));
+      assertThat(maskWith).isEqualTo(MaskedFlag.combine(combinedList));
     }
   }
 
@@ -140,10 +140,10 @@ public abstract class AbstractFlagSetTest<
   void testAsFlag() {
     final T flag = getFirst();
     assertThat(flag.size()).isEqualTo(1);
-    assertThat(flag.getFlags()).hasSize(1);
-    final T flag2 = flag.getFlags().iterator().next();
+    assertThat(flag.flags()).hasSize(1);
+    final T flag2 = flag.flags().iterator().next();
     assertThat(flag2 == flag).isTrue();
-    assertThat(flag.getMask()).isEqualTo(MaskedFlag.mask(flag));
+    assertThat(flag.mask()).isEqualTo(MaskedFlag.combine(flag));
     assertThat(flag.isEmpty()).isFalse();
     assertThat(flag.toString()).isNotNull();
     assertThat(flag.isSet(flag)).isTrue();
@@ -160,7 +160,7 @@ public abstract class AbstractFlagSetTest<
   void testAddCollection() {
     final F flagSet = getBuilder().addFlags(getAllFlags()).build();
 
-    assertThat(flagSet.getFlags()).containsExactlyElementsOf(getAllFlags());
+    assertThat(flagSet.flags()).containsExactlyElementsOf(getAllFlags());
   }
 
   @Test
@@ -178,7 +178,7 @@ public abstract class AbstractFlagSetTest<
     final F flagSet = builder.build();
     builder.clear();
 
-    assertThat(flagSet.getFlags()).containsExactlyElementsOf(allFlags);
+    assertThat(flagSet.flags()).containsExactlyElementsOf(allFlags);
   }
 
   @Test
@@ -186,7 +186,7 @@ public abstract class AbstractFlagSetTest<
     final Function<EnumSet<T>, F> constructor = getConstructor();
     EnumSet<T> set = EnumSet.allOf(getFlagType());
     final F flagSet = constructor.apply(set);
-    Assertions.assertThat(flagSet.getFlags()).containsExactlyInAnyOrderElementsOf(getAllFlags());
+    Assertions.assertThat(flagSet.flags()).containsExactlyInAnyOrderElementsOf(getAllFlags());
   }
 
   private T[] toArray(final int cnt) {

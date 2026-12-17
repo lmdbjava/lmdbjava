@@ -21,9 +21,6 @@ import java.util.Objects;
 /** An immutable set of flags for use when creating a {@link Txn}. */
 public interface TxnFlagSet extends FlagSet<TxnFlags> {
 
-  /** An immutable empty {@link TxnFlagSet}. */
-  TxnFlagSet EMPTY = TxnFlagSetImpl.EMPTY;
-
   /**
    * Gets the immutable empty {@link TxnFlagSet} instance.
    *

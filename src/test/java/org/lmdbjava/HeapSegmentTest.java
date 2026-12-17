@@ -36,8 +36,8 @@ final class HeapSegmentTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env = Env.create().setMapSize(8, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
-    db = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    env = Env.builder().mapSize(8, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
+    db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
   }
 
   @AfterEach

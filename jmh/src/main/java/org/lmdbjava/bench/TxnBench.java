@@ -73,15 +73,15 @@ public class TxnBench {
     public void setup() throws IOException {
       dir = Files.createTempDirectory("txnbench");
       env =
-          Env.create()
-              .setMapSize(64, ByteUnit.MEBIBYTES)
-              .setMaxReaders(64)
-              .setEnvFlags(
+          Env.builder()
+              .mapSize(64, ByteUnit.MEBIBYTES)
+              .maxReaders(64)
+              .flags(
                   notls
                       ? new EnvFlags[] {MDB_NOSYNC, MDB_NOMETASYNC, MDB_NOTLS}
                       : new EnvFlags[] {MDB_NOSYNC, MDB_NOMETASYNC})
               .open(dir);
-      dbi = env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      dbi = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key = Arena.ofAuto().allocate(Long.BYTES);
       final MemorySegment val = Arena.ofAuto().allocate(Long.BYTES);
       try (Txn txn = env.txnWrite()) {

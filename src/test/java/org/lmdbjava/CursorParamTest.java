@@ -19,7 +19,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
@@ -57,20 +57,16 @@ public final class CursorParamTest {
   @MethodSource("segments")
   void execute(final IntFunction<MemorySegment> set, @TempDir final Path tmp) {
     try (Env env =
-        create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxReaders(1)
+            .maxDbs(1)
+            .flags(MDB_NOSUBDIR)
             .open(tmp.resolve("db"))) {
-      assertThat(env.getDbiNames()).isEmpty();
+      assertThat(env.dbiNames()).isEmpty();
       final Dbi db =
-          env.createDbi()
-              .setDbName(DB_1)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
-              .open();
-      assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
+          env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
+      assertThat(env.dbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
       try (Txn txn = env.txnWrite();
           Cursor c = db.openCursor(txn)) {
         // populate data

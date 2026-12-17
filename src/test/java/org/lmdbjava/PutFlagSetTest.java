@@ -112,14 +112,14 @@ class PutFlagSetTest extends AbstractFlagSetTest<PutFlags, PutFlagSet> {
         if (!flagSet.isSet(PutFlags.MDB_RESERVE)) {
           throw new RuntimeException("Not set");
         }
-        arr[j] = flagSet.getMask();
+        arr[j] = flagSet.mask();
       }
       System.out.println("Check: " + Duration.between(time, Instant.now()));
 
       time = Instant.now();
       for (int j = 0; j < flagSets.size(); j++) {
         PutFlagSet flagSet = flagSets.get(j);
-        final int mask = flagSet.getMaskWith(PutFlags.MDB_RESERVE);
+        final int mask = flagSet.maskWith(PutFlags.MDB_RESERVE);
         arr[j] = mask;
       }
       System.out.println("Append:" + Duration.between(time, Instant.now()));

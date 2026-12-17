@@ -18,7 +18,7 @@ package org.lmdbjava;
 import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.*;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.*;
 import static org.lmdbjava.TestUtils.bb;
@@ -169,17 +169,17 @@ public final class DbiStreamRangeTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
       try (final Env env =
-          create()
-              .setMapSize(256, ByteUnit.KIBIBYTES)
-              .setMaxReaders(1)
-              .setMaxDbs(1)
-              .setEnvFlags(MDB_NOSUBDIR)
+          builder()
+              .mapSize(256, ByteUnit.KIBIBYTES)
+              .maxReaders(1)
+              .maxDbs(1)
+              .flags(MDB_NOSUBDIR)
               .open(file)) {
         final Dbi dbi =
             (nativeCb
-                    ? env.createDbi().setDbName(DB_1).withCallbackComparator(f -> comparator)
-                    : env.createDbi().setDbName(DB_1).withIteratorComparator(f -> comparator))
-                .setDbiFlags(flags)
+                    ? env.dbiBuilder().name(DB_1).callbackComparator(f -> comparator)
+                    : env.dbiBuilder().name(DB_1).iteratorComparator(f -> comparator))
+                .flags(DbiFlagSet.of(flags))
                 .open();
         dbPopulator.accept(env, dbi);
         try (final Writer writer = new StringWriter()) {

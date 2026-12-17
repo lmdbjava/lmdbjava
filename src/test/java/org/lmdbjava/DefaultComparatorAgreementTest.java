@@ -40,9 +40,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests that the comparators {@link DbiBuilder.Stage2#withDefaultComparator()} gives agree in sign
- * with LMDB's own comparison, {@code mdb_cmp}, on random keys, as does the in-place comparison
- * {@link CursorIterable} uses for the default order. Range ends rely on it.
+ * Tests that the comparators {@link DbiBuilder.Stage2#defaultComparator()} gives agree in sign with
+ * LMDB's own comparison, {@code mdb_cmp}, on random keys, as does the in-place comparison {@link
+ * CursorIterable} uses for the default order. Range ends rely on it.
  */
 final class DefaultComparatorAgreementTest {
 
@@ -57,7 +57,7 @@ final class DefaultComparatorAgreementTest {
   void before() {
     tempDir = new TempDir();
     arena = Arena.ofConfined();
-    env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(4).open(tempDir.createTempDir());
+    env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(4).open(tempDir.createTempDir());
   }
 
   @AfterEach
@@ -90,7 +90,7 @@ final class DefaultComparatorAgreementTest {
   }
 
   private Dbi open(final String name, final DbiFlags... flags) {
-    return env.createDbi().setDbName(name).withDefaultComparator().setDbiFlags(flags).open();
+    return env.dbiBuilder().name(name).defaultComparator().flags(flags).open();
   }
 
   private void assertAgrees(final Dbi dbi, final Function<Random, MemorySegment> keys) {

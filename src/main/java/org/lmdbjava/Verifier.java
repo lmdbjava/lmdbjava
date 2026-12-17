@@ -171,18 +171,17 @@ public final class Verifier implements Callable<Long> {
   private void createDbis() {
     for (int i = 0; i < DBI_COUNT; i++) {
       dbis.add(
-          env.createDbi()
-              .setDbName(Verifier.class.getSimpleName() + i)
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE)
+          env.dbiBuilder()
+              .name(Verifier.class.getSimpleName() + i)
+              .defaultComparator()
+              .flags(MDB_CREATE)
               .open());
     }
   }
 
   private void deleteDbis() {
-    for (final byte[] existingDbiName : env.getDbiNames()) {
-      final Dbi existingDbi =
-          env.createDbi().setDbName(existingDbiName).withDefaultComparator().open();
+    for (final byte[] existingDbiName : env.dbiNames()) {
+      final Dbi existingDbi = env.dbiBuilder().name(existingDbiName).defaultComparator().open();
       try (Txn txn = env.txnWrite()) {
         existingDbi.drop(txn, true);
         txn.commit();

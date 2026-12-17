@@ -83,8 +83,7 @@ public final class Txn implements AutoCloseable {
     final long txnParentPtr = parent == null ? 0 : parent.ptr;
     try {
       checkRc(
-          LIB.mdb_txn_begin(
-              env.pointer().address(), txnParentPtr, flags.getMask(), txnPtr.address()));
+          LIB.mdb_txn_begin(env.pointer().address(), txnParentPtr, flags.mask(), txnPtr.address()));
       reachabilityFence(keyVal);
     } catch (final RuntimeException e) {
       keyVal.close();
@@ -175,7 +174,7 @@ public final class Txn implements AutoCloseable {
    *
    * @return A transaction ID, valid if input is an active transaction
    */
-  public long getId() {
+  public long id() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
       checkReady();
@@ -188,7 +187,7 @@ public final class Txn implements AutoCloseable {
    *
    * @return the parent transaction (may be null)
    */
-  public Txn getParent() {
+  public Txn parent() {
     return parent;
   }
 

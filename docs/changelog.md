@@ -4,7 +4,7 @@ This is the log of changes made in each release of LMDBJava.
 * Read the [Release Notes 0.10.0](release-notes-0.10.0.md) before upgrading
 * Compare keys unsigned by default and remove `DbiFlags.MDB_UNSIGNEDKEY` ([#249](https://github.com/lmdbjava/lmdbjava/issues/249))
 * Add support for running on LMDB 1.x, selected as shown in the [README](../README.md#versions) ([#295](https://github.com/lmdbjava/lmdbjava/issues/295))
-* Add a `Dbi` builder (`Env.createDbi()`) and deprecate `Env.openDbi()` ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
+* Add a `Dbi` builder (`Env.dbiBuilder()`) and deprecate `Env.openDbi()` ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
 * Add `Env.Builder` flags, permissions and map size, deprecating `File` `open()` ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
 * Add flag sets such as `PutFlagSet`, and deprecate flag varargs ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
 * Add `MDB_INTEGERKEY` comparators to the buffer proxies ([#276](https://github.com/lmdbjava/lmdbjava/pull/276))
@@ -28,7 +28,7 @@ This is the log of changes made in each release of LMDBJava.
 * Fix a `ByteBuf` from `reserve()` writing past the reserved size ([114db0e](https://github.com/lmdbjava/lmdbjava/commit/114db0e3a5da7170108dab72fc57f23fa08a1862))
 * Fix callback comparators lost when their `Dbi` is garbage collected ([33b4129](https://github.com/lmdbjava/lmdbjava/commit/33b4129f0b34debf2b8fb7a51896d9dfcb035638))
 * Fix closing the unnamed `Dbi` releasing a comparator LMDB still uses ([960341c](https://github.com/lmdbjava/lmdbjava/commit/960341cb119e9a77610a4a44e5dc88176753423e))
-* Fix `Env.getDbiNames()` resetting the unnamed database's comparator ([11afb58](https://github.com/lmdbjava/lmdbjava/commit/11afb583abb5abba645a007ead50021dbfa7d578))
+* Fix `Env.dbiNames()` resetting the unnamed database's comparator ([11afb58](https://github.com/lmdbjava/lmdbjava/commit/11afb583abb5abba645a007ead50021dbfa7d578))
 * Fix `CursorIterable` `remove()` deleting an entry not yet returned ([7b1516a](https://github.com/lmdbjava/lmdbjava/commit/7b1516a238127e3ebe0565fc0cf536f3b89ed65c))
 * Fix `KeyRange` with `MDB_REVERSEKEY`, `MDB_INTEGERDUP` or changed flags ([9da2aad](https://github.com/lmdbjava/lmdbjava/commit/9da2aad985d38498e86a35e0fc96012efb2f3913))
 * Fix `KeyRange` scans with `ByteBuffer` keys at a non-zero position ([eb40549](https://github.com/lmdbjava/lmdbjava/commit/eb40549222c0dd2d5ac0f2a452fe5e63681afb7a))

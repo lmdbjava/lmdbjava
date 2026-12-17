@@ -39,8 +39,8 @@ final class SegmentLifetimeTest {
   @BeforeEach
   void before() {
     tempDir = new TempDir();
-    env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
-    db = env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
+    db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     db.put(bb(1), bb(10));
   }
 
@@ -162,13 +162,12 @@ final class SegmentLifetimeTest {
   @Test
   void readableAndClosableOnAnotherThreadWithNoTls() {
     try (Env notls =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOTLS)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi =
-          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       dbi.put(bb(1), bb(10));
       final Txn txn = notls.txnRead();
       final MemorySegment val = dbi.get(txn, bb(1));
@@ -180,13 +179,12 @@ final class SegmentLifetimeTest {
   @Test
   void noTlsWriteSegmentsEndWithTheTransaction() {
     try (Env notls =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOTLS)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi =
-          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment val;
       try (Txn txn = notls.txnWrite()) {
         dbi.put(txn, bb(1), bb(10));
@@ -202,13 +200,12 @@ final class SegmentLifetimeTest {
   @Test
   void noTlsSegmentsEndWithTheMapNotTheTransaction() {
     try (Env notls =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setEnvFlags(MDB_NOTLS)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .flags(MDB_NOTLS)
             .open(tempDir.createTempDir())) {
-      final Dbi dbi =
-          notls.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      final Dbi dbi = notls.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       dbi.put(bb(1), bb(10));
       final MemorySegment val;
       try (Txn txn = notls.txnRead()) {

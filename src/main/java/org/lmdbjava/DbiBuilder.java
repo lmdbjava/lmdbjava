@@ -20,7 +20,6 @@ import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
 
@@ -37,7 +36,7 @@ public final class DbiBuilder {
   }
 
   /**
-   * The comparators used by {@link Stage2#withDefaultComparator()}: the Java comparator for the
+   * The comparators used by {@link Stage2#defaultComparator()}: the Java comparator for the
    * database's stored flags, or none for {@link DbiFlags#MDB_REVERSEKEY}.
    */
   static ComparatorFactory defaultComparatorFactory() {
@@ -51,13 +50,13 @@ public final class DbiBuilder {
    * <p>The name will be converted into bytes using {@link StandardCharsets#UTF_8}.
    *
    * @param name The name of the database or null for the unnamed database (see also {@link
-   *     DbiBuilder#withoutDbName()})
+   *     DbiBuilder#unnamed()})
    * @return The next builder stage.
    */
-  public Stage2 setDbName(final String name) {
+  public Stage2 name(final String name) {
     // Null name is allowed so no null check
     final byte[] nameBytes = name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
-    return setDbName(nameBytes);
+    return name(nameBytes);
   }
 
   /**
@@ -66,7 +65,7 @@ public final class DbiBuilder {
    * @param name The name of the database in byte form.
    * @return The next builder stage.
    */
-  public Stage2 setDbName(final byte[] name) {
+  public Stage2 name(final byte[] name) {
     // Null name is allowed so no null check
     this.name = name;
     return new Stage2(this);
@@ -75,8 +74,8 @@ public final class DbiBuilder {
   /**
    * Create the {@link Dbi} without a name.
    *
-   * <p>Equivalent to passing null to {@link DbiBuilder#setDbName(String)} or {@link
-   * DbiBuilder#setDbName(byte[])}.
+   * <p>Equivalent to passing null to {@link DbiBuilder#name(String)} or {@link
+   * DbiBuilder#name(byte[])}.
    *
    * <p>Note: The 'unnamed database' is used by LMDB to store the names of named databases, with the
    * database name being the key. Use of the unnamed database is intended for simple applications
@@ -84,8 +83,8 @@ public final class DbiBuilder {
    *
    * @return The next builder stage.
    */
-  public Stage2 withoutDbName() {
-    return setDbName((byte[]) null);
+  public Stage2 unnamed() {
+    return name((byte[]) null);
   }
 
   /** Intermediate builder stage for constructing a {@link Dbi}. */
@@ -111,16 +110,15 @@ public final class DbiBuilder {
      * functionally identical.
      *
      * <p>This option may be slightly more performant than when using {@link
-     * Stage2#withNativeComparator()} which calls down to LMDB for ALL comparison operations.
+     * Stage2#nativeComparator()} which calls down to LMDB for ALL comparison operations.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @return The next builder stage.
      */
-    public Stage3 withDefaultComparator() {
+    public Stage3 defaultComparator() {
       this.comparatorType = ComparatorType.DEFAULT;
       return new Stage3(this);
     }
@@ -131,17 +129,16 @@ public final class DbiBuilder {
      * keys using the same comparator that is used for insertion order into the db.
      *
      * <p>This option may be slightly less performant than when using {@link
-     * Stage2#withDefaultComparator()} as it needs to call down to LMDB to perform the comparisons,
+     * Stage2#defaultComparator()} as it needs to call down to LMDB to perform the comparisons,
      * however it guarantees that {@link CursorIterable} key comparison matches LMDB key comparison.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @return The next builder stage.
      */
-    public Stage3 withNativeComparator() {
+    public Stage3 nativeComparator() {
       this.comparatorType = ComparatorType.NATIVE;
       return new Stage3(this);
     }
@@ -170,7 +167,7 @@ public final class DbiBuilder {
      *     the {@link Dbi}. It must not return null.
      * @return The next builder stage.
      */
-    public Stage3 withCallbackComparator(final ComparatorFactory comparatorFactory) {
+    public Stage3 callbackComparator(final ComparatorFactory comparatorFactory) {
       this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
       this.comparatorType = ComparatorType.CALLBACK;
       return new Stage3(this);
@@ -189,16 +186,15 @@ public final class DbiBuilder {
      * when using {@link CursorIterable}.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @param comparatorFactory The comparator to use with {@link CursorIterable}. {@link
      *     ComparatorFactory#create(DbiFlagSet)} will be called once during the initialisation of
      *     the {@link Dbi}. It must not return null.
      * @return The next builder stage.
      */
-    public Stage3 withIteratorComparator(final ComparatorFactory comparatorFactory) {
+    public Stage3 iteratorComparator(final ComparatorFactory comparatorFactory) {
       this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
       this.comparatorType = ComparatorType.ITERATOR;
       return new Stage3(this);
@@ -218,42 +214,16 @@ public final class DbiBuilder {
     }
 
     /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
+     * Sets the flags used to open the database, replacing any set before.
      *
      * <p>An existing database keeps the flags it was created with, so these flags only take effect
      * when the database is created.
      *
-     * @param dbiFlags to open the database with. A null {@link Collection} will just clear all set
-     *     flags. Null items are ignored.
-     * @return This builder instance.
+     * @param dbiFlags the flags to open the database with. A null array clears them, and null items
+     *     are ignored.
+     * @return this builder instance.
      */
-    public Stage3 setDbiFlags(final Collection<DbiFlags> dbiFlags) {
-      flagSetBuilder.clear();
-      if (dbiFlags != null) {
-        dbiFlags.stream().filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
-      }
-      return this;
-    }
-
-    /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlags to open the database with. A null array will just clear all set flags. Null
-     *     items are ignored.
-     * @return This builder instance.
-     */
-    public Stage3 setDbiFlags(final DbiFlags... dbiFlags) {
+    public Stage3 flags(final DbiFlags... dbiFlags) {
       flagSetBuilder.clear();
       if (dbiFlags != null) {
         Arrays.stream(dbiFlags).filter(Objects::nonNull).forEach(this.flagSetBuilder::addFlag);
@@ -262,56 +232,19 @@ public final class DbiBuilder {
     }
 
     /**
-     * Apply all the dbi flags supplied in dbiFlags.
-     *
-     * <p>Clears all flags currently set by previous calls to {@link
-     * Stage3#setDbiFlags(Collection)}, {@link Stage3#setDbiFlags(DbiFlags...)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
+     * Sets the flags used to open the database, replacing any set before. Flags chosen
+     * conditionally can be collected and passed as {@link DbiFlagSet#of(java.util.Collection)}.
      *
      * <p>An existing database keeps the flags it was created with, so these flags only take effect
      * when the database is created.
      *
-     * @param dbiFlagSet to open the database with. A null value will just clear all set flags.
-     * @return This builder instance.
+     * @param dbiFlagSet the flags to open the database with. A null value clears them.
+     * @return this builder instance.
      */
-    public Stage3 setDbiFlags(final DbiFlagSet dbiFlagSet) {
+    public Stage3 flags(final DbiFlagSet dbiFlagSet) {
       flagSetBuilder.clear();
       if (dbiFlagSet != null) {
-        this.flagSetBuilder.setFlags(dbiFlagSet.getFlags());
-      }
-      return this;
-    }
-
-    /**
-     * Adds a dbiFlag to those flags already added to this builder by {@link
-     * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlag to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Stage3 addDbiFlag(final DbiFlags dbiFlag) {
-      this.flagSetBuilder.addFlag(dbiFlag);
-      return this;
-    }
-
-    /**
-     * Adds a dbiFlag to those flags already added to this builder by {@link
-     * Stage3#setDbiFlags(DbiFlags...)}, {@link Stage3#setDbiFlags(Collection)} or {@link
-     * Stage3#addDbiFlag(DbiFlags)}.
-     *
-     * <p>An existing database keeps the flags it was created with, so these flags only take effect
-     * when the database is created.
-     *
-     * @param dbiFlagSet to add to any existing flags. A null value is a no-op.
-     * @return this builder instance.
-     */
-    public Stage3 addDbiFlags(final DbiFlagSet dbiFlagSet) {
-      if (dbiFlagSet != null) {
-        this.flagSetBuilder.addFlags(dbiFlagSet.getFlags());
+        this.flagSetBuilder.setFlags(dbiFlagSet.flags());
       }
       return this;
     }
@@ -332,7 +265,7 @@ public final class DbiBuilder {
      *     be a read/write {@link Txn}.
      * @return this builder instance.
      */
-    public Stage3 setTxn(final Txn txn) {
+    public Stage3 txn(final Txn txn) {
       this.txn = Objects.requireNonNull(txn);
       return this;
     }

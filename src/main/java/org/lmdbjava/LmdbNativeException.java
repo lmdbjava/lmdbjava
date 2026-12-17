@@ -60,7 +60,7 @@ public sealed class LmdbNativeException extends LmdbException
    *
    * @return the C-side result code
    */
-  public final int getResultCode() {
+  public final int resultCode() {
     return rc;
   }
 

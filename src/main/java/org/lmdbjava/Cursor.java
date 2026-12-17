@@ -140,7 +140,7 @@ public final class Cursor implements AutoCloseable {
    * <p>This function deletes the key/data pair to which the cursor refers.
    */
   public void delete() {
-    delete(PutFlagSet.EMPTY);
+    delete(PutFlagSet.empty());
   }
 
   /**
@@ -155,8 +155,8 @@ public final class Cursor implements AutoCloseable {
       checkUsable();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
-    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.getMask()));
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
+    checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.mask()));
   }
 
   /**
@@ -184,7 +184,7 @@ public final class Cursor implements AutoCloseable {
     }
     kv.in(key, data);
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.code());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {
@@ -214,7 +214,7 @@ public final class Cursor implements AutoCloseable {
     kv.keyIn(key);
 
     // MDB_SET leaves the key as given, while MDB_SET_KEY returns LMDB's stored key.
-    final int code = op == GetOp.MDB_SET ? GetOp.MDB_SET_KEY.getCode() : op.getCode();
+    final int code = op == GetOp.MDB_SET ? GetOp.MDB_SET_KEY.code() : op.code();
     final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, code);
     reachabilityFence(kv);
 
@@ -281,7 +281,7 @@ public final class Cursor implements AutoCloseable {
    *     key/value existed already.
    */
   public boolean put(final MemorySegment key, final MemorySegment val) {
-    return put(key, val, PutFlagSet.EMPTY);
+    return put(key, val, PutFlagSet.empty());
   }
 
   /**
@@ -313,10 +313,9 @@ public final class Cursor implements AutoCloseable {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     kv.in(key, val);
-    final int rc =
-        LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.getMask());
+    final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, putFlagSet.mask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -347,7 +346,7 @@ public final class Cursor implements AutoCloseable {
    * @param elements number of elements contained in the passed value buffer
    */
   public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
-    putMultiple(key, val, elements, PutFlagSet.EMPTY);
+    putMultiple(key, val, elements, PutFlagSet.empty());
   }
 
   /**
@@ -372,7 +371,7 @@ public final class Cursor implements AutoCloseable {
       final MemorySegment val,
       final int elements,
       final PutFlagSet flags) {
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       requireNonNull(key);
@@ -392,7 +391,7 @@ public final class Cursor implements AutoCloseable {
             ptrCursor,
             txnKv.pointerKey().address(),
             dataPtr.address(),
-            putFlagSet.getMaskWith(MDB_MULTIPLE));
+            putFlagSet.maskWith(MDB_MULTIPLE));
     reachabilityFence(txnKv);
     checkRc(rc);
     reachabilityFence(key);
@@ -447,7 +446,7 @@ public final class Cursor implements AutoCloseable {
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(final MemorySegment key, final int size) {
-    return reserve(key, size, PutFlagSet.EMPTY);
+    return reserve(key, size, PutFlagSet.empty());
   }
 
   /**
@@ -470,10 +469,10 @@ public final class Cursor implements AutoCloseable {
       checkUsable();
       txn.checkWritesAllowed();
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     kv.keyIn(key);
     kv.valIn(size);
-    final int flagsMask = putFlagSet.getMaskWith(MDB_RESERVE);
+    final int flagsMask = putFlagSet.maskWith(MDB_RESERVE);
     final int rc = LIB.mdb_cursor_put(ptrCursor, ptrKeyAddress, ptrValAddress, flagsMask);
     reachabilityFence(kv);
     checkRc(rc);
@@ -490,7 +489,7 @@ public final class Cursor implements AutoCloseable {
     if (!key.isNative()) {
       checkRc(
           LIB.mdb_cursor_get(
-              ptrCursor, ptrKeyAddress, ptrValAddress, SeekOp.MDB_GET_CURRENT.getCode()));
+              ptrCursor, ptrKeyAddress, ptrValAddress, SeekOp.MDB_GET_CURRENT.code()));
       reachabilityFence(kv);
     }
   }
@@ -507,7 +506,7 @@ public final class Cursor implements AutoCloseable {
       checkUsable();
     }
 
-    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.getCode());
+    final int rc = LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, op.code());
     reachabilityFence(kv);
 
     if (rc == MDB_NOTFOUND) {

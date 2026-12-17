@@ -94,7 +94,7 @@ public final class Dbi {
       final MemorySegment nativeName =
           name == null ? MemorySegment.NULL : nulTerminated(arena, name);
       final MemorySegment dbiPtr = arena.allocate(JAVA_INT);
-      checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, this.dbiFlagSet.getMask(), dbiPtr));
+      checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, this.dbiFlagSet.mask(), dbiPtr));
       ptr = dbiPtr.get(JAVA_INT, 0);
     }
     // An existing database keeps the flags it was created with, whatever flags were requested,
@@ -362,11 +362,11 @@ public final class Dbi {
    *
    * @return The name (it maybe null)
    */
-  public byte[] getName() {
+  public byte[] name() {
     return name == null ? null : Arrays.copyOf(name, name.length);
   }
 
-  static byte[] getNameBytes(final String name) {
+  static byte[] nameBytes(final String name) {
     return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
   }
 
@@ -375,8 +375,8 @@ public final class Dbi {
    *
    * @return The name of this database, using the {@link Env#DEFAULT_NAME_CHARSET} {@link Charset}.
    */
-  public String getNameAsString() {
-    return getNameAsString(Env.DEFAULT_NAME_CHARSET);
+  public String nameAsString() {
+    return nameAsString(Env.DEFAULT_NAME_CHARSET);
   }
 
   /**
@@ -387,11 +387,11 @@ public final class Dbi {
    * @return The name of the database. If this is the unnamed database an empty string will be
    *     returned.
    */
-  public String getNameAsString(final Charset charset) {
-    return getNameAsString(this.name, charset);
+  public String nameAsString(final Charset charset) {
+    return nameAsString(this.name, charset);
   }
 
-  static String getNameAsString(final byte[] name, final Charset charset) {
+  static String nameAsString(final byte[] name, final Charset charset) {
     requireNonNull(charset);
     return name == null ? "" : new String(name, charset);
   }
@@ -432,7 +432,7 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    if (!defaultKeyOrder && range.getType().isPrefix()) {
+    if (!defaultKeyOrder && range.type().isPrefix()) {
       throw new IllegalArgumentException(
           "Prefix ranges need LMDB's default key order, so are not supported for databases with "
               + "MDB_REVERSEKEY, MDB_INTEGERKEY or a callback comparator");
@@ -615,7 +615,7 @@ public final class Dbi {
    */
   public void put(final MemorySegment key, final MemorySegment val) {
     try (Txn txn = env.txnWrite()) {
-      put(txn, key, val, PutFlagSet.EMPTY);
+      put(txn, key, val, PutFlagSet.empty());
       txn.commit();
     }
   }
@@ -631,7 +631,7 @@ public final class Dbi {
    * @see #put(Txn, MemorySegment, MemorySegment, PutFlagSet)
    */
   public boolean put(final Txn txn, final MemorySegment key, final MemorySegment val) {
-    return put(txn, key, val, PutFlagSet.EMPTY);
+    return put(txn, key, val, PutFlagSet.empty());
   }
 
   /**
@@ -666,7 +666,7 @@ public final class Dbi {
         throw new IllegalArgumentException("Use reserve for " + MDB_RESERVE);
       }
     }
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     final KeyVal kv = txn.kv();
     kv.in(key, val);
     final int rc =
@@ -675,7 +675,7 @@ public final class Dbi {
             ptr,
             kv.pointerKey().address(),
             kv.pointerVal().address(),
-            putFlagSet.getMask());
+            putFlagSet.mask());
     reachabilityFence(kv);
     if (rc == MDB_KEYEXIST) {
       if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
@@ -704,7 +704,7 @@ public final class Dbi {
    * @return a buffer that can be used to modify the value
    */
   public MemorySegment reserve(final Txn txn, final MemorySegment key, final int size) {
-    return reserve(txn, key, size, PutFlagSet.EMPTY);
+    return reserve(txn, key, size, PutFlagSet.empty());
   }
 
   /**
@@ -730,14 +730,14 @@ public final class Dbi {
     final KeyVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(size);
-    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.EMPTY;
+    final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
     final int rc =
         LIB.mdb_put(
             txn.pointer(),
             ptr,
             kv.pointerKey().address(),
             kv.pointerVal().address(),
-            putFlagSet.getMaskWith(MDB_RESERVE));
+            putFlagSet.maskWith(MDB_RESERVE));
     reachabilityFence(kv);
     checkRc(rc);
     reachabilityFence(key);
@@ -767,7 +767,7 @@ public final class Dbi {
   public String toString() {
     String name;
     try {
-      name = getNameAsString();
+      name = nameAsString();
     } catch (Exception e) {
       name = "?";
     }

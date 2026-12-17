@@ -45,11 +45,11 @@ final class TxnCounterTest {
   void beforeEach() {
     tempDir = new TempDir();
     env =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
-            .setMaxReaders(64)
-            .setEnvFlags(MDB_NOSUBDIR)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
+            .maxReaders(64)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -120,8 +120,7 @@ final class TxnCounterTest {
 
   @Test
   void renewedCursorCoveredByItsTxn() {
-    final Dbi db =
-        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     final Txn first = env.txnRead();
     final Cursor cursor = db.openCursor(first);
     first.close();
@@ -140,7 +139,7 @@ final class TxnCounterTest {
     assertThatThrownBy(env::close).isInstanceOf(EnvInUseException.class);
     held.close();
     try (Txn txn = env.txnRead()) {
-      assertThat(txn.getId()).isNotNegative();
+      assertThat(txn.id()).isNotNegative();
     }
   }
 
@@ -173,8 +172,8 @@ final class TxnCounterTest {
               () -> {
                 for (int n = 0; n < 200_000; n++) {
                   try (Txn txn = env.txnRead()) {
-                    if (txn.getId() < 0) {
-                      throw new IllegalStateException("Negative txn id " + txn.getId());
+                    if (txn.id() < 0) {
+                      throw new IllegalStateException("Negative txn id " + txn.id());
                     }
                   } catch (final AlreadyClosedException e) {
                     txnsRefused.incrementAndGet();
@@ -212,9 +211,9 @@ final class TxnCounterTest {
   @Test
   void txnClosedOnAnotherThreadReleasesItsCount() throws InterruptedException {
     try (Env notls =
-        Env.create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .flags(MDB_NOSUBDIR, MDB_NOTLS)
             .open(tempDir.createTempFile())) {
       final Txn txn = notls.txnRead();
       final Thread closer = new Thread(txn::close);
@@ -227,8 +226,7 @@ final class TxnCounterTest {
 
   @Test
   void closeDuringConcurrentReadsNeverUnmapsBeneathThem() throws InterruptedException {
-    final Dbi db =
-        env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    final Dbi db = env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
     db.put(bb(1), bb(42));
 
     final int threads = 16;

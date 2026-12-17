@@ -60,13 +60,13 @@ public final class SafepointProbe {
     System.out.println("LMDB-VERSION " + v.major + "." + v.minor + "." + v.patch);
     Files.createDirectories(dir);
     try (Env env =
-        Env.create()
-            .setMapSize(entries * (VAL_SIZE + 64) * 2, ByteUnit.BYTES)
-            .setMaxReaders(threads + 8)
-            .setEnvFlags(MDB_NOSYNC, MDB_NOMETASYNC, MDB_NORDAHEAD)
+        Env.builder()
+            .mapSize(entries * (VAL_SIZE + 64) * 2, ByteUnit.BYTES)
+            .maxReaders(threads + 8)
+            .flags(MDB_NOSYNC, MDB_NOMETASYNC, MDB_NORDAHEAD)
             .open(dir)) {
       final Dbi dbi =
-          env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       if (populate) {
         populate(env, dbi, entries);
         return;

@@ -13,7 +13,7 @@ LmdbJava reads these Java system properties, each once when it is first used. Th
 
 ## Renamed in 1.0.0
 
-Setting a name LmdbJava 0.x read makes `Env.create()` throw, so a setting is never silently ignored.
+Setting a name LmdbJava 0.x read makes `Env.builder()` throw, so a setting is never silently ignored.
 
 | 0.10.0 | 1.0.0 |
 |---|---|

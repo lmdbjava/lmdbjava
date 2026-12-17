@@ -24,7 +24,7 @@ import java.util.function.UnaryOperator;
  * them on the command line or before then.
  *
  * <p>Setting a property that LmdbJava 0.x read, which has since been renamed or removed, or an
- * invalid {@link #CHECKS} value, makes {@link Env#create()} throw an {@link IllegalStateException}
+ * invalid {@link #CHECKS} value, makes {@link Env#builder()} throw an {@link IllegalStateException}
  * naming the problem, so a setting is never silently ignored.
  */
 public final class SystemProperties {

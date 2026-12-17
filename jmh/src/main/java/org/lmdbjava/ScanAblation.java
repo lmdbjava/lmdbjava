@@ -55,8 +55,8 @@ public class ScanAblation {
 
   private static final int ENTRIES = 100_000;
   private static final ValueLayout.OfLong LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
-  private static final int FIRST = SeekOp.MDB_FIRST.getCode();
-  private static final int NEXT = SeekOp.MDB_NEXT.getCode();
+  private static final int FIRST = SeekOp.MDB_FIRST.code();
+  private static final int NEXT = SeekOp.MDB_NEXT.code();
 
   private Path dir;
   private Env env;
@@ -74,11 +74,11 @@ public class ScanAblation {
   public void setup() throws IOException {
     dir = Files.createTempDirectory("ablation");
     env =
-        Env.create()
-            .setMapSize(256, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSYNC, MDB_NOMETASYNC)
+        Env.builder()
+            .mapSize(256, ByteUnit.MEBIBYTES)
+            .flags(MDB_NOSYNC, MDB_NOMETASYNC)
             .open(dir);
-    dbi = env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    dbi = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment key = Arena.ofAuto().allocate(Long.BYTES);
     final MemorySegment val = Arena.ofAuto().allocate(100);
     try (Txn write = env.txnWrite()) {

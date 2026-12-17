@@ -39,13 +39,13 @@ import java.util.Objects;
  */
 public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
 
-  private static final int FIRST = SeekOp.MDB_FIRST.getCode();
-  private static final int LAST = SeekOp.MDB_LAST.getCode();
-  private static final int NEXT = SeekOp.MDB_NEXT.getCode();
-  private static final int PREV = SeekOp.MDB_PREV.getCode();
-  private static final int NEXT_NODUP = MDB_NEXT_NODUP.getCode();
-  private static final int PREV_NODUP = MDB_PREV_NODUP.getCode();
-  private static final int SET_RANGE = GetOp.MDB_SET_RANGE.getCode();
+  private static final int FIRST = SeekOp.MDB_FIRST.code();
+  private static final int LAST = SeekOp.MDB_LAST.code();
+  private static final int NEXT = SeekOp.MDB_NEXT.code();
+  private static final int PREV = SeekOp.MDB_PREV.code();
+  private static final int NEXT_NODUP = MDB_NEXT_NODUP.code();
+  private static final int PREV_NODUP = MDB_PREV_NODUP.code();
+  private static final int SET_RANGE = GetOp.MDB_SET_RANGE.code();
 
   /**
    * Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
@@ -204,7 +204,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   }
 
   private final class RangeIterator implements Iterator<KeyVal> {
-    private final KeyRangeType type = range.getType();
+    private final KeyRangeType type = range.type();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
     // Comparisons left before the stop is found by address, or 0 if it never is
@@ -261,7 +261,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
         throw new IllegalStateException("remove() must follow next() without hasNext()");
       }
       removable = false;
-      cursor.delete(PutFlags.EMPTY);
+      cursor.delete(PutFlagSet.empty());
     }
 
     private boolean step() {
@@ -317,7 +317,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * none, which {@link #withinStop()} then rejects.
      */
     private boolean positionPrefix() {
-      final MemorySegment prefix = range.getStart();
+      final MemorySegment prefix = range.start();
       if (prefix.byteSize() == 0) {
         return forward ? moveFirst() : moveLast();
       }
@@ -334,7 +334,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean positionForward() {
-      boolean found = seekRange(range.getStart());
+      boolean found = seekRange(range.start());
       if (!type.isStartKeyInclusive()) {
         // A Java comparator may treat several LMDB keys as equal to the start key, so skip
         // whole keys until one compares after it
@@ -346,7 +346,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private boolean positionBackward() {
-      boolean found = seekRange(range.getStart());
+      boolean found = seekRange(range.start());
       if (!found) {
         found = moveLast();
       } else if (type.isStartKeyInclusive()) {
@@ -405,7 +405,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
       // as they would be by comparison. Duplicates share a key address, so keys are stepped, not
       // values.
-      boolean found = c.get(range.getStop(), GetOp.MDB_SET_RANGE);
+      boolean found = c.get(range.stop(), GetOp.MDB_SET_RANGE);
       if (!forward && !found) {
         found = c.last();
       }
@@ -422,7 +422,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return false if there is none
      */
     private boolean seekPrefixStop(final Cursor c) {
-      final MemorySegment prefix = range.getStart();
+      final MemorySegment prefix = range.start();
       boolean found;
       if (forward) {
         // Every key with the prefix sorts before its successor. With no successor (every byte is
@@ -461,7 +461,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
     private boolean hasEnd() {
-      return type.isStopKeyRequired() || prefixRange && range.getStart().byteSize() != 0;
+      return type.isStopKeyRequired() || prefixRange && range.start().byteSize() != 0;
     }
 
     /** Whether a key that compares to the stop key as {@code c} is within the range. */
@@ -498,7 +498,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || Segments.startsWithInPlace(entry.ptrKey, range.getStart());
+        return !prefixRange || Segments.startsWithInPlace(entry.ptrKey, range.start());
       }
       return stopAccepts(rangeComparator.compareToStopKey());
     }
@@ -561,8 +561,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       this.comparator = comparator;
       this.entry = entry;
       this.inPlace = KeyComparators.isLexicographic(comparator);
-      this.start = range.getStart();
-      this.stop = range.getStop();
+      this.start = range.start();
+      this.stop = range.stop();
     }
 
     @Override
@@ -607,8 +607,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // Saves us copying bytes on each comparison
       Objects.requireNonNull(range);
       // A prefix range's start key is the prefix, which is matched in Java, not with mdb_cmp.
-      startKey = range.getType().isPrefix() ? null : createKey(range.getStart());
-      stopKey = createKey(range.getStop());
+      startKey = range.type().isPrefix() ? null : createKey(range.start());
+      stopKey = createKey(range.stop());
       startKeyPointer = startKey != null ? startKey.pointer() : null;
       stopKeyPointer = stopKey != null ? stopKey.pointer() : null;
       cursorKeyAddress = cursorKeyPointer.address();

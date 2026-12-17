@@ -70,11 +70,11 @@ public class GetAblation {
   public void setup() throws IOException {
     dir = Files.createTempDirectory("getablation");
     env =
-        Env.create()
-            .setMapSize(256, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSYNC, MDB_NOMETASYNC)
+        Env.builder()
+            .mapSize(256, ByteUnit.MEBIBYTES)
+            .flags(MDB_NOSYNC, MDB_NOMETASYNC)
             .open(dir);
-    dbi = env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+    dbi = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
     final MemorySegment val = Arena.ofAuto().allocate(100);
     try (Txn write = env.txnWrite()) {
       for (long i = 0; i < ENTRIES; i++) {

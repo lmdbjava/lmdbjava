@@ -16,7 +16,7 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
@@ -42,11 +42,11 @@ class DbiBuilderTest {
   public void before() {
     tempDir = new TempDir();
     env =
-        create()
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxReaders(2)
-            .setMaxDbs(2)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxReaders(2)
+            .maxDbs(2)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
 
@@ -59,62 +59,50 @@ class DbiBuilderTest {
   @Test
   public void unnamed() {
     final Dbi dbi =
-        env.createDbi()
-            .withoutDbName()
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
-    assertThat(dbi.getName()).isNull();
-    assertThat(dbi.getNameAsString()).isEmpty();
-    assertThat(env.getDbiNames()).isEmpty();
+        env.dbiBuilder().unnamed().defaultComparator().flags(DbiFlags.MDB_CREATE).open();
+    assertThat(dbi.name()).isNull();
+    assertThat(dbi.nameAsString()).isEmpty();
+    assertThat(env.dbiNames()).isEmpty();
     assertPutAndGet(dbi);
   }
 
   @Test
   public void named() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
-    assertThat(dbi.getNameAsString()).isEqualTo("foo");
-    assertThat(dbi.getNameAsString(StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(dbi.nameAsString()).isEqualTo("foo");
+    assertThat(dbi.nameAsString(StandardCharsets.UTF_8)).isEqualTo("foo");
   }
 
   @Test
   public void named2() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo".getBytes(StandardCharsets.US_ASCII))
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
+        env.dbiBuilder()
+            .name("foo".getBytes(StandardCharsets.US_ASCII))
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.US_ASCII)).isEqualTo("foo");
-    assertThat(dbi.getNameAsString()).isEqualTo("foo");
-    assertThat(dbi.getNameAsString(StandardCharsets.US_ASCII)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.US_ASCII)).isEqualTo("foo");
+    assertThat(dbi.nameAsString()).isEqualTo("foo");
+    assertThat(dbi.nameAsString(StandardCharsets.US_ASCII)).isEqualTo("foo");
   }
 
   @Test
   public void nativeComparator() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withNativeComparator()
-            .addDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").nativeComparator().flags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
-    assertThat(env.getDbiNames()).hasSize(1);
+    assertThat(env.dbiNames()).hasSize(1);
   }
 
   @Test
@@ -132,10 +120,10 @@ class DbiBuilderTest {
         };
 
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withCallbackComparator(ignored -> comparator)
-            .addDbiFlags(DbiFlags.MDB_CREATE)
+        env.dbiBuilder()
+            .name("foo")
+            .callbackComparator(ignored -> comparator)
+            .flags(DbiFlags.MDB_CREATE)
             .open();
 
     TestUtils.doWithWriteTxn(
@@ -166,22 +154,20 @@ class DbiBuilderTest {
   @Test
   public void flags() {
     final Dbi dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
-            .setDbiFlags() // clear them
-            .setDbiFlags(Collections.singletonList(DbiFlags.MDB_INTEGERDUP))
-            .setDbiFlags() // clear them
-            .addDbiFlags(DbiFlags.MDB_CREATE) // Not a dbi flag as far as lmdb is concerned.
-            .addDbiFlags(DbiFlags.MDB_INTEGERKEY)
-            .addDbiFlags(DbiFlags.MDB_REVERSEKEY)
+        env.dbiBuilder()
+            .name("foo")
+            .defaultComparator()
+            .flags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
+            .flags() // clear them
+            .flags(DbiFlagSet.of(Collections.singletonList(DbiFlags.MDB_INTEGERDUP)))
+            .flags() // clear them
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_REVERSEKEY)
             .open();
 
     assertPutAndGet(dbi);
 
-    assertThat(env.getDbiNames()).hasSize(1);
-    assertThat(new String(env.getDbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
+    assertThat(env.dbiNames()).hasSize(1);
+    assertThat(new String(env.dbiNames().get(0), StandardCharsets.UTF_8)).isEqualTo("foo");
 
     TestUtils.doWithReadTxn(
         env,

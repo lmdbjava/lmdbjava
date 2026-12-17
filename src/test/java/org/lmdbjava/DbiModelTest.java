@@ -112,14 +112,11 @@ final class DbiModelTest {
     this.dupsort = dupsort;
     random = new Random(seed);
     model = new TreeMap<>(ORDER);
-    env =
-        Env.create().setMapSize(64, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
-    final DbiBuilder.Stage2 named = env.createDbi().setDbName("model");
+    env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
+    final DbiBuilder.Stage2 named = env.dbiBuilder().name("model");
     final DbiBuilder.Stage3 compared =
-        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
-    dbi =
-        (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
-            .open();
+        nativeComparator ? named.nativeComparator() : named.defaultComparator();
+    dbi = (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
 
     for (int t = 0; t < TRANSACTIONS; t++) {
       final NavigableMap<byte[], NavigableSet<byte[]>> before = copy(model);

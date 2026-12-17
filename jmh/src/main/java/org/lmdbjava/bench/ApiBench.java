@@ -83,12 +83,12 @@ public class ApiBench {
       final Meta.Version v = Meta.version();
       System.out.println("LMDB-VERSION " + v.major + "." + v.minor + "." + v.patch);
       env =
-          Env.create()
-              .setMapSize(256, ByteUnit.MEBIBYTES)
-              .setMaxReaders(64)
-              .setEnvFlags(MDB_NOSYNC, MDB_NOMETASYNC)
+          Env.builder()
+              .mapSize(256, ByteUnit.MEBIBYTES)
+              .maxReaders(64)
+              .flags(MDB_NOSYNC, MDB_NOMETASYNC)
               .open(dir);
-      dbi = env.createDbi().withoutDbName().withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+      dbi = env.dbiBuilder().unnamed().defaultComparator().flags(MDB_CREATE).open();
       final MemorySegment key = Arena.ofAuto().allocate(Long.BYTES);
       final MemorySegment val = Arena.ofAuto().allocate(VAL_SIZE);
       try (Txn txn = env.txnWrite()) {

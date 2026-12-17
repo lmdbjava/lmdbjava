@@ -16,7 +16,7 @@
 package org.lmdbjava;
 
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
+import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.PutFlags.MDB_APPEND;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
@@ -46,35 +46,27 @@ class CursorIterablePerfTest {
   public void before() {
     tempDir = new TempDir();
     env =
-        create()
-            .setMapSize(1, ByteUnit.GIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(3)
-            .setEnvFlags(MDB_NOSUBDIR)
+        builder()
+            .mapSize(1, ByteUnit.GIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(3)
+            .flags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
     Dbi dbJavaComparator =
-        env.createDbi()
-            .setDbName("JavaComparator")
-            .withDefaultComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("JavaComparator").defaultComparator().flags(dbiFlagSet).open();
     // Use LMDB comparator for start/stop keys
     Dbi dbLmdbComparator =
-        env.createDbi()
-            .setDbName("LmdbComparator")
-            .withNativeComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("LmdbComparator").nativeComparator().flags(dbiFlagSet).open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
     Dbi dbCallbackComparator =
-        env.createDbi()
-            .setDbName("CallBackComparator")
-            .withCallbackComparator(KeyComparators::forFlags)
-            .setDbiFlags(dbiFlagSet)
+        env.dbiBuilder()
+            .name("CallBackComparator")
+            .callbackComparator(KeyComparators::forFlags)
+            .flags(dbiFlagSet)
             .open();
 
     dbs.add(dbJavaComparator);
@@ -121,7 +113,7 @@ class CursorIterablePerfTest {
           }
         }
 
-        final String dbName = db.getNameAsString(StandardCharsets.UTF_8);
+        final String dbName = db.nameAsString(StandardCharsets.UTF_8);
         final Instant start = Instant.now();
         try (Txn txn = env.txnWrite()) {
           for (final Integer i : data) {
@@ -165,7 +157,7 @@ class CursorIterablePerfTest {
     for (int round = 0; round < 3; round++) {
       System.out.println("round: " + round + " -----------------------------------------");
       for (final Dbi db : dbs) {
-        final String dbName = db.getNameAsString();
+        final String dbName = db.nameAsString();
 
         final Instant start = Instant.now();
         int cnt = 0;

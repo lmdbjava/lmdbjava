@@ -56,9 +56,9 @@ public class TxnAblation {
   public void setup() throws IOException {
     dir = Files.createTempDirectory("txnablation");
     env =
-        Env.create()
-            .setMapSize(256, ByteUnit.MEBIBYTES)
-            .setEnvFlags(MDB_NOSYNC, MDB_NOMETASYNC)
+        Env.builder()
+            .mapSize(256, ByteUnit.MEBIBYTES)
+            .flags(MDB_NOSYNC, MDB_NOMETASYNC)
             .open(dir);
   }
 
