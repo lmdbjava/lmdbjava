@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
@@ -175,6 +176,69 @@ class DbiBuilderTest {
           assertThat(dbi.listFlags(readTxn))
               .containsExactlyInAnyOrder(DbiFlags.MDB_INTEGERKEY, DbiFlags.MDB_REVERSEKEY);
         });
+  }
+
+  @Test
+  public void longKeysDefaultComparator() {
+    final LongDbi dbi =
+        env.dbiBuilder()
+            .name("longs")
+            .longKeys()
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE)
+            .open();
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, 42L, bb("forty two"));
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      assertThat(getString(dbi.get(txn, 42L))).isEqualTo("forty two");
+      assertThat(dbi.listFlags(txn)).contains(DbiFlags.MDB_INTEGERKEY);
+    }
+  }
+
+  @Test
+  public void longKeysNativeComparator() {
+    final LongDbi dbi =
+        env.dbiBuilder()
+            .name("longs")
+            .longKeys()
+            .nativeComparator()
+            .flags(DbiFlags.MDB_CREATE)
+            .open();
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, 42L, bb("forty two"));
+      txn.commit();
+    }
+    try (Txn txn = env.txnRead()) {
+      assertThat(getString(dbi.get(txn, 42L))).isEqualTo("forty two");
+    }
+  }
+
+  @Test
+  public void longKeysRejectsIntegerKeyFlag() {
+    assertThatThrownBy(
+            () ->
+                env.dbiBuilder()
+                    .name("longs")
+                    .longKeys()
+                    .defaultComparator()
+                    .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  public void longKeysRejectsReverseKeyFlag() {
+    assertThatThrownBy(
+            () ->
+                env.dbiBuilder()
+                    .name("longs")
+                    .longKeys()
+                    .defaultComparator()
+                    .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_REVERSEKEY))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   private void assertPutAndGet(MemorySegmentDbi dbi) {

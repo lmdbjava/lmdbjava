@@ -37,18 +37,4 @@ public final class MemorySegmentKeyVal extends AbstractKeyVal {
     }
     return Segments.out(ptrKey, txn.scope());
   }
-
-  /**
-   * The key, as a native-order long, as {@link Cursor#keyAsLong()}.
-   *
-   * @return key
-   * @throws IllegalStateException if the database was not opened with {@link
-   *     DbiFlags#MDB_INTEGERKEY}, or if the key is not exactly {@link Long#BYTES} long
-   */
-  public long keyAsLong() {
-    if (SHOULD_CHECK) {
-      cursor.checkNotClosed();
-    }
-    return cursor.keyAsLong();
-  }
 }

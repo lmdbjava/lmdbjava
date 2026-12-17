@@ -37,7 +37,7 @@ import java.util.Comparator;
 import java.util.List;
 import org.lmdbjava.DbiBuilder.ComparatorFactory;
 
-abstract sealed class AbstractDbi implements Dbi permits MemorySegmentDbi {
+abstract sealed class AbstractDbi implements Dbi permits MemorySegmentDbi, LongDbi {
 
   private static final MethodHandle CALLBACK = callbackHandle();
 

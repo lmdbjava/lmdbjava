@@ -100,6 +100,20 @@ public final class DbiBuilder {
     }
 
     /**
+     * Choose a {@link LongDbi}, whose keys are native-order {@code long}s compared as unsigned
+     * numbers, instead of a {@link MemorySegmentDbi}.
+     *
+     * <p>{@link DbiFlags#MDB_INTEGERKEY} is added to the flags automatically; a callback or
+     * iterator comparator cannot be used, since a {@link LongDbi}'s keys are always compared as
+     * unsigned longs.
+     *
+     * @return the next builder stage
+     */
+    public LongStage2 longKeys() {
+      return new LongStage2(dbiBuilder);
+    }
+
+    /**
      * This is the <strong>default</strong> choice when it comes to choosing a comparator. If you
      * are not sure of the implications of the other methods then use this one as it is likely what
      * you want and also probably the most performant.
@@ -322,6 +336,142 @@ public final class DbiBuilder {
           getComparatorFactory(dbiBuilder, comparatorType),
           comparatorType == ComparatorType.CALLBACK,
           flagSetBuilder.build());
+    }
+  }
+
+  /** Intermediate builder stage for constructing a {@link LongDbi}. */
+  public static final class LongStage2 {
+
+    private final DbiBuilder dbiBuilder;
+
+    private LongStage2(final DbiBuilder dbiBuilder) {
+      this.dbiBuilder = dbiBuilder;
+    }
+
+    /**
+     * This is the <strong>default</strong> choice when it comes to choosing a comparator. See
+     * {@link Stage2#defaultComparator()}.
+     *
+     * @return the next builder stage
+     */
+    public LongStage3 defaultComparator() {
+      return new LongStage3(this, ComparatorType.DEFAULT);
+    }
+
+    /**
+     * With this option, {@link LongCursorIterable} will call down to LMDB's {@code mdb_cmp} method
+     * when comparing iteration keys to start/stop keys. See {@link Stage2#nativeComparator()}.
+     *
+     * @return the next builder stage
+     */
+    public LongStage3 nativeComparator() {
+      return new LongStage3(this, ComparatorType.NATIVE);
+    }
+  }
+
+  /** Final stage builder for constructing a {@link LongDbi}. */
+  public static final class LongStage3 {
+
+    private final LongStage2 stage2;
+    private final ComparatorType comparatorType;
+    private final AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> flagSetBuilder =
+        DbiFlagSetImpl.builder();
+    private Txn txn = null;
+
+    private LongStage3(final LongStage2 stage2, final ComparatorType comparatorType) {
+      this.stage2 = stage2;
+      this.comparatorType = comparatorType;
+    }
+
+    /**
+     * Sets the flags used to open the database, replacing any set before. {@link
+     * DbiFlags#MDB_INTEGERKEY} is added automatically and must not be passed here.
+     *
+     * @param dbiFlags the flags to open the database with. A null array clears them, and null items
+     *     are ignored.
+     * @return this builder instance.
+     * @throws IllegalArgumentException if {@link DbiFlags#MDB_INTEGERKEY} or {@link
+     *     DbiFlags#MDB_REVERSEKEY} is passed
+     */
+    public LongStage3 flags(final DbiFlags... dbiFlags) {
+      flagSetBuilder.clear();
+      if (dbiFlags != null) {
+        Arrays.stream(dbiFlags)
+            .filter(Objects::nonNull)
+            .peek(LongStage3::checkFlag)
+            .forEach(this.flagSetBuilder::addFlag);
+      }
+      return this;
+    }
+
+    /**
+     * Sets the flags used to open the database, replacing any set before. {@link
+     * DbiFlags#MDB_INTEGERKEY} is added automatically and must not be passed here.
+     *
+     * @param dbiFlagSet the flags to open the database with. A null value clears them.
+     * @return this builder instance.
+     * @throws IllegalArgumentException if {@link DbiFlags#MDB_INTEGERKEY} or {@link
+     *     DbiFlags#MDB_REVERSEKEY} is set
+     */
+    public LongStage3 flags(final DbiFlagSet dbiFlagSet) {
+      flagSetBuilder.clear();
+      if (dbiFlagSet != null) {
+        dbiFlagSet.flags().forEach(LongStage3::checkFlag);
+        this.flagSetBuilder.setFlags(dbiFlagSet.flags());
+      }
+      return this;
+    }
+
+    private static void checkFlag(final DbiFlags flag) {
+      if (flag == DbiFlags.MDB_INTEGERKEY) {
+        throw new IllegalArgumentException("MDB_INTEGERKEY is added automatically by longKeys()");
+      }
+      if (flag == MDB_REVERSEKEY) {
+        throw new IllegalArgumentException(
+            "MDB_REVERSEKEY is incompatible with longKeys()'s forced numeric key order");
+      }
+    }
+
+    /**
+     * Use the supplied transaction to open the {@link LongDbi}. See {@link Stage3#txn(Txn)}.
+     *
+     * @param txn transaction to use (required; not closed)
+     * @return this builder instance.
+     */
+    public LongStage3 txn(final Txn txn) {
+      this.txn = Objects.requireNonNull(txn);
+      return this;
+    }
+
+    /**
+     * Construct and open the {@link LongDbi}.
+     *
+     * @return a newly constructed and opened {@link LongDbi}.
+     */
+    public LongDbi open() {
+      final DbiBuilder dbiBuilder = stage2.dbiBuilder;
+      flagSetBuilder.addFlag(DbiFlags.MDB_INTEGERKEY);
+      if (txn != null) {
+        return openDbi(txn, dbiBuilder);
+      } else {
+        try (final Txn localTxn = getTxn(dbiBuilder)) {
+          final LongDbi dbi = openDbi(localTxn, dbiBuilder);
+          // even RO Txns require a commit to retain Dbi in Env
+          localTxn.commit();
+          return dbi;
+        }
+      }
+    }
+
+    private Txn getTxn(final DbiBuilder dbiBuilder) {
+      return dbiBuilder.readOnly ? dbiBuilder.env.txnRead() : dbiBuilder.env.txnWrite();
+    }
+
+    private LongDbi openDbi(final Txn txn, final DbiBuilder dbiBuilder) {
+      final ComparatorFactory comparatorFactory =
+          comparatorType == ComparatorType.DEFAULT ? defaultComparatorFactory() : null;
+      return new LongDbi(
+          dbiBuilder.env, txn, dbiBuilder.name, comparatorFactory, flagSetBuilder.build());
     }
   }
 

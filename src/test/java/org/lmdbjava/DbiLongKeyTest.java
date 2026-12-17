@@ -36,9 +36,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Tests the primitive {@code long} key overloads of {@link MemorySegmentDbi} and {@link Cursor}.
- */
+/** Tests {@link LongDbi} and the {@code long} overloads of {@link Cursor}. */
 public final class DbiLongKeyTest {
 
   private TempDir tempDir;
@@ -62,7 +60,15 @@ public final class DbiLongKeyTest {
     tempDir.cleanup();
   }
 
-  private MemorySegmentDbi integerKeyDbi() {
+  private LongDbi longDbi() {
+    return env.dbiBuilder().name(DB_1).longKeys().defaultComparator().flags(MDB_CREATE).open();
+  }
+
+  /**
+   * The niche, explicitly-{@code MDB_INTEGERKEY} {@link MemorySegmentDbi}, for {@link Cursor}'s own
+   * {@code long} overloads, independent of {@link LongDbi}.
+   */
+  private MemorySegmentDbi explicitIntegerKeyDbi() {
     return env.dbiBuilder()
         .name(DB_1)
         .defaultComparator()
@@ -76,7 +82,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void putGetDeleteWithAutoTxn() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final LongDbi dbi = longDbi();
 
     dbi.put(42L, bb("forty two"));
     try (Txn txn = env.txnRead()) {
@@ -91,7 +97,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void putGetDeleteWithTxn() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final LongDbi dbi = longDbi();
 
     try (Txn txn = env.txnWrite()) {
       assertThat(dbi.put(txn, 1L, bb("one"))).isTrue();
@@ -108,7 +114,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void putWithFlags() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final LongDbi dbi = longDbi();
 
     try (Txn txn = env.txnWrite()) {
       assertThat(dbi.put(txn, 1L, bb("a"), PutFlagSet.empty())).isTrue();
@@ -120,7 +126,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void getIntoCallerBuffer() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final LongDbi dbi = longDbi();
     dbi.put(1L, bb("hello"));
 
     try (Txn txn = env.txnRead()) {
@@ -134,11 +140,12 @@ public final class DbiLongKeyTest {
 
   @Test
   public void deleteWithVal() {
-    final MemorySegmentDbi dbi =
+    final LongDbi dbi =
         env.dbiBuilder()
             .name(DB_1)
+            .longKeys()
             .defaultComparator()
-            .flags(DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY, DbiFlags.MDB_DUPSORT))
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_DUPSORT)
             .open();
 
     try (Txn txn = env.txnWrite()) {
@@ -153,7 +160,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void reserve() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final LongDbi dbi = longDbi();
 
     try (Txn txn = env.txnWrite()) {
       final MemorySegment space = dbi.reserve(txn, 7L, 5);
@@ -170,8 +177,59 @@ public final class DbiLongKeyTest {
   }
 
   @Test
+  public void iterateYieldsLongKeys() {
+    final LongDbi dbi = longDbi();
+    dbi.put(3L, bb("three"));
+    dbi.put(1L, bb("one"));
+    dbi.put(2L, bb("two"));
+
+    try (Txn txn = env.txnRead();
+        LongCursorIterable iterable = dbi.iterate(txn)) {
+      final List<Long> keys = new ArrayList<>();
+      for (final LongKeyVal kv : iterable) {
+        keys.add(kv.key());
+      }
+      assertThat(keys).containsExactly(1L, 2L, 3L);
+    }
+  }
+
+  @Test
+  public void negativeKeysRejected() {
+    final LongDbi dbi = longDbi();
+
+    assertThatThrownBy(() -> dbi.put(-1L, bb("x"))).isInstanceOf(IllegalArgumentException.class);
+    try (Txn txn = env.txnRead()) {
+      assertThatThrownBy(() -> dbi.get(txn, -1L)).isInstanceOf(IllegalArgumentException.class);
+    }
+    assertThatThrownBy(() -> dbi.delete(-1L)).isInstanceOf(IllegalArgumentException.class);
+    try (Txn txn = env.txnWrite()) {
+      assertThatThrownBy(() -> dbi.reserve(txn, -1L, 4))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> dbi.delete(txn, -1L, bb("x")))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  public void rejectsExistingDatabaseWithFourByteKeys() {
+    final MemorySegmentDbi seeded = explicitIntegerKeyDbi();
+    try (Txn txn = env.txnWrite()) {
+      final Cursor c = seeded.openCursor(txn);
+      // A 4 byte int key, written directly as a MemorySegment, in an otherwise long-keyed db.
+      c.put(bbNative(7), bb("int-key"));
+      txn.commit();
+    }
+
+    try (Txn txn = env.txnRead()) {
+      assertThatThrownBy(
+              () -> env.dbiBuilder().name(DB_1).longKeys().defaultComparator().txn(txn).open())
+          .isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
   public void cursorGetPutKeyAsLong() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final MemorySegmentDbi dbi = explicitIntegerKeyDbi();
 
     try (Txn txn = env.txnWrite()) {
       final Cursor c = dbi.openCursor(txn);
@@ -180,44 +238,6 @@ public final class DbiLongKeyTest {
       assertThat(c.keyAsLong()).isEqualTo(5L);
       assertThat(getString(c.val())).isEqualTo("five");
       txn.commit();
-    }
-  }
-
-  @Test
-  public void unsignedOrderAcrossSignBoundary() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
-    dbi.put(0L, bb("zero"));
-    dbi.put(-1L, bb("minus-one"));
-    dbi.put(Long.MIN_VALUE, bb("min"));
-    dbi.put(Long.MAX_VALUE, bb("max"));
-
-    try (Txn txn = env.txnRead();
-        MemorySegmentCursorIterable iterable = dbi.iterate(txn)) {
-      final List<Long> keys = new ArrayList<>();
-      for (final MemorySegmentKeyVal kv : iterable) {
-        keys.add(kv.keyAsLong());
-      }
-      // Unsigned order: 0, Long.MAX_VALUE, Long.MIN_VALUE, -1
-      assertThat(keys).containsExactly(0L, Long.MAX_VALUE, Long.MIN_VALUE, -1L);
-    }
-  }
-
-  @Test
-  public void nonIntegerKeyDbRejectsLongOverloads() {
-    final MemorySegmentDbi dbi = plainKeyDbi();
-
-    assertThatThrownBy(() -> dbi.put(1L, bb("x"))).isInstanceOf(IllegalStateException.class);
-    try (Txn txn = env.txnRead()) {
-      assertThatThrownBy(() -> dbi.get(txn, 1L)).isInstanceOf(IllegalStateException.class);
-    }
-    assertThatThrownBy(() -> dbi.delete(1L)).isInstanceOf(IllegalStateException.class);
-    try (Txn txn = env.txnWrite()) {
-      assertThatThrownBy(() -> dbi.reserve(txn, 1L, 4)).isInstanceOf(IllegalStateException.class);
-    }
-    try (Txn txn = env.txnRead()) {
-      assertThatThrownBy(
-              () -> dbi.iterate(txn, MemorySegmentKeyRange.builder().startInclusive(1L).build()))
-          .isInstanceOf(IllegalStateException.class);
     }
   }
 
@@ -234,7 +254,7 @@ public final class DbiLongKeyTest {
 
   @Test
   public void keyAsLongThrowsForFourByteKey() {
-    final MemorySegmentDbi dbi = integerKeyDbi();
+    final MemorySegmentDbi dbi = explicitIntegerKeyDbi();
     try (Txn txn = env.txnWrite()) {
       final Cursor c = dbi.openCursor(txn);
       // A 4 byte int key, written directly as a MemorySegment, in an otherwise long-keyed db.

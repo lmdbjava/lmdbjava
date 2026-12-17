@@ -32,7 +32,13 @@ public final class MemorySegmentCursorIterable extends AbstractCursorIterable
   }
 
   @Override
+  AbstractKeyVal newEntry(final Txn txn, final Cursor cursor) {
+    return new MemorySegmentKeyVal(txn, cursor);
+  }
+
+  @Override
+  @SuppressWarnings("unchecked")
   public Iterator<MemorySegmentKeyVal> iterator() {
-    return newIterator();
+    return (Iterator<MemorySegmentKeyVal>) newIterator();
   }
 }

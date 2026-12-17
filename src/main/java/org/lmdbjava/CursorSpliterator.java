@@ -20,23 +20,23 @@ import java.util.Spliterator;
 import java.util.function.Consumer;
 
 /**
- * {@link Spliterator} over a {@link CursorIterable}'s iterator, used by {@link Dbi#stream(Txn,
- * MemorySegmentKeyRange)}.
+ * {@link Spliterator} over an {@link AbstractCursorIterable}'s iterator, used by each leaf's {@code
+ * stream(Txn, ...)} methods.
  *
- * <p>It never splits: every entry is the same reused {@link MemorySegmentKeyVal} holder, so entries
- * cannot be buffered or handed to another thread. It is {@code ORDERED} (key order, or reverse key
- * order for a backward range) but not {@code SORTED}, as there is no comparator over the holders.
+ * <p>It never splits: every entry is the same reused holder, so entries cannot be buffered or
+ * handed to another thread. It is {@code ORDERED} (key order, or reverse key order for a backward
+ * range) but not {@code SORTED}, as there is no comparator over the holders.
  */
-final class CursorSpliterator implements Spliterator<MemorySegmentKeyVal> {
+final class CursorSpliterator<T extends AbstractKeyVal> implements Spliterator<T> {
 
-  private final Iterator<MemorySegmentKeyVal> iterator;
+  private final Iterator<T> iterator;
 
-  CursorSpliterator(final Iterator<MemorySegmentKeyVal> iterator) {
+  CursorSpliterator(final Iterator<T> iterator) {
     this.iterator = iterator;
   }
 
   @Override
-  public boolean tryAdvance(final Consumer<? super MemorySegmentKeyVal> action) {
+  public boolean tryAdvance(final Consumer<? super T> action) {
     if (iterator.hasNext()) {
       action.accept(iterator.next());
       return true;
@@ -45,14 +45,14 @@ final class CursorSpliterator implements Spliterator<MemorySegmentKeyVal> {
   }
 
   @Override
-  public void forEachRemaining(final Consumer<? super MemorySegmentKeyVal> action) {
+  public void forEachRemaining(final Consumer<? super T> action) {
     while (iterator.hasNext()) {
       action.accept(iterator.next());
     }
   }
 
   @Override
-  public Spliterator<MemorySegmentKeyVal> trySplit() {
+  public Spliterator<T> trySplit() {
     return null;
   }
 
