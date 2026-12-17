@@ -49,7 +49,9 @@ final class Lmdb {
   static final int MDB_DUPSORT = 0x04;
   static final int MDB_APPEND = 0x2_0000;
   static final int MDB_APPENDDUP = 0x4_0000;
+  static final int MDB_CURRENT = 0x40;
   static final int MDB_FIRST = 0;
+  static final int MDB_LAST = 6;
   static final int MDB_NEXT = 8;
   static final int MDB_NEXT_DUP = 9;
   static final int MDB_NEXT_NODUP = 11;

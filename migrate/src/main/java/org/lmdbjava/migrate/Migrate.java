@@ -19,9 +19,10 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.lmdbjava.migrate.Lmdb.MDB_APPEND;
 import static org.lmdbjava.migrate.Lmdb.MDB_APPENDDUP;
 import static org.lmdbjava.migrate.Lmdb.MDB_CREATE;
+import static org.lmdbjava.migrate.Lmdb.MDB_CURRENT;
 import static org.lmdbjava.migrate.Lmdb.MDB_DUPSORT;
 import static org.lmdbjava.migrate.Lmdb.MDB_FIRST;
-import static org.lmdbjava.migrate.Lmdb.MDB_KEYEXIST;
+import static org.lmdbjava.migrate.Lmdb.MDB_LAST;
 import static org.lmdbjava.migrate.Lmdb.MDB_MAP_FULL;
 import static org.lmdbjava.migrate.Lmdb.MDB_NEXT;
 import static org.lmdbjava.migrate.Lmdb.MDB_NEXT_DUP;
@@ -41,11 +42,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -57,11 +55,11 @@ import java.util.stream.Stream;
  * stored order through LMDB 1.x. Every database is copied with its flags, including entries kept
  * directly in the unnamed database beside named ones.
  *
- * <p>A database the application opened with a callback comparator is stored in that comparator's
- * order, which LMDB cannot know. Pass the same comparator with {@link
- * Options#keyOrder(String, Comparator)}, and {@link Options#dupOrder(String, Comparator)} for one
- * set with {@code mdb_set_dupsort}. Without it the copy stops with {@link IllegalStateException}
- * naming the database, rather than writing it in the wrong order.
+ * <p>Entries are appended in the order they are stored, as {@code mdb_load -a} does: while copying,
+ * each new database compares every key and duplicate as greater than the last, so no comparisons
+ * of the application's order are needed. A database the application opened with a callback
+ * comparator is therefore copied in that comparator's order without the comparator, and the
+ * application opens it with its comparator as before.
  *
  * <p>Stop writing to the old environment first: changes made during the copy are not copied. The
  * new environment is written beside the destination and moved into place only once complete and
@@ -75,35 +73,8 @@ public final class Migrate {
 
   /** What to copy with. */
   public static final class Options {
-    private final Map<String, Comparator<MemorySegment>> keyOrder = new HashMap<>();
-    private final Map<String, Comparator<MemorySegment>> dupOrder = new HashMap<>();
     private long batch = 100_000;
     private long mapSize;
-
-    /**
-     * The order a database's keys are stored in, for one opened with a callback comparator.
-     *
-     * @param database its name decoded as UTF-8, or "" for the unnamed database
-     * @param order the comparator, given each key's bytes
-     * @return these options
-     */
-    public Options keyOrder(final String database, final Comparator<MemorySegment> order) {
-      keyOrder.put(database, order);
-      return this;
-    }
-
-    /**
-     * The order a database's duplicate values are stored in, for one set with {@code
-     * mdb_set_dupsort}.
-     *
-     * @param database its name, or "" for the unnamed database
-     * @param order the comparator, given each value's bytes
-     * @return these options
-     */
-    public Options dupOrder(final String database, final Comparator<MemorySegment> order) {
-      dupOrder.put(database, order);
-      return this;
-    }
 
     /**
      * Entries written per transaction, 100,000 by default.
@@ -163,7 +134,7 @@ public final class Migrate {
    *     MDB_NOSUBDIR}
    * @param to where to create the LMDB 1.x environment, in the same layout; must not exist
    * @return the databases copied
-   * @throws IllegalStateException if a database is not in LMDB's order and no comparator was given
+   * @throws IllegalStateException if the new environment's map is too small
    */
   public static List<Database> copy(final Path from, final Path to) {
     return copy(from, to, options());
@@ -175,9 +146,9 @@ public final class Migrate {
    * @param from the LMDB 0.9 environment: a directory, or a file opened with {@code
    *     MDB_NOSUBDIR}
    * @param to where to create the LMDB 1.x environment, in the same layout; must not exist
-   * @param options comparators and batch size
+   * @param options batch and map size
    * @return the databases copied
-   * @throws IllegalStateException if a database is not in LMDB's order and no comparator was given
+   * @throws IllegalStateException if the new environment's map is too small
    */
   public static List<Database> copy(final Path from, final Path to, final Options options) {
     if (Files.exists(to)) {
@@ -280,6 +251,9 @@ public final class Migrate {
         // No sync per commit: one sync at the end, and a failed copy is deleted
         to.envOpen(dstEnv, dst, layout | MDB_NOSYNC, arena);
 
+        // Every key and duplicate goes after the last, as with mdb_load -a: the source is read in
+        // stored order, whatever comparator put it in that order
+        final MemorySegment after = Lmdb.upcall((a, b) -> 1, arena);
         // One read transaction sees the whole source at one point in time
         final MemorySegment srcTxn = from.txnBegin(srcEnv, MDB_RDONLY, arena);
         try {
@@ -289,10 +263,15 @@ public final class Migrate {
           for (final byte[] name : names) {
             nameSet.add(ByteBuffer.wrap(name));
           }
-          copied.add(copyDb(from, srcTxn, main, to, dstEnv, null, nameSet, options, arena));
+          // LMDB finds named databases in the unnamed one with its own order, so with any named
+          // databases that database is in byte order and is appended without the comparator
+          final MemorySegment mainOrder = names.isEmpty() ? after : null;
+          copied.add(
+              copyDb(from, srcTxn, main, to, dstEnv, null, nameSet, mainOrder, options, arena));
           for (final byte[] name : names) {
             final int dbi = from.dbiOpen(srcTxn, cString(name, arena), 0, arena);
-            copied.add(copyDb(from, srcTxn, dbi, to, dstEnv, name, Set.of(), options, arena));
+            copied.add(
+                copyDb(from, srcTxn, dbi, to, dstEnv, name, Set.of(), after, options, arena));
           }
         } catch (final Lmdb.LmdbError e) {
           if (e.rc == MDB_MAP_FULL) {
@@ -405,22 +384,18 @@ public final class Migrate {
       final MemorySegment dstEnv,
       final byte[] name,
       final Set<ByteBuffer> names,
+      final MemorySegment after,
       final Options options,
       final Arena arena)
       throws Throwable {
     final int flags = from.dbiFlags(srcTxn, srcDbi, arena) & PERSISTENT_DB_FLAGS;
-    final String key = name == null ? "" : display(name);
     final MemorySegment dstName = name == null ? MemorySegment.NULL : cString(name, arena);
-    final Comparator<MemorySegment> keyOrder = options.keyOrder.get(key);
-    final Comparator<MemorySegment> dupOrder = options.dupOrder.get(key);
-    final MemorySegment keyFn = keyOrder == null ? null : Lmdb.upcall(keyOrder, arena);
-    final MemorySegment dupFn = dupOrder == null ? null : Lmdb.upcall(dupOrder, arena);
     final boolean dupsort = (flags & MDB_DUPSORT) != 0;
 
     final MemorySegment k = arena.allocate(16);
     final MemorySegment v = arena.allocate(16);
     final MemorySegment srcCursor = from.cursorOpen(srcTxn, srcDbi, arena);
-    final Batch out = new Batch(to, dstEnv, dstName, flags, keyFn, dupFn, options.batch, arena);
+    final Batch out = new Batch(to, dstEnv, dstName, flags, after, options.batch, arena);
     long entries = 0;
     try {
       boolean more = from.cursorGet(srcCursor, k, v, MDB_FIRST);
@@ -432,8 +407,9 @@ public final class Migrate {
         out.put(k, v, MDB_APPEND);
         entries++;
         if (dupsort) {
+          // The cursor is on this key, so LMDB adds to its duplicates without comparing keys
           while (from.cursorGet(srcCursor, k, v, MDB_NEXT_DUP)) {
-            out.put(k, v, MDB_APPENDDUP);
+            out.put(k, v, MDB_CURRENT | MDB_APPENDDUP);
             entries++;
           }
           more = from.cursorGet(srcCursor, k, v, MDB_NEXT_NODUP);
@@ -442,20 +418,6 @@ public final class Migrate {
         }
       }
       out.commit();
-    } catch (final Lmdb.LmdbError e) {
-      out.abort();
-      if (e.rc == MDB_KEYEXIST) {
-        throw new IllegalStateException(
-            "Database "
-                + (name == null ? "(unnamed)" : "\"" + display(name) + "\"")
-                + " is not stored in LMDB's "
-                + (dupsort ? "key or duplicate " : "")
-                + "order, so it was likely written with a callback comparator: pass that"
-                + " comparator with Options.keyOrder"
-                + (dupsort ? " or Options.dupOrder" : ""),
-            e);
-      }
-      throw e;
     } catch (final Throwable t) {
       out.abort();
       throw t;
@@ -471,16 +433,21 @@ public final class Migrate {
         && names.contains(ByteBuffer.wrap(Lmdb.bytes(key).toArray(JAVA_BYTE)));
   }
 
-  /** A write transaction and cursor on the destination database, committed every few entries. */
+  /**
+   * A write transaction and cursor on the destination database, committed every few entries. Given
+   * a comparator that puts every key and duplicate after the last, the database uses it while it
+   * is written.
+   */
   private static final class Batch {
     private final Lmdb lib;
     private final MemorySegment env;
     private final MemorySegment name;
     private final int flags;
-    private final MemorySegment keyFn;
-    private final MemorySegment dupFn;
+    private final MemorySegment after;
     private final long size;
     private final Arena arena;
+    private final MemorySegment lastKey;
+    private final MemorySegment lastVal;
     private MemorySegment txn;
     private MemorySegment cursor;
     private long count;
@@ -490,8 +457,7 @@ public final class Migrate {
         final MemorySegment env,
         final MemorySegment name,
         final int flags,
-        final MemorySegment keyFn,
-        final MemorySegment dupFn,
+        final MemorySegment after,
         final long size,
         final Arena arena)
         throws Throwable {
@@ -499,23 +465,27 @@ public final class Migrate {
       this.env = env;
       this.name = name;
       this.flags = flags;
-      this.keyFn = keyFn;
-      this.dupFn = dupFn;
+      this.after = after;
       this.size = size;
       this.arena = arena;
+      lastKey = arena.allocate(16);
+      lastVal = arena.allocate(16);
       begin();
     }
 
     private void begin() throws Throwable {
       txn = lib.txnBegin(env, 0, arena);
       final int dbi = lib.dbiOpen(txn, name, flags | MDB_CREATE, arena);
-      if (keyFn != null) {
-        lib.setCompare(txn, dbi, keyFn);
-      }
-      if (dupFn != null) {
-        lib.setDupsort(txn, dbi, dupFn);
+      if (after != null) {
+        lib.setCompare(txn, dbi, after);
+        if ((flags & MDB_DUPSORT) != 0) {
+          lib.setDupsort(txn, dbi, after);
+        }
       }
       cursor = lib.cursorOpen(txn, dbi, arena);
+      // A batch can end inside a key's duplicates: put the cursor on the last entry, so the rest
+      // of them go in with MDB_CURRENT, as mdb_load does
+      lib.cursorGet(cursor, lastKey, lastVal, MDB_LAST);
     }
 
     void put(final MemorySegment key, final MemorySegment val, final int flag) throws Throwable {

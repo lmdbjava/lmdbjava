@@ -25,11 +25,14 @@ import static org.lmdbjava.migrate.Migrate.DB_RECORD_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Reads an old environment through one library and a new one through the other at the same time,
@@ -56,9 +59,13 @@ final class Verifier {
         final MemorySegment ta = oldLib.txnBegin(a, MDB_RDONLY, arena);
         final MemorySegment tb = newLib.txnBegin(b, MDB_RDONLY, arena);
         try {
-          compared.add(compare(oldLib, ta, newLib, tb, null, arena));
+          final Set<ByteBuffer> nameSet = new HashSet<>();
           for (final byte[] name : names) {
-            compared.add(compare(oldLib, ta, newLib, tb, name, arena));
+            nameSet.add(ByteBuffer.wrap(name));
+          }
+          compared.add(compare(oldLib, ta, newLib, tb, null, nameSet, arena));
+          for (final byte[] name : names) {
+            compared.add(compare(oldLib, ta, newLib, tb, name, Set.of(), arena));
           }
         } finally {
           oldLib.txnAbort(ta);
@@ -78,6 +85,7 @@ final class Verifier {
       final Lmdb newLib,
       final MemorySegment tb,
       final byte[] name,
+      final Set<ByteBuffer> names,
       final Arena arena)
       throws Throwable {
     final String label = name == null ? "(unnamed)" : "\"" + Migrate.display(name) + "\"";
@@ -109,8 +117,12 @@ final class Verifier {
         final MemorySegment keyA = Lmdb.bytes(ka);
         MemorySegment keyB = Lmdb.bytes(kb);
         // A named database's record in the unnamed database holds page numbers, which differ,
-        // and LMDB 1.0 stores the name with a terminating zero byte, which 0.9 does not
-        final boolean dbRecord = name == null && Lmdb.bytes(va).byteSize() == DB_RECORD_SIZE;
+        // and LMDB 1.0 stores the name with a terminating zero byte, which 0.9 does not. Only
+        // the names of databases count: a plain entry can have a value of the same size
+        final boolean dbRecord =
+            !names.isEmpty()
+                && Lmdb.bytes(va).byteSize() == DB_RECORD_SIZE
+                && names.contains(ByteBuffer.wrap(keyA.toArray(JAVA_BYTE)));
         if (dbRecord && keyB.byteSize() > 0 && keyB.get(JAVA_BYTE, keyB.byteSize() - 1) == 0) {
           keyB = keyB.asSlice(0, keyB.byteSize() - 1);
         }

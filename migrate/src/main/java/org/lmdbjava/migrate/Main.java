@@ -23,9 +23,8 @@ import java.util.List;
  *
  * <pre>java -jar lmdbjava-migrate.jar OLD NEW</pre>
  *
- * <p>An environment with a database stored in a callback comparator's order cannot be copied here,
- * as the comparator is Java code: call {@link Migrate#copy(Path, Path, Migrate.Options)} from the
- * application instead.
+ * <p>Databases stored in a callback comparator's order are copied in that order, as with {@code
+ * mdb_load -a}, so no comparators are needed.
  */
 public final class Main {
 
