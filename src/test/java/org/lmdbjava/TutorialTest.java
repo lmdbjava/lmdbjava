@@ -183,7 +183,7 @@ public final class TutorialTest {
             }
           });
       es.shutdown();
-      es.awaitTermination(10, SECONDS);
+      assertThat(es.awaitTermination(10, SECONDS)).isTrue();
 
       // Even though key2 has been committed, our read Txn still can't see it.
       found = db.get(rtx, key2);

@@ -148,9 +148,10 @@ final class TxnCounterTest {
   void refusedCloseNeverRefusesOtherTxns() throws InterruptedException {
     final Txn held = env.txnRead();
     final AtomicBoolean stop = new AtomicBoolean();
-    final AtomicLong refused = new AtomicLong();
-    final List<Thread> threads = new ArrayList<>();
-    threads.add(
+    final AtomicLong closesRefused = new AtomicLong();
+    final AtomicLong txnsRefused = new AtomicLong();
+    final ConcurrentLinkedQueue<Throwable> unexpected = new ConcurrentLinkedQueue<>();
+    final Thread closer =
         new Thread(
             () -> {
               while (!stop.get()) {
@@ -158,31 +159,48 @@ final class TxnCounterTest {
                   env.close();
                 } catch (final EnvInUseException expected) {
                   // held is open
+                  closesRefused.incrementAndGet();
+                } catch (final Throwable e) {
+                  unexpected.add(e);
+                  return;
                 }
               }
-            }));
+            });
+    final List<Thread> readers = new ArrayList<>();
     for (int i = 0; i < 2; i++) {
-      threads.add(
+      readers.add(
           new Thread(
               () -> {
-                while (!stop.get()) {
+                for (int n = 0; n < 200_000; n++) {
                   try (Txn txn = env.txnRead()) {
-                    assertThat(txn.getId()).isNotNegative();
+                    if (txn.getId() < 0) {
+                      throw new IllegalStateException("Negative txn id " + txn.getId());
+                    }
                   } catch (final AlreadyClosedException e) {
-                    refused.incrementAndGet();
+                    txnsRefused.incrementAndGet();
+                  } catch (final Throwable e) {
+                    unexpected.add(e);
+                    return;
                   }
                 }
               }));
     }
-    threads.forEach(Thread::start);
-    Thread.sleep(500);
-    stop.set(true);
-    for (final Thread t : threads) {
+    closer.start();
+    // Start the readers only once closes are being refused, so the two overlap
+    while (closesRefused.get() == 0 && closer.isAlive()) {
+      Thread.onSpinWait();
+    }
+    readers.forEach(Thread::start);
+    for (final Thread t : readers) {
       t.join();
     }
+    stop.set(true);
+    closer.join();
     held.close();
+    assertThat(unexpected).isEmpty();
+    assertThat(closesRefused.get()).isPositive();
     assertThat(env.isClosed()).isFalse();
-    assertThat(refused.get()).isZero();
+    assertThat(txnsRefused.get()).isZero();
   }
 
   @Test
@@ -255,9 +273,12 @@ final class TxnCounterTest {
     holder.start();
     running.await();
     holding.await();
-    while (reads.get() < 10_000) {
+    // Readers that fail return early, so stop waiting once none is left
+    while (reads.get() < 10_000 && readers.stream().anyMatch(Thread::isAlive)) {
       Thread.yield();
     }
+    assertThat(unexpected).isEmpty();
+    assertThat(reads.get()).isGreaterThanOrEqualTo(10_000);
     long refused = 0;
     while (!env.isClosed()) {
       try {

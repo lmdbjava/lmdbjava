@@ -54,7 +54,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.IntFunction;
@@ -317,10 +316,10 @@ public final class DbiTest {
 
     proceed.set(false);
     try {
-      reader.get(1, SECONDS);
+      reader.get();
       pool.shutdown();
-      pool.awaitTermination(1, SECONDS);
-    } catch (ExecutionException | InterruptedException | TimeoutException e) {
+      assertThat(pool.awaitTermination(1, SECONDS)).isTrue();
+    } catch (ExecutionException | InterruptedException e) {
       throw new IllegalStateException(e);
     }
   }
