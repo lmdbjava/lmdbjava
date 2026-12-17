@@ -311,7 +311,6 @@ public final class Txn implements AutoCloseable {
     }
     checkReady();
     closeScope();
-    keyVal.clearPointers();
     state = RESET;
     for (Cursor cursor = cursors; cursor != null; cursor = cursor.nextInTxn) {
       cursor.requireRenew();
