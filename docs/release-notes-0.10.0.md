@@ -185,7 +185,7 @@ for v in $OLD $NEW; do
   tar xzf native-$v-tools.tar.gz
 done
 lmdbjava-native-$OLD-tools/x86_64-linux-gnu/mdb_dump -a -f env.dump /path/to/old-env
-lmdbjava-native-$NEW-tools/x86_64-linux-gnu/mdb_load -f env.dump /path/to/new-env
+lmdbjava-native-$NEW-tools/x86_64-linux-gnu/mdb_load -a -f env.dump /path/to/new-env
 ```
 
-Choose the directory for your platform, and add `-n` to both commands if the environment was opened with `MDB_NOSUBDIR`. Keep the old environment until the new one has been checked.
+Choose the directory for your platform, and add `-n` to both commands if the environment was opened with `MDB_NOSUBDIR`. `mdb_load -a` appends records in the order they were dumped, so databases that use a custom comparator keep their order. `mdb_dump -a` exports every named database but not records kept in the unnamed database. If an environment only uses the unnamed database, leave `-a` off `mdb_dump`. Records kept in the unnamed database beside named databases are not carried, so move them into a named database first. Keep the old environment until the new one has been checked, for example by comparing the entry counts `mdb_stat -a` reports for both.
