@@ -13,3 +13,4 @@ These pages aim to assist the community - and in particular new users - better u
 * [Useful Resources](useful-resources.md)
 * [Change Log](changelog.md)
 * [Release Notes 0.10.0](release-notes-0.10.0.md)
+* [Migrating to 1.0.0](migrating-to-1.0.md)
