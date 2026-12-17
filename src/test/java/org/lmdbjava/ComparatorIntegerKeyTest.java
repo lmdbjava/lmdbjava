@@ -124,7 +124,7 @@ public final class ComparatorIntegerKeyTest {
       final ComparatorResult result2 = ComparatorResult.get(runner.compare(long2, long1));
       final ComparatorResult expectedResult2 = expectedResult.opposite();
 
-      assertThat(result)
+      assertThat(result2)
           .withFailMessage(
               () ->
                   "Compare mismatch for - long2: "
@@ -135,7 +135,7 @@ public final class ComparatorIntegerKeyTest {
                       + expectedResult2
                       + ", actual2: "
                       + result2)
-          .isEqualTo(expectedResult);
+          .isEqualTo(expectedResult2);
     }
   }
 
@@ -170,7 +170,7 @@ public final class ComparatorIntegerKeyTest {
       final ComparatorResult result2 = ComparatorResult.get(runner.compare(int2, int1));
       final ComparatorResult expectedResult2 = expectedResult.opposite();
 
-      assertThat(result)
+      assertThat(result2)
           .withFailMessage(
               () ->
                   "Compare mismatch for - int2: "
@@ -181,7 +181,7 @@ public final class ComparatorIntegerKeyTest {
                       + expectedResult2
                       + ", actual2: "
                       + result2)
-          .isEqualTo(expectedResult);
+          .isEqualTo(expectedResult2);
     }
   }
 
@@ -191,15 +191,22 @@ public final class ComparatorIntegerKeyTest {
     private static final Comparator<MemorySegment> COMPARATOR =
         KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_INTEGERKEY));
 
+    // Reused for every comparison, as an arena per value would pile up for the Cleaner
+    private final MemorySegment first = Arena.ofAuto().allocate(Long.BYTES * 3);
+    private final MemorySegment second = Arena.ofAuto().allocate(Long.BYTES * 2);
+
     @Override
     public int compare(final long long1, final long long2) {
-      return compareAll(segment(long1, Long.BYTES * 3), segment(long2, Long.BYTES * 2), Long.BYTES);
+      first.set(JAVA_LONG_UNALIGNED, 0, long1);
+      second.set(JAVA_LONG_UNALIGNED, 0, long2);
+      return compareAll(first, second, Long.BYTES);
     }
 
     @Override
     public int compare(final int int1, final int int2) {
-      return compareAll(
-          segment(int1, Integer.BYTES * 3), segment(int2, Integer.BYTES * 2), Integer.BYTES);
+      first.set(JAVA_INT_UNALIGNED, 0, int1);
+      second.set(JAVA_INT_UNALIGNED, 0, int2);
+      return compareAll(first, second, Integer.BYTES);
     }
 
     // Slices of larger segments, in native and heap memory, must all compare alike.
@@ -210,18 +217,6 @@ public final class ComparatorIntegerKeyTest {
       final MemorySegment h2 = MemorySegment.ofArray(o2.toArray(JAVA_BYTE)).asSlice(0, length);
       assertThat(COMPARATOR.compare(h1, h2)).isEqualTo(result);
       return result;
-    }
-
-    private static MemorySegment segment(final long val, final int capacity) {
-      final MemorySegment segment = Arena.ofAuto().allocate(capacity);
-      segment.set(JAVA_LONG_UNALIGNED, 0, val);
-      return segment;
-    }
-
-    private static MemorySegment segment(final int val, final int capacity) {
-      final MemorySegment segment = Arena.ofAuto().allocate(capacity);
-      segment.set(JAVA_INT_UNALIGNED, 0, val);
-      return segment;
     }
   }
 
