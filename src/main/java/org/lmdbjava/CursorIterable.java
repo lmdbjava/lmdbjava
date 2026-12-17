@@ -591,7 +591,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  private static final class JavaRangeComparator implements RangeComparator {
+  static final class JavaRangeComparator implements RangeComparator {
 
     private final Comparator<MemorySegment> comparator;
     private final KeyVal entry;
@@ -642,7 +642,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * for the database is the unsigned long/int order {@link DbiFlags#MDB_INTEGERKEY} gives it; see
    * {@link Dbi#integerKeyOrder()}.
    */
-  private static final class LongRangeComparator implements RangeComparator {
+  static final class LongRangeComparator implements RangeComparator {
 
     private final org.lmdbjava.KeyVal keyVal;
     private final long start;
@@ -669,7 +669,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * Calls down to mdb_cmp to make use of the comparator that LMDB uses for insertion order. Has a
    * very slight overhead as compared to {@link JavaRangeComparator}.
    */
-  private static class LmdbRangeComparator implements RangeComparator {
+  static final class LmdbRangeComparator implements RangeComparator {
 
     private final long txnPointer;
     private final int dbiPointer;

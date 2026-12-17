@@ -16,7 +16,10 @@
 package org.lmdbjava;
 
 /** For comparing a cursor's current key against a {@link KeyRange}'s start/stop key. */
-interface RangeComparator {
+sealed interface RangeComparator
+    permits CursorIterable.JavaRangeComparator,
+        CursorIterable.LongRangeComparator,
+        CursorIterable.LmdbRangeComparator {
 
   /**
    * Compare the cursor's current key to the range start key. Equivalent to compareTo(currentKey,
