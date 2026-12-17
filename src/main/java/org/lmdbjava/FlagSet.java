@@ -45,7 +45,7 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    */
   default int maskWith(final FlagSet<T> other) {
     if (other != null) {
-      return MaskedFlag.mask(mask(), other.mask());
+      return MaskedFlag.combine(mask(), other.mask());
     } else {
       return mask();
     }
@@ -120,7 +120,7 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     Objects.requireNonNull(flagSet);
     final String flagsStr =
         flagSet.flags().stream()
-            .sorted(Comparator.comparingInt(flag -> flag.mask()))
+            .sorted(Comparator.comparingInt(MaskedFlag::mask))
             .map(MaskedFlag::name)
             .collect(Collectors.joining(", "));
     return "FlagSet{" + "flags=[" + flagsStr + "], mask=" + flagSet.mask() + '}';

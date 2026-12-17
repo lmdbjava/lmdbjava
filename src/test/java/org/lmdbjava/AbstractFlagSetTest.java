@@ -69,7 +69,7 @@ public abstract class AbstractFlagSetTest<
     for (T flag : allFlags) {
       final F flagSet = getBuilder().addFlag(flag).build();
       assertThat(flagSet.mask()).isEqualTo(flag.mask());
-      assertThat(flagSet.mask()).isEqualTo(MaskedFlag.mask(flag));
+      assertThat(flagSet.mask()).isEqualTo(MaskedFlag.combine(flag));
       assertThat(flagSet.flags()).containsExactly(flag);
       assertThat(flagSet.size()).isEqualTo(1);
       assertThat(FlagSet.equals(flagSet, new Object())).isFalse();
@@ -84,10 +84,10 @@ public abstract class AbstractFlagSetTest<
       assertThat(flagSet.isSet(null)).isFalse();
       assertThat(flagSet.isSet(getFirst())).isEqualTo(getFirst() == flag);
       if (getFirst() == flag) {
-        assertThat(flagSet.mask()).isEqualTo(MaskedFlag.mask(getFirst()));
+        assertThat(flagSet.mask()).isEqualTo(MaskedFlag.combine(getFirst()));
       } else {
-        assertThat(flagSet.mask()).isNotEqualTo(MaskedFlag.mask(getFirst()));
-        assertThat(flagSet.maskWith(getFirst())).isEqualTo(MaskedFlag.mask(flag, getFirst()));
+        assertThat(flagSet.mask()).isNotEqualTo(MaskedFlag.combine(getFirst()));
+        assertThat(flagSet.maskWith(getFirst())).isEqualTo(MaskedFlag.combine(flag, getFirst()));
       }
       assertThat(flagSet.toString()).isNotNull();
       assertThat(flag.name()).isNotNull();
@@ -117,9 +117,9 @@ public abstract class AbstractFlagSetTest<
       // Make sure all the mask values are unique
       assertThat(masks).doesNotContain(flagSetMask);
       masks.add(flagSetMask);
-      assertThat(flagSetMask).isEqualTo(MaskedFlag.mask(flags));
+      assertThat(flagSetMask).isEqualTo(MaskedFlag.combine(flags));
       final T[] flagsArr = flags.stream().toArray(this::toArray);
-      assertThat(flagSetMask).isEqualTo(MaskedFlag.mask(flagsArr));
+      assertThat(flagSetMask).isEqualTo(MaskedFlag.combine(flagsArr));
       assertThat(flagSet.flags()).containsExactlyElementsOf(flags);
       assertThat(flagSet).isNotEmpty();
       assertThat(FlagSet.equals(flagSet, getBuilder().setFlags(flagsArr).build())).isTrue();
@@ -131,7 +131,7 @@ public abstract class AbstractFlagSetTest<
       final int maskWith = flagSet.maskWith(firstFlag);
       final List<T> combinedList = new ArrayList<>(flags);
       combinedList.add(firstFlag);
-      assertThat(maskWith).isEqualTo(MaskedFlag.mask(combinedList));
+      assertThat(maskWith).isEqualTo(MaskedFlag.combine(combinedList));
     }
   }
 
@@ -143,7 +143,7 @@ public abstract class AbstractFlagSetTest<
     assertThat(flag.flags()).hasSize(1);
     final T flag2 = flag.flags().iterator().next();
     assertThat(flag2 == flag).isTrue();
-    assertThat(flag.mask()).isEqualTo(MaskedFlag.mask(flag));
+    assertThat(flag.mask()).isEqualTo(MaskedFlag.combine(flag));
     assertThat(flag.isEmpty()).isFalse();
     assertThat(flag.toString()).isNotNull();
     assertThat(flag.isSet(flag)).isTrue();

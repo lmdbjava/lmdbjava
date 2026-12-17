@@ -29,7 +29,7 @@ LMDB has always required every transaction to be closed before its environment. 
 
 ## Accessor names
 
-Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()` and `MaskedFlag.getMask()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()` and `mask()`. Boolean queries keep `isX`.
+Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()` and `MaskedFlag.getMask()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()` and `mask()`. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference.
 
 ## Opening a `Dbi`
 

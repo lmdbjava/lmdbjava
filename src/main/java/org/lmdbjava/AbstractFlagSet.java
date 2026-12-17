@@ -36,7 +36,7 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
 
   protected AbstractFlagSet(final EnumSet<T> flags) {
     final EnumSet<T> copy = EnumSet.copyOf(Objects.requireNonNull(flags));
-    this.mask = MaskedFlag.mask(copy);
+    this.mask = MaskedFlag.combine(copy);
     this.flags = Collections.unmodifiableSet(copy);
   }
 

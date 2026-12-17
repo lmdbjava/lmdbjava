@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.EnvFlags.MDB_FIXEDMAP;
 import static org.lmdbjava.EnvFlags.MDB_NOSYNC;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
+import static org.lmdbjava.MaskedFlag.combine;
 import static org.lmdbjava.MaskedFlag.isSet;
-import static org.lmdbjava.MaskedFlag.mask;
 
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +42,7 @@ public final class MaskedFlagTest {
     assertThat(isSet(MDB_NOSYNC.mask(), MDB_FIXEDMAP)).isFalse();
     assertThat(isSet(MDB_NOSYNC.mask(), MDB_RDONLY_ENV)).isFalse();
 
-    final int syncFixed = mask(MDB_NOSYNC, MDB_FIXEDMAP);
+    final int syncFixed = combine(MDB_NOSYNC, MDB_FIXEDMAP);
     assertThat(isSet(syncFixed, MDB_NOSYNC)).isTrue();
     assertThat(isSet(syncFixed, MDB_FIXEDMAP)).isTrue();
     assertThat(isSet(syncFixed, MDB_RDONLY_ENV)).isFalse();
@@ -51,18 +51,18 @@ public final class MaskedFlagTest {
   @Test
   void masking() {
     final EnvFlags[] nullFlags = null;
-    assertThat(mask(nullFlags)).isEqualTo(0);
+    assertThat(combine(nullFlags)).isEqualTo(0);
 
     final EnvFlags[] emptyFlags = new EnvFlags[] {};
-    assertThat(mask(emptyFlags)).isEqualTo(0);
+    assertThat(combine(emptyFlags)).isEqualTo(0);
 
     final EnvFlags[] nullElementZero = new EnvFlags[] {null};
     assertThat(nullElementZero.length).isEqualTo(1);
-    assertThat(mask(nullElementZero)).isEqualTo(0);
+    assertThat(combine(nullElementZero)).isEqualTo(0);
 
-    assertThat(mask(MDB_NOSYNC)).isEqualTo(MDB_NOSYNC.mask());
+    assertThat(combine(MDB_NOSYNC)).isEqualTo(MDB_NOSYNC.mask());
 
     final int expected = MDB_NOSYNC.mask() + MDB_FIXEDMAP.mask();
-    assertThat(mask(MDB_NOSYNC, MDB_FIXEDMAP)).isEqualTo(expected);
+    assertThat(combine(MDB_NOSYNC, MDB_FIXEDMAP)).isEqualTo(expected);
   }
 }
