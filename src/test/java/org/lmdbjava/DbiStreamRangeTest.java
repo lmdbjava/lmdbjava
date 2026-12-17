@@ -18,7 +18,6 @@ package org.lmdbjava;
 import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.*;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.*;
 
@@ -168,10 +167,10 @@ public final class DbiStreamRangeTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
       try (final Env<ByteBuffer> env =
-          create()
-              .setMapSize(256, ByteUnit.KIBIBYTES)
-              .setMaxReaders(1)
-              .setMaxDbs(1)
+          Env.builder()
+              .mapSize(256, ByteUnit.KIBIBYTES)
+              .maxReaders(1)
+              .maxDbs(1)
               .setEnvFlags(MDB_NOSUBDIR)
               .open(file)) {
         final Dbi<ByteBuffer> dbi =

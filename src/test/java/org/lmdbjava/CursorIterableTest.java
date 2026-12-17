@@ -19,7 +19,6 @@ import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.KeyRange.allBackward;
@@ -92,10 +91,10 @@ public final class CursorIterableTest {
     tempDir = new TempDir();
     final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
     env =
-        create(bufferProxy)
-            .setMapSize(256, ByteUnit.KIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(3)
+        Env.builder(bufferProxy)
+            .mapSize(256, ByteUnit.KIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(3)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
@@ -303,9 +302,9 @@ public final class CursorIterableTest {
           return guava.compare(array1, array2);
         };
     final Dbi<ByteBuffer> guavaDbi =
-        env.createDbi()
-            .setDbName(DB_1)
-            .withCallbackComparator(ignored -> comparator)
+        env.dbiBuilder()
+            .name(DB_1)
+            .callbackComparator(ignored -> comparator)
             .setDbiFlags(MDB_CREATE)
             .open();
     populateDatabase(guavaDbi);
@@ -595,37 +594,27 @@ public final class CursorIterableTest {
       final DbiFactory defaultComparatorDb =
           new DbiFactory(
               "defaultComparator",
-              env ->
-                  env.createDbi()
-                      .setDbName(DB_1)
-                      .withDefaultComparator()
-                      .setDbiFlags(DBI_FLAGS)
-                      .open());
+              env -> env.dbiBuilder().name(DB_1).defaultComparator().setDbiFlags(DBI_FLAGS).open());
       final DbiFactory nativeComparatorDb =
           new DbiFactory(
               "nativeComparator",
-              env ->
-                  env.createDbi()
-                      .setDbName(DB_2)
-                      .withNativeComparator()
-                      .setDbiFlags(DBI_FLAGS)
-                      .open());
+              env -> env.dbiBuilder().name(DB_2).nativeComparator().setDbiFlags(DBI_FLAGS).open());
       final DbiFactory callbackComparatorDb =
           new DbiFactory(
               "callbackComparator",
               env ->
-                  env.createDbi()
-                      .setDbName(DB_3)
-                      .withCallbackComparator(BUFFER_PROXY::getComparator)
+                  env.dbiBuilder()
+                      .name(DB_3)
+                      .callbackComparator(BUFFER_PROXY::getComparator)
                       .setDbiFlags(DBI_FLAGS)
                       .open());
       final DbiFactory iteratorComparatorDb =
           new DbiFactory(
               "iteratorComparator",
               env ->
-                  env.createDbi()
-                      .setDbName(DB_4)
-                      .withIteratorComparator(BUFFER_PROXY::getComparator)
+                  env.dbiBuilder()
+                      .name(DB_4)
+                      .iteratorComparator(BUFFER_PROXY::getComparator)
                       .setDbiFlags(DBI_FLAGS)
                       .open());
       return Stream.of(

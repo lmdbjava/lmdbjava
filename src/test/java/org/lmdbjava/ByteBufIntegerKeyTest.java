@@ -73,14 +73,14 @@ final class ByteBufIntegerKeyTest {
   @Test
   void closedRangeOverIntegerKeys() {
     try (Env<ByteBuf> env =
-        Env.create(ByteBufProxy.PROXY_NETTY)
-            .setMapSize(10_485_760)
-            .setMaxDbs(1)
+        Env.builder(ByteBufProxy.PROXY_NETTY)
+            .mapSize(10_485_760)
+            .maxDbs(1)
             .open(tempDir.createTempDir())) {
       final Dbi<ByteBuf> db =
-          env.createDbi()
-              .setDbName("db")
-              .withDefaultComparator()
+          env.dbiBuilder()
+              .name("db")
+              .defaultComparator()
               .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
               .open();
       for (long i = 1; i <= 5; i++) {

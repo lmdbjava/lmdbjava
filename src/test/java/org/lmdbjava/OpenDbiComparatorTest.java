@@ -49,9 +49,9 @@ final class OpenDbiComparatorTest {
     tempDir = new TempDir();
     proxy = new CountingProxy();
     env =
-        Env.create(proxy)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(proxy)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile());
   }
 

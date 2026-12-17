@@ -16,7 +16,6 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getString;
@@ -41,10 +40,10 @@ class DbiBuilderTest {
   public void before() {
     tempDir = new TempDir();
     env =
-        create()
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxReaders(2)
-            .setMaxDbs(2)
+        Env.builder()
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxReaders(2)
+            .maxDbs(2)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
   }
@@ -58,11 +57,7 @@ class DbiBuilderTest {
   @Test
   public void unnamed() {
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .withoutDbName()
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().unnamed().defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
     assertThat(dbi.getName()).isNull();
     assertThat(dbi.getNameAsString()).isEmpty();
     assertThat(env.getDbiNames()).isEmpty();
@@ -72,11 +67,7 @@ class DbiBuilderTest {
   @Test
   public void named() {
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
 
@@ -89,9 +80,9 @@ class DbiBuilderTest {
   @Test
   public void named2() {
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .setDbName("foo".getBytes(StandardCharsets.US_ASCII))
-            .withDefaultComparator()
+        env.dbiBuilder()
+            .name("foo".getBytes(StandardCharsets.US_ASCII))
+            .defaultComparator()
             .setDbiFlags(DbiFlags.MDB_CREATE)
             .open();
 
@@ -106,11 +97,7 @@ class DbiBuilderTest {
   @Test
   public void nativeComparator() {
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withNativeComparator()
-            .addDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("foo").nativeComparator().addDbiFlags(DbiFlags.MDB_CREATE).open();
 
     assertPutAndGet(dbi);
     assertThat(env.getDbiNames()).hasSize(1);
@@ -131,9 +118,9 @@ class DbiBuilderTest {
         };
 
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withCallbackComparator(ignored -> comparator)
+        env.dbiBuilder()
+            .name("foo")
+            .callbackComparator(ignored -> comparator)
             .addDbiFlags(DbiFlags.MDB_CREATE)
             .open();
 
@@ -165,9 +152,9 @@ class DbiBuilderTest {
   @Test
   public void flags() {
     final Dbi<ByteBuffer> dbi =
-        env.createDbi()
-            .setDbName("foo")
-            .withDefaultComparator()
+        env.dbiBuilder()
+            .name("foo")
+            .defaultComparator()
             .setDbiFlags(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED) // Will get overwritten
             .setDbiFlags() // clear them
             .setDbiFlags(Collections.singletonList(DbiFlags.MDB_INTEGERDUP))

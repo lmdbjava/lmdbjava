@@ -78,6 +78,19 @@ public class EnvDeprecatedTest {
   }
 
   @Test
+  void createWithProxyStillBuilds() {
+    final Path file = tempDir.createTempFile();
+    try (Env<ByteBuffer> env =
+        Env.create(ByteBufferProxy.PROXY_OPTIMAL)
+            .setMapSize(MEBIBYTES.toBytes(1))
+            .setMaxDbs(1)
+            .setMaxReaders(1)
+            .open(file.toFile(), MDB_NOSUBDIR)) {
+      assertThat(env.info().maxReaders).isEqualTo(1);
+    }
+  }
+
+  @Test
   void cannotChangeMapSizeAfterOpen() {
     assertThatThrownBy(
             () -> {

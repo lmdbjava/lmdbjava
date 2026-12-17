@@ -43,7 +43,7 @@ import jnr.ffi.Pointer;
  * </ul>
  *
  * <p>Users nominate which implementation they prefer by referencing the {@link #PROXY_OPTIMAL} or
- * {@link #PROXY_SAFE} field when invoking {@link Env#create(org.lmdbjava.BufferProxy)}.
+ * {@link #PROXY_SAFE} field when invoking {@link Env#builder(org.lmdbjava.BufferProxy)}.
  */
 public final class ByteBufferProxy {
 

@@ -41,9 +41,9 @@ final class EnvTxnHelpersTest {
   void before() {
     tempDir = new TempDir();
     env =
-        Env.create(PROXY_BA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile());
     dbi = env.openDbi("db", MDB_CREATE);
   }

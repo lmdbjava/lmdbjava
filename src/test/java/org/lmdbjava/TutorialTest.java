@@ -83,11 +83,11 @@ public final class TutorialTest {
     // We always need an Env. An Env owns a physical on-disk storage file. One
     // Env can store many different databases (ie sorted maps).
     final Env<ByteBuffer> env =
-        Env.create()
+        Env.builder()
             // LMDB also needs to know how large our DB might be. Over-estimating is OK.
-            .setMapSize(10_485_760)
+            .mapSize(10_485_760)
             // LMDB also needs to know how many DBs (Dbi) we want to store in this Env.
-            .setMaxDbs(1)
+            .maxDbs(1)
             // Now let's open the Env. The same path can be concurrently opened and
             // used in different processes, but do not open the same path twice in
             // the same process at the same time.
@@ -96,7 +96,7 @@ public final class TutorialTest {
     // We need a Dbi for each DB. A Dbi roughly equates to a sorted map. The
     // MDB_CREATE flag causes the DB to be created if it doesn't already exist.
     final Dbi<ByteBuffer> db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
 
     // We want to store some data, so we will need a direct ByteBuffer.
     // Note that LMDB keys cannot exceed maxKeySize bytes (511 bytes by default).
@@ -147,7 +147,7 @@ public final class TutorialTest {
     try {
       final Env<ByteBuffer> env = createSimpleEnv(dir);
       final Dbi<ByteBuffer> db =
-          env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
       final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
       final ByteBuffer val = ByteBuffer.allocateDirect(700);
 
@@ -224,7 +224,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     final Env<ByteBuffer> env = createSimpleEnv(dir);
     final Dbi<ByteBuffer> db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
     final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
     final ByteBuffer val = ByteBuffer.allocateDirect(700);
 
@@ -301,7 +301,7 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     final Env<ByteBuffer> env = createSimpleEnv(dir);
     final Dbi<ByteBuffer> db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
 
     try (Txn<ByteBuffer> txn = env.txnWrite()) {
       final ByteBuffer key = ByteBuffer.allocateDirect(env.getMaxKeySize());
@@ -360,9 +360,9 @@ public final class TutorialTest {
     // This time we're going to tell the Dbi it can store > 1 value per key.
     // There are other flags available if we're storing integers etc.
     final Dbi<ByteBuffer> db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
+        env.dbiBuilder()
+            .name(DB_NAME)
+            .defaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
 
@@ -414,9 +414,9 @@ public final class TutorialTest {
     final Path dir = tempDir.createTempDir();
     // Note we need to specify the Verifier's DBI_COUNT for the Env.
     final Env<ByteBuffer> env =
-        Env.create(PROXY_OPTIMAL)
-            .setMapSize(10, ByteUnit.MEBIBYTES)
-            .setMaxDbs(Verifier.DBI_COUNT)
+        Env.builder(PROXY_OPTIMAL)
+            .mapSize(10, ByteUnit.MEBIBYTES)
+            .maxDbs(Verifier.DBI_COUNT)
             .open(dir);
 
     // Create a Verifier (it's a Callable<Long> for those needing full control).
@@ -433,14 +433,14 @@ public final class TutorialTest {
   @Test
   void tutorial7() {
     final Path dir = tempDir.createTempDir();
-    // The critical difference is we pass the PROXY_DB field to Env.create().
+    // The critical difference is we pass the PROXY_DB field to Env.builder().
     // There's also a PROXY_SAFE if you want to stop ByteBuffer's Unsafe use.
     // Aside from that and a different type argument, it's the same as usual...
     final Env<DirectBuffer> env =
-        Env.create(PROXY_DB).setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir);
+        Env.builder(PROXY_DB).mapSize(10, ByteUnit.MEBIBYTES).maxDbs(1).open(dir);
 
     final Dbi<DirectBuffer> db =
-        env.createDbi().setDbName(DB_NAME).withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+        env.dbiBuilder().name(DB_NAME).defaultComparator().setDbiFlags(MDB_CREATE).open();
 
     final ByteBuffer keyBb = ByteBuffer.allocateDirect(env.getMaxKeySize());
     final MutableDirectBuffer key = new UnsafeBuffer(keyBb);
@@ -500,9 +500,9 @@ public final class TutorialTest {
     // MDB_INTEGERKEY applies to both int and long keys.
     // LMDB can make optimisations for better performance.
     final Dbi<ByteBuffer> db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
+        env.dbiBuilder()
+            .name(DB_NAME)
+            .defaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_INTEGERKEY)
             .open();
 
@@ -559,9 +559,9 @@ public final class TutorialTest {
     final Env<ByteBuffer> env = createSimpleEnv(dir);
 
     final Dbi<ByteBuffer> db =
-        env.createDbi()
-            .setDbName(DB_NAME)
-            .withDefaultComparator()
+        env.dbiBuilder()
+            .name(DB_NAME)
+            .defaultComparator()
             .setDbiFlags(MDB_CREATE, MDB_REVERSEKEY)
             .open();
 
@@ -618,6 +618,6 @@ public final class TutorialTest {
   // or reverse ordered keys, using Env.DISABLE_CHECKS_PROP etc), but you now
   // know enough to tackle the JavaDocs with confidence. Have fun!
   private Env<ByteBuffer> createSimpleEnv(final Path path) {
-    return Env.create().setMapSize(10, ByteUnit.MEBIBYTES).setMaxDbs(1).setMaxReaders(1).open(path);
+    return Env.builder().mapSize(10, ByteUnit.MEBIBYTES).maxDbs(1).maxReaders(1).open(path);
   }
 }

@@ -25,7 +25,6 @@ import static org.lmdbjava.ByteUnit.MEBIBYTES;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPFIXED;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.PutFlags.MDB_APPENDDUP;
 import static org.lmdbjava.PutFlags.MDB_MULTIPLE;
@@ -61,10 +60,10 @@ public class CursorDeprecatedTest {
     tempDir = new TempDir();
     Path file = tempDir.createTempFile();
     env =
-        create(PROXY_OPTIMAL)
-            .setMapSize(MEBIBYTES.toBytes(1))
-            .setMaxReaders(1)
-            .setMaxDbs(1)
+        Env.builder(PROXY_OPTIMAL)
+            .mapSize(MEBIBYTES.toBytes(1))
+            .maxReaders(1)
+            .maxDbs(1)
             .open(file.toFile(), Env.Builder.POSIX_MODE_DEFAULT, MDB_NOSUBDIR);
   }
 

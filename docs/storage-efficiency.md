@@ -11,10 +11,10 @@ To run the `Verifier` we’ll use the following code:
 ```java
     final File path = new File("lmdb");
     final File copy = new File("lmdb-copy");
-    try (Env<ByteBuffer> env = create()
-        .setMaxReaders(1)
-        .setMaxDbs(Verifier.DBI_COUNT)
-        .setMapSize(MEBIBYTES.toBytes(50))
+    try (Env<ByteBuffer> env = Env.builder()
+        .maxReaders(1)
+        .maxDbs(Verifier.DBI_COUNT)
+        .mapSize(MEBIBYTES.toBytes(50))
         .open(path, MDB_NOSUBDIR)) {
       final Verifier v = new Verifier(env);
       final long r = v.runFor(30, SECONDS);

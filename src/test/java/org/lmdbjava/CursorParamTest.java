@@ -25,7 +25,6 @@ import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
@@ -94,9 +93,9 @@ public final class CursorParamTest {
       try (Env<T> env = env(tmp)) {
         assertThat(env.getDbiNames()).isEmpty();
         final Dbi<T> db =
-            env.createDbi()
-                .setDbName(DB_1)
-                .withDefaultComparator()
+            env.dbiBuilder()
+                .name(DB_1)
+                .defaultComparator()
                 .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
                 .open();
         assertThat(env.getDbiNames().get(0)).isEqualTo(DB_1.getBytes(UTF_8));
@@ -165,10 +164,10 @@ public final class CursorParamTest {
     }
 
     private Env<T> env(final Path tmp) {
-      return create(proxy)
-          .setMapSize(1, ByteUnit.MEBIBYTES)
-          .setMaxReaders(1)
-          .setMaxDbs(1)
+      return Env.builder(proxy)
+          .mapSize(1, ByteUnit.MEBIBYTES)
+          .maxReaders(1)
+          .maxDbs(1)
           .setEnvFlags(MDB_NOSUBDIR)
           .open(tmp.resolve("db"));
     }

@@ -100,8 +100,8 @@ public final class ByteBufferProxyFallbackTest {
         throw new IllegalStateException("PROXY_OPTIMAL did not fall back to PROXY_SAFE");
       }
       try (Env<ByteBuffer> env =
-          Env.create(ByteBufferProxy.PROXY_OPTIMAL)
-              .setMapSize(1024 * 1024)
+          Env.builder(ByteBufferProxy.PROXY_OPTIMAL)
+              .mapSize(1024 * 1024)
               .open(new File(args[0]), MDB_NOSUBDIR)) {
         final Dbi<ByteBuffer> db = env.openDbi("db", MDB_CREATE);
         final ByteBuffer key = allocateDirect(8).putLong(0, 42);

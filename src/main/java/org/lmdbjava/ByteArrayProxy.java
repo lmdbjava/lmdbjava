@@ -29,7 +29,7 @@ import jnr.ffi.provider.MemoryManager;
 /**
  * Byte array proxy.
  *
- * <p>{@link Env#create(org.lmdbjava.BufferProxy)}.
+ * <p>{@link Env#builder(org.lmdbjava.BufferProxy)}.
  */
 public final class ByteArrayProxy extends BufferProxy<byte[]> {
 

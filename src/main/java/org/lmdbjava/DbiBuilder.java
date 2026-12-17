@@ -42,8 +42,8 @@ public final class DbiBuilder<T> {
   }
 
   /**
-   * The comparators used by {@link Stage2#withDefaultComparator()}: the proxy's Java comparator for
-   * the database's stored flags, or none for {@link DbiFlags#MDB_REVERSEKEY}.
+   * The comparators used by {@link Stage2#defaultComparator()}: the proxy's Java comparator for the
+   * database's stored flags, or none for {@link DbiFlags#MDB_REVERSEKEY}.
    */
   static <T> ComparatorFactory<T> defaultComparatorFactory(final BufferProxy<T> proxy) {
     // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
@@ -56,13 +56,13 @@ public final class DbiBuilder<T> {
    * <p>The name will be converted into bytes using {@link StandardCharsets#UTF_8}.
    *
    * @param name The name of the database or null for the unnamed database (see also {@link
-   *     DbiBuilder#withoutDbName()})
+   *     DbiBuilder#unnamed()})
    * @return The next builder stage.
    */
-  public Stage2<T> setDbName(final String name) {
+  public Stage2<T> name(final String name) {
     // Null name is allowed so no null check
     final byte[] nameBytes = name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
-    return setDbName(nameBytes);
+    return name(nameBytes);
   }
 
   /**
@@ -71,7 +71,7 @@ public final class DbiBuilder<T> {
    * @param name The name of the database in byte form.
    * @return The next builder stage.
    */
-  public Stage2<T> setDbName(final byte[] name) {
+  public Stage2<T> name(final byte[] name) {
     // Null name is allowed so no null check
     this.name = name;
     return new Stage2<>(this);
@@ -80,8 +80,8 @@ public final class DbiBuilder<T> {
   /**
    * Create the {@link Dbi} without a name.
    *
-   * <p>Equivalent to passing null to {@link DbiBuilder#setDbName(String)} or {@link
-   * DbiBuilder#setDbName(byte[])}.
+   * <p>Equivalent to passing null to {@link DbiBuilder#name(String)} or {@link
+   * DbiBuilder#name(byte[])}.
    *
    * <p>Note: The 'unnamed database' is used by LMDB to store the names of named databases, with the
    * database name being the key. Use of the unnamed database is intended for simple applications
@@ -89,8 +89,8 @@ public final class DbiBuilder<T> {
    *
    * @return The next builder stage.
    */
-  public Stage2<T> withoutDbName() {
-    return setDbName((byte[]) null);
+  public Stage2<T> unnamed() {
+    return name((byte[]) null);
   }
 
   /**
@@ -120,16 +120,15 @@ public final class DbiBuilder<T> {
      * functionally identical.
      *
      * <p>This option may be slightly more performant than when using {@link
-     * Stage2#withNativeComparator()} which calls down to LMDB for ALL comparison operations.
+     * Stage2#nativeComparator()} which calls down to LMDB for ALL comparison operations.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @return The next builder stage.
      */
-    public Stage3<T> withDefaultComparator() {
+    public Stage3<T> defaultComparator() {
       this.comparatorType = ComparatorType.DEFAULT;
       return new Stage3<>(this);
     }
@@ -140,17 +139,16 @@ public final class DbiBuilder<T> {
      * keys using the same comparator that is used for insertion order into the db.
      *
      * <p>This option may be slightly less performant than when using {@link
-     * Stage2#withDefaultComparator()} as it needs to call down to LMDB to perform the comparisons,
+     * Stage2#defaultComparator()} as it needs to call down to LMDB to perform the comparisons,
      * however it guarantees that {@link CursorIterable} key comparison matches LMDB key comparison.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @return The next builder stage.
      */
-    public Stage3<T> withNativeComparator() {
+    public Stage3<T> nativeComparator() {
       this.comparatorType = ComparatorType.NATIVE;
       return new Stage3<>(this);
     }
@@ -174,7 +172,7 @@ public final class DbiBuilder<T> {
      *     the {@link Dbi}. It must not return null.
      * @return The next builder stage.
      */
-    public Stage3<T> withCallbackComparator(final ComparatorFactory<T> comparatorFactory) {
+    public Stage3<T> callbackComparator(final ComparatorFactory<T> comparatorFactory) {
       this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
       this.comparatorType = ComparatorType.CALLBACK;
       return new Stage3<>(this);
@@ -193,16 +191,15 @@ public final class DbiBuilder<T> {
      * when using {@link CursorIterable}.
      *
      * <p>If you do not intend to use {@link CursorIterable} then it doesn't matter whether you
-     * choose {@link Stage2#withNativeComparator()}, {@link Stage2#withDefaultComparator()} or
-     * {@link Stage2#withIteratorComparator(ComparatorFactory)} as these comparators will never be
-     * used.
+     * choose {@link Stage2#nativeComparator()}, {@link Stage2#defaultComparator()} or {@link
+     * Stage2#iteratorComparator(ComparatorFactory)} as these comparators will never be used.
      *
      * @param comparatorFactory The comparator to use with {@link CursorIterable}. {@link
      *     ComparatorFactory#create(DbiFlagSet)} will be called once during the initialisation of
      *     the {@link Dbi}. It must not return null.
      * @return The next builder stage.
      */
-    public Stage3<T> withIteratorComparator(final ComparatorFactory<T> comparatorFactory) {
+    public Stage3<T> iteratorComparator(final ComparatorFactory<T> comparatorFactory) {
       this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
       this.comparatorType = ComparatorType.ITERATOR;
       return new Stage3<>(this);
@@ -340,7 +337,7 @@ public final class DbiBuilder<T> {
      *     be a read/write {@link Txn}.
      * @return this builder instance.
      */
-    public Stage3<T> setTxn(final Txn<T> txn) {
+    public Stage3<T> txn(final Txn<T> txn) {
       this.txn = Objects.requireNonNull(txn);
       return this;
     }

@@ -16,7 +16,6 @@
 package org.lmdbjava;
 
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.PutFlags.MDB_APPEND;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
@@ -47,34 +46,26 @@ class CursorIterablePerfTest {
     tempDir = new TempDir();
     final BufferProxy<ByteBuffer> bufferProxy = ByteBufferProxy.PROXY_OPTIMAL;
     env =
-        create(bufferProxy)
-            .setMapSize(1, ByteUnit.GIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(3)
+        Env.builder(bufferProxy)
+            .mapSize(1, ByteUnit.GIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(3)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile());
 
     final DbiFlagSet dbiFlagSet = MDB_CREATE;
     // Use a java comparator for start/stop keys only
     Dbi<ByteBuffer> dbJavaComparator =
-        env.createDbi()
-            .setDbName("JavaComparator")
-            .withDefaultComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("JavaComparator").defaultComparator().setDbiFlags(dbiFlagSet).open();
     // Use LMDB comparator for start/stop keys
     Dbi<ByteBuffer> dbLmdbComparator =
-        env.createDbi()
-            .setDbName("LmdbComparator")
-            .withNativeComparator()
-            .setDbiFlags(dbiFlagSet)
-            .open();
+        env.dbiBuilder().name("LmdbComparator").nativeComparator().setDbiFlags(dbiFlagSet).open();
 
     // Use a java comparator for start/stop keys and as a callback comparator
     Dbi<ByteBuffer> dbCallbackComparator =
-        env.createDbi()
-            .setDbName("CallBackComparator")
-            .withCallbackComparator(bufferProxy::getComparator)
+        env.dbiBuilder()
+            .name("CallBackComparator")
+            .callbackComparator(bufferProxy::getComparator)
             .setDbiFlags(dbiFlagSet)
             .open();
 

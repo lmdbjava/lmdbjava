@@ -136,13 +136,13 @@ final class CursorIterableLongRangeTest {
   @CsvSource({"false,false", "false,true", "true,false", "true,true"})
   void matchesEveryEntryInTheRange(final boolean dupsort, final boolean nativeComparator) {
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final DbiBuilder.Stage2<byte[]> named = env.createDbi().setDbName("db");
+      final DbiBuilder.Stage2<byte[]> named = env.dbiBuilder().name("db");
       final DbiBuilder.Stage3<byte[]> compared =
-          nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+          nativeComparator ? named.nativeComparator() : named.defaultComparator();
       final Dbi<byte[]> dbi =
           (dupsort
                   ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
@@ -406,9 +406,9 @@ final class CursorIterableLongRangeTest {
       final List<byte[]> keys,
       final boolean dupsort,
       final boolean nativeComparator) {
-    final DbiBuilder.Stage2<T> named = env.createDbi().setDbName("db");
+    final DbiBuilder.Stage2<T> named = env.dbiBuilder().name("db");
     final DbiBuilder.Stage3<T> compared =
-        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+        nativeComparator ? named.nativeComparator() : named.defaultComparator();
     final Dbi<T> dbi =
         (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
             .open();
@@ -440,9 +440,9 @@ final class CursorIterableLongRangeTest {
       keys.add(padded(k, padding));
     }
     try (Env<T> env =
-        Env.create(buffers.proxy)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(buffers.proxy)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<T> dbi = prefixDbi(env, buffers, keys, dupsort, nativeComparator);
       for (final boolean readOnly : new boolean[] {true, false}) {
@@ -485,9 +485,9 @@ final class CursorIterableLongRangeTest {
   void endsPrefixRangesByAddress() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<byte[]> dbi = prefixDbi(env, BYTE_ARRAYS, prefixKeys(), false, false);
       try (Txn<byte[]> txn = env.txnRead()) {
@@ -547,12 +547,11 @@ final class CursorIterableLongRangeTest {
     final int duplicates = dupsort ? 2 : 1;
     final byte[] padding = new byte[200];
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
-      final DbiBuilder.Stage3<byte[]> compared =
-          env.createDbi().setDbName("db").withDefaultComparator();
+      final DbiBuilder.Stage3<byte[]> compared = env.dbiBuilder().name("db").defaultComparator();
       final Dbi<byte[]> dbi =
           (dupsort
                   ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)
@@ -618,12 +617,12 @@ final class CursorIterableLongRangeTest {
   void holdsTheStopCursorUntilTheIterableIsClosed() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<byte[]> dbi =
-          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn<byte[]> txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), new byte[] {0});
@@ -661,12 +660,12 @@ final class CursorIterableLongRangeTest {
   void rangeThresholdOverridesTheDefault() throws ReflectiveOperationException {
     assumeAddressEnding();
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<byte[]> dbi =
-          env.createDbi().setDbName("db").withDefaultComparator().setDbiFlags(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().setDbiFlags(MDB_CREATE).open();
       try (Txn<byte[]> txn = env.txnWrite()) {
         for (int k = 2; k <= MAX_KEY; k += 2) {
           dbi.put(txn, key(k), new byte[] {0});
@@ -726,9 +725,9 @@ final class CursorIterableLongRangeTest {
   /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
   private static Dbi<byte[]> open(final Env<byte[]> env, final Comparator<byte[]> comparator) {
     final Dbi<byte[]> dbi =
-        env.createDbi()
-            .setDbName("db")
-            .withIteratorComparator(flags -> comparator)
+        env.dbiBuilder()
+            .name("db")
+            .iteratorComparator(flags -> comparator)
             .setDbiFlags(MDB_CREATE)
             .open();
     try (Txn<byte[]> txn = env.txnWrite()) {
@@ -741,9 +740,9 @@ final class CursorIterableLongRangeTest {
   }
 
   private Env<byte[]> env() {
-    return Env.create(PROXY_BA)
-        .setMapSize(4, ByteUnit.MEBIBYTES)
-        .setMaxDbs(1)
+    return Env.builder(PROXY_BA)
+        .mapSize(4, ByteUnit.MEBIBYTES)
+        .maxDbs(1)
         .open(tempDir.createTempDir().toFile());
   }
 
@@ -822,7 +821,7 @@ final class CursorIterableLongRangeTest {
     final Comparator<byte[]> highByte = (a, b) -> Integer.compare(a[0] & 0xFF, b[0] & 0xFF);
     try (Env<byte[]> env = env()) {
       final DbiBuilder.Stage3<byte[]> compared =
-          env.createDbi().setDbName("db").withIteratorComparator(flags -> highByte);
+          env.dbiBuilder().name("db").iteratorComparator(flags -> highByte);
       final Dbi<byte[]> dbi =
           (dupsort
                   ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT)

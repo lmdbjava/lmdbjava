@@ -50,12 +50,12 @@ final class CursorIterableDupsortTest {
 
   private void populate(final boolean unsigned) {
     final Path dir = tempDir.createTempDir();
-    env = Env.create().setMaxDbs(1).open(dir);
-    final DbiBuilder.Stage2<ByteBuffer> stage2 = env.createDbi().setDbName(DB_1);
+    env = Env.builder().maxDbs(1).open(dir);
+    final DbiBuilder.Stage2<ByteBuffer> stage2 = env.dbiBuilder().name(DB_1);
     db =
         (unsigned
-                ? stage2.withDefaultComparator()
-                : stage2.withIteratorComparator(ignored -> ByteBuffer::compareTo))
+                ? stage2.defaultComparator()
+                : stage2.iteratorComparator(ignored -> ByteBuffer::compareTo))
             .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
             .open();
     try (Txn<ByteBuffer> txn = env.txnWrite()) {

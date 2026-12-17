@@ -29,7 +29,6 @@ import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteBufferProxy.PROXY_SAFE;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DirectBufferProxy.PROXY_DB;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_NOTLS;
 import static org.lmdbjava.Library.RUNTIME;
@@ -69,13 +68,13 @@ public final class ByteBufferProxyTest {
     final ExecutorService opener = Executors.newSingleThreadExecutor();
     try (TempDir tempDir = new TempDir();
         Env<ByteBuffer> env =
-            create()
-                .setMaxReaders(1)
+            Env.builder()
+                .maxReaders(1)
                 .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
                 .open(tempDir.createTempFile());
         Env<DirectBuffer> envDb =
-            create(PROXY_DB)
-                .setMaxReaders(1)
+            Env.builder(PROXY_DB)
+                .maxReaders(1)
                 .setEnvFlags(MDB_NOSUBDIR, MDB_NOTLS)
                 .open(tempDir.createTempFile())) {
       for (int i = 0; i < 100; i++) {
@@ -95,11 +94,11 @@ public final class ByteBufferProxyTest {
             () -> {
               try (final TempDir tempDir = new TempDir()) {
                 final Path dir = tempDir.createTempDir();
-                try (Env<ByteBuffer> env = create().setMaxReaders(1).open(dir)) {
+                try (Env<ByteBuffer> env = Env.builder().maxReaders(1).open(dir)) {
                   final Dbi<ByteBuffer> db =
-                      env.createDbi()
-                          .setDbName(DB_1)
-                          .withDefaultComparator()
+                      env.dbiBuilder()
+                          .name(DB_1)
+                          .defaultComparator()
                           .setDbiFlags(MDB_CREATE)
                           .open();
                   final ByteBuffer key = allocate(100);

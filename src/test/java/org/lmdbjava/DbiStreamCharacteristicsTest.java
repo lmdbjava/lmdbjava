@@ -62,7 +62,7 @@ final class DbiStreamCharacteristicsTest {
       final Consumer<Spliterator<CursorIterable.KeyVal<ByteBuffer>>> assertion) {
     try {
       final Path path = Files.createTempDirectory("lmdb");
-      try (final Env<ByteBuffer> env = Env.create().setMapSize(1, ByteUnit.MEBIBYTES).open(path)) {
+      try (final Env<ByteBuffer> env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).open(path)) {
         final Dbi<ByteBuffer> dbi =
             env.openDbi("test".getBytes(StandardCharsets.UTF_8), DbiFlags.MDB_CREATE);
         try (final Txn<ByteBuffer> txn = env.txnWrite()) {

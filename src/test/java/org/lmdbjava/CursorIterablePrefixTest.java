@@ -192,9 +192,9 @@ final class CursorIterablePrefixTest {
     final List<byte[]> stored = sequences(1, 3);
     stored.sort(UNSIGNED);
     try (Env<T> env =
-        Env.create(buffers.proxy)
-            .setMapSize(4, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(buffers.proxy)
+            .mapSize(4, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<T> dbi = env.openDbi("db", MDB_CREATE);
       try (Txn<T> txn = env.txnWrite()) {
@@ -225,9 +225,9 @@ final class CursorIterablePrefixTest {
   void returnsEveryDuplicateInOrder() {
     final Buffers<byte[]> buffers = new Buffers<>("byte[]", PROXY_BA, b -> b, b -> b.clone());
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<byte[]> dbi = env.openDbi("dups", MDB_CREATE, MDB_DUPSORT);
       try (Txn<byte[]> txn = env.txnWrite()) {
@@ -265,7 +265,7 @@ final class CursorIterablePrefixTest {
 
   private void assertPrefixRejected(final Path dir, final Function<Env<byte[]>, Dbi<byte[]>> open) {
     try (Env<byte[]> env =
-        Env.create(PROXY_BA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
+        Env.builder(PROXY_BA).mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir.toFile())) {
       final Dbi<byte[]> dbi = open.apply(env);
       try (Txn<byte[]> txn = env.txnRead()) {
         assertThatThrownBy(() -> dbi.iterate(txn, KeyRange.prefix(new byte[] {1})))
@@ -294,9 +294,9 @@ final class CursorIterablePrefixTest {
     assertPrefixRejected(
         tempDir.createTempDir(),
         env ->
-            env.createDbi()
-                .setDbName("db")
-                .withCallbackComparator(flags -> PROXY_BA.getComparator(flags))
+            env.dbiBuilder()
+                .name("db")
+                .callbackComparator(flags -> PROXY_BA.getComparator(flags))
                 .setDbiFlags(MDB_CREATE)
                 .open());
   }
@@ -306,7 +306,7 @@ final class CursorIterablePrefixTest {
   void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
     final Path dir = tempDir.createTempDir();
     try (Env<byte[]> env =
-        Env.create(PROXY_BA).setMapSize(1, ByteUnit.MEBIBYTES).setMaxDbs(1).open(dir.toFile())) {
+        Env.builder(PROXY_BA).mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir.toFile())) {
       env.openDbi("db", MDB_CREATE, MDB_REVERSEKEY);
     }
     assertPrefixRejected(dir, env -> env.openDbi("db"));
@@ -316,14 +316,14 @@ final class CursorIterablePrefixTest {
   @Test
   void allowedWithIteratorComparator() {
     try (Env<byte[]> env =
-        Env.create(PROXY_BA)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(PROXY_BA)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<byte[]> dbi =
-          env.createDbi()
-              .setDbName("db")
-              .withIteratorComparator(flags -> PROXY_BA.getComparator(flags))
+          env.dbiBuilder()
+              .name("db")
+              .iteratorComparator(flags -> PROXY_BA.getComparator(flags))
               .setDbiFlags(MDB_CREATE)
               .open();
       try (Txn<byte[]> txn = env.txnWrite()) {
@@ -360,9 +360,9 @@ final class CursorIterablePrefixTest {
   @MethodSource("byteBufferProxies")
   void byteOrderOfPrefixAndKeysIsIgnored(final String name, final BufferProxy<ByteBuffer> proxy) {
     try (Env<ByteBuffer> env =
-        Env.create(proxy)
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder(proxy)
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .open(tempDir.createTempDir().toFile())) {
       final Dbi<ByteBuffer> dbi = env.openDbi("db", MDB_CREATE);
       try (Txn<ByteBuffer> txn = env.txnWrite()) {

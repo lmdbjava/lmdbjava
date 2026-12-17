@@ -75,17 +75,13 @@ final class SnapshotIsolationTest {
   @ValueSource(booleans = {false, true})
   void readersSeeAConstantTotal(final boolean notls) throws InterruptedException {
     final Env.Builder<ByteBuffer> builder =
-        Env.create().setMapSize(16, ByteUnit.MEBIBYTES).setMaxDbs(1).setMaxReaders(16);
+        Env.builder().mapSize(16, ByteUnit.MEBIBYTES).maxDbs(1).maxReaders(16);
     try (Env<ByteBuffer> env =
         notls
             ? builder.setEnvFlags(MDB_NOTLS).open(tempDir.createTempDir())
             : builder.open(tempDir.createTempDir())) {
       final Dbi<ByteBuffer> dbi =
-          env.createDbi()
-              .setDbName("accounts")
-              .withDefaultComparator()
-              .setDbiFlags(MDB_CREATE)
-              .open();
+          env.dbiBuilder().name("accounts").defaultComparator().setDbiFlags(MDB_CREATE).open();
       final ByteBuffer key = allocateDirect(Integer.BYTES);
       final ByteBuffer val = allocateDirect(Long.BYTES);
       try (Txn<ByteBuffer> txn = env.txnWrite()) {

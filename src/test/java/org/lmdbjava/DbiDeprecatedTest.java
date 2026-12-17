@@ -29,7 +29,6 @@ import static org.lmdbjava.ByteArrayProxy.PROXY_BA;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.ByteUnit.MEBIBYTES;
 import static org.lmdbjava.DbiFlags.*;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.GetOp.MDB_SET_KEY;
 import static org.lmdbjava.KeyRange.atMost;
@@ -77,18 +76,18 @@ public class DbiDeprecatedTest {
     tempDir = new TempDir();
     final Path file = tempDir.createTempFile();
     env =
-        create()
-            .setMapSize(MEBIBYTES.toBytes(64))
-            .setMaxReaders(2)
-            .setMaxDbs(2)
+        Env.builder()
+            .mapSize(MEBIBYTES.toBytes(64))
+            .maxReaders(2)
+            .maxDbs(2)
             .open(file.toFile(), MDB_NOSUBDIR);
     tempDirBa = new TempDir();
     final Path fileBa = tempDirBa.createTempFile();
     envBa =
-        create(PROXY_BA)
-            .setMapSize(MEBIBYTES.toBytes(64))
-            .setMaxReaders(2)
-            .setMaxDbs(2)
+        Env.builder(PROXY_BA)
+            .mapSize(MEBIBYTES.toBytes(64))
+            .maxReaders(2)
+            .maxDbs(2)
             .open(fileBa.toFile(), MDB_NOSUBDIR);
   }
 
@@ -368,10 +367,10 @@ public class DbiDeprecatedTest {
   void putCommitGetByteArray() {
     final Path file = tempDir.createTempFile();
     try (Env<byte[]> envBa =
-        create(PROXY_BA)
-            .setMapSize(MEBIBYTES.toBytes(64))
-            .setMaxReaders(1)
-            .setMaxDbs(2)
+        Env.builder(PROXY_BA)
+            .mapSize(MEBIBYTES.toBytes(64))
+            .maxReaders(1)
+            .maxDbs(2)
             .open(file.toFile(), MDB_NOSUBDIR)) {
       final Dbi<byte[]> db = envBa.openDbi(DB_1, MDB_CREATE);
       try (Txn<byte[]> txn = envBa.txnWrite()) {

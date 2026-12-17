@@ -17,7 +17,6 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TxnFlags.MDB_RDONLY_TXN;
 
@@ -48,10 +47,10 @@ public final class TxnDeprecatedTest {
     tempDir = new TempDir();
     file = tempDir.createTempFile();
     env =
-        create()
-            .setMapSize(256, ByteUnit.KIBIBYTES)
-            .setMaxReaders(1)
-            .setMaxDbs(2)
+        Env.builder()
+            .mapSize(256, ByteUnit.KIBIBYTES)
+            .maxReaders(1)
+            .maxDbs(2)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file);
   }

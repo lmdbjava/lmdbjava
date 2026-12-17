@@ -17,7 +17,6 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.bbNative;
@@ -54,7 +53,7 @@ public final class CursorIterableRangeTest {
   void testSignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.withCallbackComparator(ignored -> ByteBuffer::compareTo),
+        builder -> builder.callbackComparator(ignored -> ByteBuffer::compareTo),
         createBasicDBPopulator(),
         DbiFlags.MDB_CREATE,
         keyType,
@@ -89,7 +88,7 @@ public final class CursorIterableRangeTest {
   void testSignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.withCallbackComparator(ignored -> ByteBuffer::compareTo),
+        builder -> builder.callbackComparator(ignored -> ByteBuffer::compareTo),
         createMultiDBPopulator(2),
         FLAGSET_DUPSORT,
         keyType,
@@ -220,17 +219,17 @@ public final class CursorIterableRangeTest {
         comparatorFuncs = new ArrayList<>();
 
     // First test with our default iterator comparator
-    comparatorFuncs.add(DbiBuilder.Stage2::withDefaultComparator);
+    comparatorFuncs.add(DbiBuilder.Stage2::defaultComparator);
     // Now test with mdp_cmp doing all comparisons, should be the same
-    comparatorFuncs.add(DbiBuilder.Stage2::withNativeComparator);
+    comparatorFuncs.add(DbiBuilder.Stage2::nativeComparator);
     // Now test with the java callback comparator doing all the work
     comparatorFuncs.add(
         byteBufferStage2 ->
-            byteBufferStage2.withCallbackComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
+            byteBufferStage2.callbackComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
     // Now test with the java comparator for iteration only
     comparatorFuncs.add(
         byteBufferStage2 ->
-            byteBufferStage2.withIteratorComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
+            byteBufferStage2.iteratorComparator(ByteBufferProxy.PROXY_OPTIMAL::getComparator));
 
     for (Function<DbiBuilder.Stage2<ByteBuffer>, DbiBuilder.Stage3<ByteBuffer>> comparatorFunc :
         comparatorFuncs) {
@@ -260,14 +259,14 @@ public final class CursorIterableRangeTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
       try (final Env<ByteBuffer> env =
-          create()
-              .setMapSize(256, ByteUnit.KIBIBYTES)
-              .setMaxReaders(1)
-              .setMaxDbs(1)
+          Env.builder()
+              .mapSize(256, ByteUnit.KIBIBYTES)
+              .maxReaders(1)
+              .maxDbs(1)
               .setEnvFlags(EnvFlags.MDB_NOSUBDIR)
               .open(file)) {
 
-        final DbiBuilder.Stage2<ByteBuffer> builderStage2 = env.createDbi().setDbName(DB_1);
+        final DbiBuilder.Stage2<ByteBuffer> builderStage2 = env.dbiBuilder().name(DB_1);
         final DbiBuilder.Stage3<ByteBuffer> builderStage3 = comparatorFunc.apply(builderStage2);
         final Dbi<ByteBuffer> dbi = builderStage3.setDbiFlags(dbiFlags).open();
 

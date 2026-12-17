@@ -18,7 +18,6 @@ package org.lmdbjava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
@@ -168,9 +167,9 @@ final class KeyRangeBuilderTest {
   void builtRangeIteratesLikeTheFactoryRange() {
     final TempDir tempDir = new TempDir();
     try (Env<ByteBuffer> env =
-        create()
-            .setMapSize(1, ByteUnit.MEBIBYTES)
-            .setMaxDbs(1)
+        Env.builder()
+            .mapSize(1, ByteUnit.MEBIBYTES)
+            .maxDbs(1)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(tempDir.createTempFile())) {
       final Dbi<ByteBuffer> dbi = env.openDbi(DB_1, MDB_CREATE);

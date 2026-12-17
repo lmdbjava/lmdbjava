@@ -59,7 +59,7 @@ final class ByteBufHeapBufferTest {
 
   private Env<ByteBuf> openEnv() {
     final Path dir = tempDir.createTempDir();
-    return Env.create(ByteBufProxy.PROXY_NETTY).setMapSize(10_485_760).setMaxDbs(1).open(dir);
+    return Env.builder(ByteBufProxy.PROXY_NETTY).mapSize(10_485_760).maxDbs(1).open(dir);
   }
 
   /** A heap value must round-trip (key direct, value heap). */
@@ -67,7 +67,7 @@ final class ByteBufHeapBufferTest {
   void putGet_withHeapValue() {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
       final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(env.getMaxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
@@ -94,7 +94,7 @@ final class ByteBufHeapBufferTest {
   void putGet_withHeapKeyAndValue() {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
       final ByteBuf key = PooledByteBufAllocator.DEFAULT.heapBuffer(env.getMaxKeySize());
       final ByteBuf value = PooledByteBufAllocator.DEFAULT.heapBuffer(64);
       try {
@@ -121,7 +121,7 @@ final class ByteBufHeapBufferTest {
   void cursorKeyAfterSetWithHeapKey() throws InterruptedException {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
       final ByteBuf key = heap(7);
       final ByteBuf value = direct(9);
       try {
@@ -147,9 +147,9 @@ final class ByteBufHeapBufferTest {
   void cursorKeyAfterGetBothWithHeapKey() throws InterruptedException {
     try (Env<ByteBuf> env = openEnv()) {
       final Dbi<ByteBuf> db =
-          env.createDbi()
-              .setDbName("db")
-              .withDefaultComparator()
+          env.dbiBuilder()
+              .name("db")
+              .defaultComparator()
               .setDbiFlags(MDB_CREATE, MDB_DUPSORT)
               .open();
       final ByteBuf key = heap(7);

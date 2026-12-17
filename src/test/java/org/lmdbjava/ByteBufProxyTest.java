@@ -36,9 +36,9 @@ class ByteBufProxyTest {
   void reservedBufferRejectsWritesPastReservation() {
     final TempDir tempDir = new TempDir();
     try (Env<ByteBuf> env =
-        Env.create(PROXY_NETTY).setMapSize(1_048_576).setMaxDbs(1).open(tempDir.createTempDir())) {
+        Env.builder(PROXY_NETTY).mapSize(1_048_576).maxDbs(1).open(tempDir.createTempDir())) {
       final Dbi<ByteBuf> db =
-          env.createDbi().setDbName("db").withDefaultComparator().addDbiFlag(MDB_CREATE).open();
+          env.dbiBuilder().name("db").defaultComparator().addDbiFlag(MDB_CREATE).open();
       final ByteBuf key = PooledByteBufAllocator.DEFAULT.directBuffer(8).writeLong(1);
       try (Txn<ByteBuf> txn = env.txnWrite()) {
         final ByteBuf val = db.reserve(txn, key, Long.BYTES);

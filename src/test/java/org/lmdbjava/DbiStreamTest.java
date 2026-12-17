@@ -17,7 +17,6 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
@@ -44,10 +43,10 @@ final class DbiStreamTest {
     tempDir = new TempDir();
     final Path file = tempDir.createTempFile();
     env =
-        create()
-            .setMapSize(64, ByteUnit.MEBIBYTES)
-            .setMaxReaders(2)
-            .setMaxDbs(2)
+        Env.builder()
+            .mapSize(64, ByteUnit.MEBIBYTES)
+            .maxReaders(2)
+            .maxDbs(2)
             .setEnvFlags(MDB_NOSUBDIR)
             .open(file);
     dbi = env.openDbi(DB_1, MDB_CREATE);

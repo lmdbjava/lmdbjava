@@ -17,7 +17,6 @@
 package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 
 import java.nio.ByteBuffer;
@@ -34,19 +33,15 @@ public final class VerifierTest {
     try (final TempDir tempDir = new TempDir()) {
       final Path file = tempDir.createTempFile();
       try (Env<ByteBuffer> env =
-          create()
-              .setMaxReaders(1)
-              .setMaxDbs(Verifier.DBI_COUNT)
-              .setMapSize(10, ByteUnit.MEBIBYTES)
+          Env.builder()
+              .maxReaders(1)
+              .maxDbs(Verifier.DBI_COUNT)
+              .mapSize(10, ByteUnit.MEBIBYTES)
               .setEnvFlags(MDB_NOSUBDIR)
               .open(file)) {
 
         // Create a DB to ensure that the verifier can c
-        env.createDbi()
-            .setDbName("db1")
-            .withDefaultComparator()
-            .setDbiFlags(DbiFlags.MDB_CREATE)
-            .open();
+        env.dbiBuilder().name("db1").defaultComparator().setDbiFlags(DbiFlags.MDB_CREATE).open();
 
         Assertions.assertThat(env.getDbiNames(Env.DEFAULT_NAME_CHARSET)).containsExactly("db1");
 

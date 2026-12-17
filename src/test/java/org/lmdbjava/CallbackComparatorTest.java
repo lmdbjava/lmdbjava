@@ -17,7 +17,6 @@ package org.lmdbjava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
-import static org.lmdbjava.Env.create;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 
@@ -39,9 +38,9 @@ public final class CallbackComparatorTest {
   void callbackOutlivesItsDbi() throws InterruptedException {
     try (TempDir tempDir = new TempDir();
         Env<ByteBuffer> env =
-            create()
-                .setMapSize(4, ByteUnit.MEBIBYTES)
-                .setMaxDbs(40)
+            Env.builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(40)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final WeakReference<Dbi<ByteBuffer>> reversed =
@@ -56,8 +55,7 @@ public final class CallbackComparatorTest {
         natural.add(open(env, "natural" + i, NATURAL));
       }
 
-      final Dbi<ByteBuffer> again =
-          env.createDbi().setDbName("reversed").withDefaultComparator().open();
+      final Dbi<ByteBuffer> again = env.dbiBuilder().name("reversed").defaultComparator().open();
       for (int i = 0; i < 200; i++) {
         again.put(bb(i), bb(i));
       }
@@ -74,12 +72,12 @@ public final class CallbackComparatorTest {
   void getDbiNamesKeepsUnnamedCallback() {
     try (TempDir tempDir = new TempDir();
         Env<ByteBuffer> env =
-            create()
-                .setMapSize(4, ByteUnit.MEBIBYTES)
+            Env.builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final Dbi<ByteBuffer> db =
-          env.createDbi().withoutDbName().withCallbackComparator(f -> NATURAL.reversed()).open();
+          env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
       db.put(bb(0), bb(0));
       env.getDbiNames();
       db.put(bb(1), bb(1));
@@ -95,9 +93,9 @@ public final class CallbackComparatorTest {
   void unnamedCallbackOutlivesClose() throws InterruptedException {
     try (TempDir tempDir = new TempDir();
         Env<ByteBuffer> env =
-            create()
-                .setMapSize(4, ByteUnit.MEBIBYTES)
-                .setMaxDbs(40)
+            Env.builder()
+                .mapSize(4, ByteUnit.MEBIBYTES)
+                .maxDbs(40)
                 .setEnvFlags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
@@ -107,8 +105,7 @@ public final class CallbackComparatorTest {
             return NATURAL.compare(a, b);
           };
       final WeakReference<Dbi<ByteBuffer>> unnamed =
-          new WeakReference<>(
-              env.createDbi().withoutDbName().withCallbackComparator(f -> counting).open());
+          new WeakReference<>(env.dbiBuilder().unnamed().callbackComparator(f -> counting).open());
       for (int i = 0; i < 20; i++) {
         open(env, "named" + i, NATURAL);
       }
@@ -125,9 +122,9 @@ public final class CallbackComparatorTest {
 
   private static Dbi<ByteBuffer> open(
       final Env<ByteBuffer> env, final String name, final Comparator<ByteBuffer> comparator) {
-    return env.createDbi()
-        .setDbName(name)
-        .withCallbackComparator(flags -> comparator)
+    return env.dbiBuilder()
+        .name(name)
+        .callbackComparator(flags -> comparator)
         .setDbiFlags(MDB_CREATE)
         .open();
   }

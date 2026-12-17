@@ -110,11 +110,10 @@ final class DbiModelTest {
     this.dupsort = dupsort;
     random = new Random(seed);
     model = new TreeMap<>(ORDER);
-    env =
-        Env.create().setMapSize(64, ByteUnit.MEBIBYTES).setMaxDbs(1).open(tempDir.createTempDir());
-    final DbiBuilder.Stage2<ByteBuffer> named = env.createDbi().setDbName("model");
+    env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
+    final DbiBuilder.Stage2<ByteBuffer> named = env.dbiBuilder().name("model");
     final DbiBuilder.Stage3<ByteBuffer> compared =
-        nativeComparator ? named.withNativeComparator() : named.withDefaultComparator();
+        nativeComparator ? named.nativeComparator() : named.defaultComparator();
     dbi =
         (dupsort ? compared.setDbiFlags(MDB_CREATE, MDB_DUPSORT) : compared.setDbiFlags(MDB_CREATE))
             .open();

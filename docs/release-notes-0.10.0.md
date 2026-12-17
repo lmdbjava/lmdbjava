@@ -2,7 +2,7 @@ Most code written for 0.9 compiles and runs unchanged on 0.10.0. Several methods
 
 ## Opening an `Env`
 
-The static `Env.open(File, int, EnvFlags...)` method and the `File` based `Env.Builder.open(...)` methods are deprecated. Create an `Env` with `Env.create()` or `Env.create(BufferProxy)`, configure the builder, then call `open(Path)`.
+The static `Env.open(File, int, EnvFlags...)` method and the `File` based `Env.Builder.open(...)` methods are deprecated. Create an `Env` with `Env.builder()` or `Env.builder(BufferProxy)`, configure the builder, then call `open(Path)`. Builders now use plain names, so `Env.create()` and the builder's `setMapSize`, `setMaxDbs` and `setMaxReaders` are deprecated in favour of `Env.builder()`, `mapSize`, `maxDbs` and `maxReaders`.
 
 Before:
 
@@ -16,20 +16,20 @@ final Env<ByteBuffer> env = Env.create()
 After:
 
 ```java
-final Env<ByteBuffer> env = Env.create()
-    .setMapSize(10, ByteUnit.MEBIBYTES)
-    .setMaxDbs(1)
+final Env<ByteBuffer> env = Env.builder()
+    .mapSize(10, ByteUnit.MEBIBYTES)
+    .maxDbs(1)
     .setEnvFlags(MDB_NOSUBDIR)
     .open(Paths.get("/tmp/my.db"));
 ```
 
-The builder provides `setFilePermissions(int)`, which replaces the `mode` argument of the deprecated `open` method. It accepts environment flags with `setEnvFlags`, which replaces any flags already set, or `addEnvFlag` and `addEnvFlags`, which add to them. More information about flags is in the [Flags](#flags) section below.
+The builder provides `filePermissions(int)`, which replaces the `mode` argument of the deprecated `open` method. It accepts environment flags with `setEnvFlags`, which replaces any flags already set, or `addEnvFlag` and `addEnvFlags`, which add to them. More information about flags is in the [Flags](#flags) section below.
 
 LMDB has always required every transaction to be closed before its environment. This release detects and enforces more of that requirement, and `Env.close()` now throws `Env.EnvInUseException` if transactions are still open. Using try-with-resources for each `Txn` is the simplest way to close them in time. The check is skipped when the `lmdbjava.disable.checks` system property is set to `true`.
 
 ## Opening a `Dbi`
 
-All `Env.openDbi(...)` methods are deprecated. Open a `Dbi` with the builder returned by `Env.createDbi()`.
+All `Env.openDbi(...)` methods are deprecated. Open a `Dbi` with the builder returned by `Env.dbiBuilder()`.
 
 Before:
 
@@ -40,16 +40,16 @@ final Dbi<ByteBuffer> db = env.openDbi("db1", MDB_CREATE);
 After:
 
 ```java
-final Dbi<ByteBuffer> db = env.createDbi()
-    .setDbName("db1")
-    .withDefaultComparator()
+final Dbi<ByteBuffer> db = env.dbiBuilder()
+    .name("db1")
+    .defaultComparator()
     .setDbiFlags(MDB_CREATE)
     .open();
 ```
 
-Use `withoutDbName()` instead of `setDbName` for the unnamed database. To open a `Dbi` within an existing transaction, call `setTxn(txn)` before `open()`, then commit that transaction as before.
+Use `unnamed()` instead of `name` for the unnamed database. To open a `Dbi` within an existing transaction, call `setTxn(txn)` before `open()`, then commit that transaction as before.
 
-The builder requires a choice of comparator. Use `withDefaultComparator()` unless you previously supplied your own comparator, in which case see [Comparators](#comparators) below.
+The builder requires a choice of comparator. Use `defaultComparator()` unless you previously supplied your own comparator, in which case see [Comparators](#comparators) below.
 
 ## Flags
 
@@ -70,10 +70,10 @@ LmdbJava now compares keys unsigned by default, consistent with LMDB's own order
 
 The `Dbi` builder offers four comparator choices.
 
-* `withDefaultComparator()` compares range keys with LmdbJava's Java comparators, which match LMDB's order. This is the fastest choice.
-* `withNativeComparator()` compares range keys by calling LMDB's own `mdb_cmp`, at a small cost.
-* `withCallbackComparator(ComparatorFactory)` makes LMDB call your comparator for all comparisons, so it controls the order keys are stored in. It is slower, as LMDB calls back to Java.
-* `withIteratorComparator(ComparatorFactory)` uses your comparator for range keys only. It must order keys exactly as LMDB does, or range iteration will return the wrong entries, so avoid it unless you understand the risks.
+* `defaultComparator()` compares range keys with LmdbJava's Java comparators, which match LMDB's order. This is the fastest choice.
+* `nativeComparator()` compares range keys by calling LMDB's own `mdb_cmp`, at a small cost.
+* `callbackComparator(ComparatorFactory)` makes LMDB call your comparator for all comparisons, so it controls the order keys are stored in. It is slower, as LMDB calls back to Java.
+* `iteratorComparator(ComparatorFactory)` uses your comparator for range keys only. It must order keys exactly as LMDB does, or range iteration will return the wrong entries, so avoid it unless you understand the risks.
 
 A `ComparatorFactory` receives the `Dbi`'s flags once, when the `Dbi` is opened, and returns the `Comparator` to use. An existing comparator can simply be wrapped in a lambda.
 
@@ -86,9 +86,9 @@ final Dbi<ByteBuffer> db = env.openDbi("db2", myComparator, true, MDB_CREATE);
 After:
 
 ```java
-final Dbi<ByteBuffer> db = env.createDbi()
-    .setDbName("db2")
-    .withCallbackComparator(flags -> myComparator)
+final Dbi<ByteBuffer> db = env.dbiBuilder()
+    .name("db2")
+    .callbackComparator(flags -> myComparator)
     .setDbiFlags(MDB_CREATE)
     .open();
 ```
@@ -97,12 +97,12 @@ The deprecated methods map to the builder as follows.
 
 | Deprecated                                        | Builder                                       |
 |---------------------------------------------------|-----------------------------------------------|
-| `openDbi(name, flags)`                            | `withDefaultComparator()`                     |
-| `openDbi(name, comparator, flags)`                | `withIteratorComparator(flags -> comparator)` |
-| `openDbi(name, comparator, true, flags)`          | `withCallbackComparator(flags -> comparator)` |
+| `openDbi(name, flags)`                            | `defaultComparator()`                     |
+| `openDbi(name, comparator, flags)`                | `iteratorComparator(flags -> comparator)` |
+| `openDbi(name, comparator, true, flags)`          | `callbackComparator(flags -> comparator)` |
 | `openDbi(txn, name, comparator, nativeCb, flags)` | As above, plus `setTxn(txn)`                  |
 
-If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB stored that database in signed key order. That call is now rejected and LmdbJava no longer provides signed comparators, so supply your own signed comparator with `withCallbackComparator` to keep reading the database in the order it was written.
+If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB stored that database in signed key order. That call is now rejected and LmdbJava no longer provides signed comparators, so supply your own signed comparator with `callbackComparator` to keep reading the database in the order it was written.
 
 ### Comparator helpers and custom `BufferProxy` implementations
 

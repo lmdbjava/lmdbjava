@@ -148,7 +148,7 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return the environment (never null)
    */
-  public static Builder<ByteBuffer> create() {
+  public static Builder<ByteBuffer> builder() {
     return new Builder<>(PROXY_OPTIMAL);
   }
 
@@ -159,8 +159,32 @@ public final class Env<T> implements AutoCloseable {
    * @param proxy the proxy to use (required)
    * @return the environment (never null)
    */
-  public static <T> Builder<T> create(final BufferProxy<T> proxy) {
+  public static <T> Builder<T> builder(final BufferProxy<T> proxy) {
     return new Builder<>(proxy);
+  }
+
+  /**
+   * Create an {@link Env} using the {@link ByteBufferProxy#PROXY_OPTIMAL}.
+   *
+   * @return the environment (never null)
+   * @deprecated use {@link #builder()}
+   */
+  @Deprecated
+  public static Builder<ByteBuffer> create() {
+    return builder();
+  }
+
+  /**
+   * Create an {@link Env} using the passed {@link BufferProxy}.
+   *
+   * @param <T> buffer type
+   * @param proxy the proxy to use (required)
+   * @return the environment (never null)
+   * @deprecated use {@link #builder(BufferProxy)}
+   */
+  @Deprecated
+  public static <T> Builder<T> create(final BufferProxy<T> proxy) {
+    return builder(proxy);
   }
 
   /**
@@ -168,13 +192,13 @@ public final class Env<T> implements AutoCloseable {
    * @param size size in megabytes
    * @param flags the flags for this new environment
    * @return env the environment (never null)
-   * @deprecated Instead use {@link Env#create()} or {@link Env#create(BufferProxy)}
+   * @deprecated Instead use {@link Env#builder()} or {@link Env#builder(BufferProxy)}
    *     <p>Opens an environment with a single default database in 0664 mode using the {@link
    *     ByteBufferProxy#PROXY_OPTIMAL}.
    */
   @Deprecated
   public static Env<ByteBuffer> open(final File path, final int size, final EnvFlags... flags) {
-    return new Builder<>(PROXY_OPTIMAL).setMapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
+    return new Builder<>(PROXY_OPTIMAL).mapSize(size, ByteUnit.MEBIBYTES).open(path, flags);
   }
 
   private static <T> ComparatorFactory<T> factory(final Comparator<T> comparator) {
@@ -443,7 +467,7 @@ public final class Env<T> implements AutoCloseable {
    *
    * @return A new builder instance for creating/opening a {@link Dbi}.
    */
-  public DbiBuilder<T> createDbi() {
+  public DbiBuilder<T> dbiBuilder() {
     return new DbiBuilder<>(this, proxy, readOnly);
   }
 
@@ -451,10 +475,10 @@ public final class Env<T> implements AutoCloseable {
    * @param name name of the database (or null if no name is required)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and default
    *     {@link Comparator} that is not invoked from native code, as {@link
-   *     DbiBuilder.Stage2#withDefaultComparator()} does.
+   *     DbiBuilder.Stage2#defaultComparator()} does.
    *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
    *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
    *     order.
@@ -470,7 +494,7 @@ public final class Env<T> implements AutoCloseable {
    *     comparator will be used.
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
    *     {@link Comparator} for use by {@link CursorIterable} when comparing start/stop keys.
    *     <p>It is very important that the passed comparator behaves in the same way as the
@@ -492,7 +516,7 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether LMDB native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with a UTF-8 database name and associated
    *     {@link Comparator}. The comparator will be used by {@link CursorIterable} when comparing
    *     start/stop keys as a minimum. If nativeCb is {@code true}, this comparator will also be
@@ -512,9 +536,9 @@ public final class Env<T> implements AutoCloseable {
    * @param name name of the database (or null if no name is required)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with a default {@link Comparator} that is
-   *     not invoked from native code, as {@link DbiBuilder.Stage2#withDefaultComparator()} does.
+   *     not invoked from native code, as {@link DbiBuilder.Stage2#defaultComparator()} does.
    *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
    *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
    *     order.
@@ -529,7 +553,7 @@ public final class Env<T> implements AutoCloseable {
    * @param comparator custom iterator comparator (or null to use LMDB default)
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
    *     is not invoked from native code.
    */
@@ -545,7 +569,7 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether native code calls back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
    *     may be invoked from native code if specified.
    *     <p>This method will automatically commit the private transaction before returning. This
@@ -580,7 +604,7 @@ public final class Env<T> implements AutoCloseable {
    * @param nativeCb whether native LMDB code should call back to the Java comparator
    * @param flags to open the database with
    * @return a database that is ready to use
-   * @deprecated Instead use {@link Env#createDbi()}
+   * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Open the {@link Dbi} using the passed {@link Txn}.
    *     <p>The caller must commit the transaction after this method returns in order to retain the
    *     <code>Dbi</code> in the <code>Env</code>.
@@ -942,12 +966,12 @@ public final class Env<T> implements AutoCloseable {
      * @param mode Unix permissions to set on created files and semaphores
      * @param flags the flags for this new environment
      * @return an environment ready for use
-     * @deprecated Instead use {@link Builder#open(Path)}, {@link Builder#setFilePermissions(int)}
-     *     and {@link Builder#setEnvFlags(EnvFlags...)}.
+     * @deprecated Instead use {@link Builder#open(Path)}, {@link Builder#filePermissions(int)} and
+     *     {@link Builder#setEnvFlags(EnvFlags...)}.
      */
     @Deprecated
     public Env<T> open(final File path, final int mode, final EnvFlags... flags) {
-      setFilePermissions(mode);
+      filePermissions(mode);
       setEnvFlags(flags);
       return open(requireNonNull(path).toPath());
     }
@@ -1015,7 +1039,7 @@ public final class Env<T> implements AutoCloseable {
      * @param mapSize new limit in bytes
      * @return the builder
      */
-    public Builder<T> setMapSize(final long mapSize) {
+    public Builder<T> mapSize(final long mapSize) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -1033,12 +1057,12 @@ public final class Env<T> implements AutoCloseable {
      * @param byteUnit The unit that mapSize is in.
      * @return the builder
      */
-    public Builder<T> setMapSize(final long mapSize, final ByteUnit byteUnit) {
+    public Builder<T> mapSize(final long mapSize, final ByteUnit byteUnit) {
       requireNonNull(byteUnit);
       if (mapSize < 0) {
         throw new IllegalArgumentException("Negative value; overflow?");
       }
-      return setMapSize(byteUnit.toBytes(mapSize));
+      return mapSize(byteUnit.toBytes(mapSize));
     }
 
     /**
@@ -1047,7 +1071,7 @@ public final class Env<T> implements AutoCloseable {
      * @param dbs new limit
      * @return the builder
      */
-    public Builder<T> setMaxDbs(final int dbs) {
+    public Builder<T> maxDbs(final int dbs) {
       if (opened) {
         throw new AlreadyOpenException();
       }
@@ -1056,17 +1080,53 @@ public final class Env<T> implements AutoCloseable {
     }
 
     /**
-     * Sets the maximum number of databases permitted.
+     * Sets the maximum number of readers permitted.
      *
      * @param readers new limit
      * @return the builder
      */
-    public Builder<T> setMaxReaders(final int readers) {
+    public Builder<T> maxReaders(final int readers) {
       if (opened) {
         throw new AlreadyOpenException();
       }
       this.maxReaders = readers;
       return this;
+    }
+
+    /**
+     * Sets the map size in bytes.
+     *
+     * @param mapSize new limit in bytes
+     * @return the builder
+     * @deprecated use {@link #mapSize(long)}
+     */
+    @Deprecated
+    public Builder<T> setMapSize(final long mapSize) {
+      return mapSize(mapSize);
+    }
+
+    /**
+     * Sets the maximum number of databases (ie {@link Dbi}s permitted.
+     *
+     * @param dbs new limit
+     * @return the builder
+     * @deprecated use {@link #maxDbs(int)}
+     */
+    @Deprecated
+    public Builder<T> setMaxDbs(final int dbs) {
+      return maxDbs(dbs);
+    }
+
+    /**
+     * Sets the maximum number of readers permitted.
+     *
+     * @param readers new limit
+     * @return the builder
+     * @deprecated use {@link #maxReaders(int)}
+     */
+    @Deprecated
+    public Builder<T> setMaxReaders(final int readers) {
+      return maxReaders(readers);
     }
 
     /**
@@ -1076,7 +1136,7 @@ public final class Env<T> implements AutoCloseable {
      * @param mode Unix permissions to set on created files and semaphores
      * @return the builder
      */
-    public Builder<T> setFilePermissions(final int mode) {
+    public Builder<T> filePermissions(final int mode) {
       if (opened) {
         throw new AlreadyOpenException();
       }

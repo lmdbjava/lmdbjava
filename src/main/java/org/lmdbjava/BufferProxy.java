@@ -26,7 +26,7 @@ import jnr.ffi.Pointer;
 /**
  * The strategy for mapping memory address to a given buffer type.
  *
- * <p>The proxy is passed to the {@link Env#create(org.lmdbjava.BufferProxy)} method and is
+ * <p>The proxy is passed to the {@link Env#builder(org.lmdbjava.BufferProxy)} method and is
  * subsequently used by every {@link Txn}, {@link Dbi} and {@link Cursor} associated with the {@link
  * Env}.
  *
