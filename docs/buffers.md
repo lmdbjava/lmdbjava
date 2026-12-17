@@ -10,7 +10,7 @@ Encode strings with `MemorySegment.ofArray(string.getBytes(UTF_8))` or similar. 
 
 # Reading Keys and Values
 
-The keys and values LmdbJava returns, from `Dbi.get`, a `Cursor` or a `CursorIterable`, point into LMDB's memory map. Each is read-only and bounded to its entry. It is only valid until its transaction ends, and in a write transaction only until the next write. Copy anything needed for longer, for example with `segment.toArray(ValueLayout.JAVA_BYTE)` or `MemorySegment.copy`. `Dbi.get(txn, key, into)` copies a value straight into memory you own.
+The keys and values LmdbJava returns, from `Dbi.get`, a `Cursor` or a `CursorIterable`, point into LMDB's memory map. Each is read-only and bounded to its entry. It is only valid until its transaction ends, and in a write transaction only until the next write. Copy anything needed for longer, for example with `segment.toArray(ValueLayout.JAVA_BYTE)` or `MemorySegment.copy`. `Dbi.get(txn, key, into)` copies a value straight into memory you own. It allocates nothing whether or not the JIT inlines the call, so for small values read in a hot loop, reuse one `into` segment per thread and check the size it returns against `into.byteSize()`.
 
 With `lmdbjava.checks=all`, the default, using a returned segment after its transaction ends throws an exception. With `lmdbjava.checks=none` it is not checked and, as in C, can crash the JVM. See [System Properties](system-properties.md).
 
