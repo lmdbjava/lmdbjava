@@ -192,7 +192,7 @@ public final class DbiLongKeyTest {
     try (Txn txn = env.txnRead();
         CursorIterable iterable = dbi.iterate(txn)) {
       final List<Long> keys = new ArrayList<>();
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         keys.add(kv.keyAsLong());
       }
       // Unsigned order: 0, Long.MAX_VALUE, Long.MIN_VALUE, -1

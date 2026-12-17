@@ -39,7 +39,7 @@ import java.util.Objects;
  *
  * <p>An instance will create and close its own cursor.
  */
-public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
+public final class CursorIterable implements Iterable<MemorySegmentKeyVal>, AutoCloseable {
 
   private static final int FIRST = SeekOp.MDB_FIRST.code();
   private static final int LAST = SeekOp.MDB_LAST.code();
@@ -81,7 +81,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   private final RangeComparator rangeComparator;
   private final Cursor cursor;
-  private final KeyVal entry;
+  private final MemorySegmentKeyVal entry;
   private boolean iteratorReturned;
   private final KeyRange range;
   private final Txn txn;
@@ -113,7 +113,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     this.txn = txn;
     this.dbi = dbi;
     this.comparator = comparator;
-    this.entry = new KeyVal(txn, cursor);
+    this.entry = new MemorySegmentKeyVal(txn, cursor);
 
     try {
       this.rangeComparator = rangeComparator(cursor, entry);
@@ -123,7 +123,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  private RangeComparator rangeComparator(final Cursor c, final KeyVal kv) {
+  private RangeComparator rangeComparator(final Cursor c, final MemorySegmentKeyVal kv) {
     if (range.longKeys() && dbi.integerKeyOrder()) {
       // The range's bounds, and LMDB's actual key order, are both unsigned longs: compare them
       // directly, without materializing a segment for either side.
@@ -201,7 +201,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    * @return an iterator
    */
   @Override
-  public Iterator<KeyVal> iterator() {
+  public Iterator<MemorySegmentKeyVal> iterator() {
     if (iteratorReturned) {
       throw new IllegalStateException("Iterator can only be returned once");
     }
@@ -210,7 +210,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     return new RangeIterator();
   }
 
-  private final class RangeIterator implements Iterator<KeyVal> {
+  private final class RangeIterator implements Iterator<MemorySegmentKeyVal> {
     private final KeyRangeType type = range.type();
     private final boolean forward = type.isDirectionForward();
     private final boolean prefixRange = type.isPrefix();
@@ -245,7 +245,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     @Override
-    public KeyVal next() {
+    public MemorySegmentKeyVal next() {
       // Test pending here, not through hasNext(): in a hasNext()/next() loop this branch is never
       // taken, so C2 leaves the cursor step out of next() and next() stays small enough to inline.
       if (!pending && !hasNext()) {
@@ -419,7 +419,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
      * @return false if there is none
      */
     private boolean seekStop(final Cursor c) {
-      final RangeComparator cmp = rangeComparator(c, new KeyVal(txn, c));
+      final RangeComparator cmp = rangeComparator(c, new MemorySegmentKeyVal(txn, c));
       // Start at the first key >= stop, or the last key going backward if there is none, then
       // step over every key that the stop test still accepts. This is the same test as
       // withinStopByComparison(), so keys the comparator finds equal to the stop key are handled
@@ -534,74 +534,19 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  /**
-   * The entry an iteration is on. The iterator returns the same instance each time, so its key and
-   * value are only those of the current entry until the next call to {@code next()}.
-   */
-  public static final class KeyVal {
-
-    private final Cursor cursor;
-    private final MemorySegment ptrKey;
-    private final MemorySegment ptrVal;
-    private final Txn txn;
-
-    KeyVal(final Txn txn, final Cursor cursor) {
-      this.cursor = cursor;
-      this.ptrKey = cursor.keyVal().pointerKey();
-      this.ptrVal = cursor.keyVal().pointerVal();
-      this.txn = txn;
-    }
-
-    /**
-     * The key.
-     *
-     * @return key
-     */
-    public MemorySegment key() {
-      if (SHOULD_CHECK) {
-        cursor.checkNotClosed();
-      }
-      return Segments.out(ptrKey, txn.scope());
-    }
-
-    /**
-     * The value.
-     *
-     * @return value
-     */
-    public MemorySegment val() {
-      if (SHOULD_CHECK) {
-        cursor.checkNotClosed();
-      }
-      return Segments.out(ptrVal, txn.scope());
-    }
-
-    /**
-     * The key, as a native-order long, as {@link Cursor#keyAsLong()}.
-     *
-     * @return key
-     * @throws IllegalStateException if the database was not opened with {@link
-     *     DbiFlags#MDB_INTEGERKEY}, or if the key is not exactly {@link Long#BYTES} long
-     */
-    public long keyAsLong() {
-      if (SHOULD_CHECK) {
-        cursor.checkNotClosed();
-      }
-      return cursor.keyAsLong();
-    }
-  }
-
   static final class JavaRangeComparator implements RangeComparator {
 
     private final Comparator<MemorySegment> comparator;
-    private final KeyVal entry;
+    private final MemorySegmentKeyVal entry;
     // The default order is compared where LMDB holds the key, creating nothing per entry
     private final boolean inPlace;
     private final MemorySegment start;
     private final MemorySegment stop;
 
     JavaRangeComparator(
-        final KeyRange range, final Comparator<MemorySegment> comparator, final KeyVal entry) {
+        final KeyRange range,
+        final Comparator<MemorySegment> comparator,
+        final MemorySegmentKeyVal entry) {
       this.comparator = comparator;
       this.entry = entry;
       this.inPlace = KeyComparators.isLexicographic(comparator);
@@ -644,7 +589,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
    */
   static final class LongRangeComparator implements RangeComparator {
 
-    private final org.lmdbjava.KeyVal keyVal;
+    private final MdbVal keyVal;
     private final long start;
     private final long stop;
 

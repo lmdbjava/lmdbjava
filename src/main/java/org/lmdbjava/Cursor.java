@@ -47,11 +47,11 @@ import java.lang.foreign.MemorySegment;
 public final class Cursor implements AutoCloseable {
 
   private boolean closed;
-  private final KeyVal kv;
+  private final MdbVal kv;
   // Held directly, as C2 reloads fields after every native call.
   private final MemorySegment ptrKey;
   private final MemorySegment ptrVal;
-  // Read once, as a KeyVal's MDB_vals never move.
+  // Read once, as a MdbVal's MDB_vals never move.
   private final long ptrKeyAddress;
   private final long ptrValAddress;
   // 0 once a read-only transaction has ended and freed the native cursor with it.
@@ -288,7 +288,7 @@ public final class Cursor implements AutoCloseable {
     return Segments.out(ptrKey, txn.scope());
   }
 
-  KeyVal keyVal() {
+  MdbVal keyVal() {
     return kv;
   }
 
@@ -488,7 +488,7 @@ public final class Cursor implements AutoCloseable {
       }
     }
 
-    final KeyVal txnKv = txn.kv();
+    final MdbVal txnKv = txn.kv();
     final MemorySegment dataPtr = txnKv.inMulti(key, val, elements);
     final int rc =
         LIB.mdb_cursor_put(

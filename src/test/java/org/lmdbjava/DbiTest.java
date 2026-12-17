@@ -60,7 +60,6 @@ import java.util.function.IntFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.lmdbjava.CursorIterable.KeyVal;
 import org.lmdbjava.Dbi.DbFullException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.MapFullException;
@@ -218,7 +217,7 @@ public final class DbiTest {
     }
     try (Txn txn = env.txnRead();
         CursorIterable ci = db.iterate(txn, atMost(serializer.apply(4)))) {
-      final Iterator<KeyVal> iter = ci.iterator();
+      final Iterator<MemorySegmentKeyVal> iter = ci.iterator();
       assertThat(getInt(iter.next().key())).isEqualTo(8);
       assertThat(getInt(iter.next().key())).isEqualTo(6);
       assertThat(getInt(iter.next().key())).isEqualTo(4);
@@ -277,7 +276,7 @@ public final class DbiTest {
 
     try (Txn txn = env.txnRead();
         CursorIterable ci = db.iterate(txn)) {
-      final Iterator<KeyVal> iter = ci.iterator();
+      final Iterator<MemorySegmentKeyVal> iter = ci.iterator();
       final List<Integer> result = new ArrayList<>();
       while (iter.hasNext()) {
         result.add(getInt(iter.next().key()));

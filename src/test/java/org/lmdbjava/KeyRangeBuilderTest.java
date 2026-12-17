@@ -203,7 +203,7 @@ final class KeyRangeBuilderTest {
   private static List<Integer> keys(final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<Integer> keys = new ArrayList<>();
     try (CursorIterable iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         keys.add(getInt(kv.key()));
       }
     }

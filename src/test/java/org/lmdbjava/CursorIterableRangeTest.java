@@ -37,7 +37,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
-import org.lmdbjava.CursorIterable.KeyVal;
 
 /** Test {@link CursorIterable}. */
 public final class CursorIterableRangeTest {
@@ -276,7 +275,7 @@ public final class CursorIterableRangeTest {
           final KeyRange keyRange = new KeyRange(keyRangeType, start, stop);
           try (Txn txn = env.txnRead();
               CursorIterable c = dbi.iterate(txn, keyRange)) {
-            for (final KeyVal kv : c) {
+            for (final MemorySegmentKeyVal kv : c) {
               final long key = getLong(kv.key(), byteOrder);
               final long val = getLong(kv.val(), ByteOrder.BIG_ENDIAN);
               writer.append("[");

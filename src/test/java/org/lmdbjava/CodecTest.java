@@ -156,7 +156,7 @@ final class CodecTest {
     final List<Long> order = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable it = db.iterate(txn)) {
-      for (final CursorIterable.KeyVal kv : it) {
+      for (final MemorySegmentKeyVal kv : it) {
         order.add(kv.key().get(BE_LONG, 0));
       }
     }

@@ -44,7 +44,6 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.lmdbjava.CursorIterable.KeyVal;
 
 /**
  * Welcome to LmdbJava!
@@ -298,7 +297,7 @@ public final class TutorialTest {
       // Each iterable uses a cursor and must be closed when finished. Iterate
       // forward in terms of key ordering starting with the first key.
       try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-        for (final KeyVal kv : ci) {
+        for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
         }
@@ -306,7 +305,7 @@ public final class TutorialTest {
 
       // Iterate backward in terms of key ordering starting with the last key.
       try (CursorIterable ci = db.iterate(txn, KeyRange.allBackward())) {
-        for (final KeyVal kv : ci) {
+        for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
         }
@@ -318,7 +317,7 @@ public final class TutorialTest {
       final KeyRange range =
           KeyRange.builder().reverse().startInclusive(arena.allocateFrom(INT_BE, 1)).build();
       try (CursorIterable ci = db.iterate(txn, range)) {
-        for (final KeyVal kv : ci) {
+        for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
         }
@@ -422,7 +421,7 @@ public final class TutorialTest {
       // Get all the keys
       final List<Long> keys = new ArrayList<>();
       try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-        for (final KeyVal kv : ci) {
+        for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
           // LMDB need not align what it returns, so read with an unaligned layout.
@@ -458,7 +457,7 @@ public final class TutorialTest {
       final List<String> keys = new ArrayList<>();
       final List<String> values = new ArrayList<>();
       try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-        for (final KeyVal kv : ci) {
+        for (final MemorySegmentKeyVal kv : ci) {
           assertThat(kv.key()).isNotNull();
           assertThat(kv.val()).isNotNull();
           keys.add(utf8(kv.key()));

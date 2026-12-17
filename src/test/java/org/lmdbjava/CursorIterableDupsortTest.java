@@ -34,7 +34,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lmdbjava.CursorIterable.KeyVal;
 
 final class CursorIterableDupsortTest {
 
@@ -117,7 +116,7 @@ final class CursorIterableDupsortTest {
     final List<String> result = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable iterable = db.iterate(txn, range)) {
-      for (final KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         result.add(
             Integer.toHexString(kv.key().get(JAVA_BYTE, 0) & 0xFF)
                 + "/"

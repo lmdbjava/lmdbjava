@@ -78,7 +78,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
-import org.lmdbjava.CursorIterable.KeyVal;
 
 /**
  * Test {@link CursorIterable} using {@link DbiFlags#MDB_INTEGERKEY} to ensure that comparators work
@@ -139,7 +138,7 @@ public final class CursorIterableIntegerKeyTest {
     final List<Map.Entry<Long, String>> entries = new ArrayList<>();
     try (Txn txn = env.txnRead()) {
       try (CursorIterable iterable = dbi.iterate(txn)) {
-        for (KeyVal keyVal : iterable) {
+        for (MemorySegmentKeyVal keyVal : iterable) {
           assertThat(keyVal.key().byteSize()).isEqualTo(Long.BYTES);
           final String val = getString(keyVal.val());
           final long key = getNativeLong(keyVal.key());
@@ -182,7 +181,7 @@ public final class CursorIterableIntegerKeyTest {
     final List<Map.Entry<Integer, String>> entries = new ArrayList<>();
     try (Txn txn = env.txnRead()) {
       try (CursorIterable iterable = dbi.iterate(txn)) {
-        for (KeyVal keyVal : iterable) {
+        for (MemorySegmentKeyVal keyVal : iterable) {
           assertThat(keyVal.key().byteSize()).isEqualTo(Integer.BYTES);
           final String val = getString(keyVal.val());
           final int key = TestUtils.getNativeInt(keyVal.key());
@@ -226,7 +225,7 @@ public final class CursorIterableIntegerKeyTest {
     }
     //    try (Txn txn = env.txnRead()) {
     //      try (CursorIterable iterable = db.iterate(txn)) {
-    //        for (KeyVal keyVal : iterable) {
+    //        for (MemorySegmentKeyVal keyVal : iterable) {
     //          final String val = getString(keyVal.val());
     //          final long key = getNativeLong(keyVal.key());
     //          final int remaining = keyVal.key().byteSize();
@@ -347,7 +346,7 @@ public final class CursorIterableIntegerKeyTest {
     try (Txn txn = env.txnRead();
         CursorIterable c = db.iterate(txn)) {
 
-      for (final KeyVal kv : c) {
+      for (final MemorySegmentKeyVal kv : c) {
         assertThat(getNativeInt(kv.key())).isEqualTo(list.pollFirst());
         assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
       }
@@ -386,9 +385,9 @@ public final class CursorIterableIntegerKeyTest {
               final Dbi db = getDb();
               try (Txn txn = env.txnRead();
                   CursorIterable c = db.iterate(txn)) {
-                final Iterator<KeyVal> i = c.iterator();
+                final Iterator<MemorySegmentKeyVal> i = c.iterator();
                 while (i.hasNext()) {
-                  final KeyVal kv = i.next();
+                  final MemorySegmentKeyVal kv = i.next();
                   assertThat(getNativeInt(kv.key())).isEqualTo(list.pollFirst());
                   assertThat(getInt(kv.val())).isEqualTo(list.pollFirst());
                 }
@@ -448,7 +447,7 @@ public final class CursorIterableIntegerKeyTest {
     int idx = -1;
     try (Txn txn = env.txnWrite()) {
       try (CursorIterable ci = db.iterate(txn)) {
-        final Iterator<KeyVal> c = ci.iterator();
+        final Iterator<MemorySegmentKeyVal> c = ci.iterator();
         while (c.hasNext()) {
           c.next();
           idx++;
@@ -468,7 +467,7 @@ public final class CursorIterableIntegerKeyTest {
               final Dbi db = getDb();
               try (Txn txn = env.txnRead()) {
                 try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal> c = ci.iterator();
+                  final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   env.close();
                   c.next();
@@ -484,9 +483,9 @@ public final class CursorIterableIntegerKeyTest {
               final Dbi db = getDb();
               try (Txn txn = env.txnWrite()) {
                 try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal> c = ci.iterator();
+                  final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
-                  final KeyVal keyVal = c.next();
+                  final MemorySegmentKeyVal keyVal = c.next();
                   assertThat(keyVal).isNotNull();
 
                   env.close();
@@ -503,7 +502,7 @@ public final class CursorIterableIntegerKeyTest {
               final Dbi db = getDb();
               try (Txn txn = env.txnRead()) {
                 try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal> c = ci.iterator();
+                  final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   env.close();
                   c.hasNext();
@@ -519,7 +518,7 @@ public final class CursorIterableIntegerKeyTest {
               final Dbi db = getDb();
               try (Txn txn = env.txnRead()) {
                 try (CursorIterable ci = db.iterate(txn, KeyRange.all())) {
-                  final Iterator<KeyVal> c = ci.iterator();
+                  final Iterator<MemorySegmentKeyVal> c = ci.iterator();
 
                   env.close();
                   c.forEachRemaining(keyVal -> {});
@@ -545,7 +544,7 @@ public final class CursorIterableIntegerKeyTest {
 
     try (Txn txn = env.txnRead();
         CursorIterable c = dbi.iterate(txn, range)) {
-      for (final KeyVal kv : c) {
+      for (final MemorySegmentKeyVal kv : c) {
         final int key = getNativeInt(kv.key());
         final int val = getInt(kv.val());
         results.add(key);

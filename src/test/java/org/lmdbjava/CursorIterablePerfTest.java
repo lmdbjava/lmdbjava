@@ -164,7 +164,7 @@ class CursorIterablePerfTest {
         // Exercise the stop key comparator on every entry
         try (Txn txn = env.txnRead();
             CursorIterable cursorIterable = db.iterate(txn, keyRange)) {
-          for (final CursorIterable.KeyVal ignored : cursorIterable) {
+          for (final MemorySegmentKeyVal ignored : cursorIterable) {
             cnt++;
           }
         }

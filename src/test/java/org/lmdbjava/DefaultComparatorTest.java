@@ -58,7 +58,7 @@ final class DefaultComparatorTest {
     final List<Integer> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable it = reopened.iterate(txn, KeyRange.closed(bbNative(1), bbNative(2)))) {
-      for (final CursorIterable.KeyVal kv : it) {
+      for (final MemorySegmentKeyVal kv : it) {
         keys.add(getNativeInt(kv.key()));
       }
     }

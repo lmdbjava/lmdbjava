@@ -115,7 +115,7 @@ final class CursorIterablePrefixTest {
       final Buffers buffers, final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<byte[]> keys = new ArrayList<>();
     try (CursorIterable iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         keys.add(getBytes(kv.key()));
       }
     }
@@ -177,7 +177,7 @@ final class CursorIterablePrefixTest {
       try (Txn txn = env.txnRead()) {
         final List<String> forward = new ArrayList<>();
         try (CursorIterable it = dbi.iterate(txn, KeyRange.prefix(bb(new byte[] {2})))) {
-          for (final CursorIterable.KeyVal kv : it) {
+          for (final MemorySegmentKeyVal kv : it) {
             forward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
         }
@@ -185,7 +185,7 @@ final class CursorIterablePrefixTest {
             .containsExactly("[2, 1]7", "[2, 1]8", "[2, 1]9", "[2, 2]7", "[2, 2]8", "[2, 2]9");
         final List<String> backward = new ArrayList<>();
         try (CursorIterable it = dbi.iterate(txn, KeyRange.prefixBackward(bb(new byte[] {2})))) {
-          for (final CursorIterable.KeyVal kv : it) {
+          for (final MemorySegmentKeyVal kv : it) {
             backward.add(Arrays.toString(getBytes(kv.key())) + getBytes(kv.val())[0]);
           }
         }

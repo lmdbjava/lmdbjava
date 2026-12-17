@@ -167,7 +167,7 @@ public final class TxnTest {
 
       final List<String> keysFound = new ArrayList<>();
       try (CursorIterable ckr = db.iterate(txn, closed(start, end))) {
-        for (final CursorIterable.KeyVal kv : ckr) {
+        for (final MemorySegmentKeyVal kv : ckr) {
           keysFound.add(getString(kv.key()));
         }
       }

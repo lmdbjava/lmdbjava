@@ -313,7 +313,7 @@ final class DbiModelTest {
   /** Reads each key the database returns back in as the key of a lookup, without copying it. */
   private void checkReturnedKeysAsInput(final Txn txn) {
     try (CursorIterable iterable = dbi.iterate(txn)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         final byte[] key = out(kv.key());
         assertThat(out(dbi.get(txn, kv.key()))).isEqualTo(model.get(key).first());
       }
@@ -323,7 +323,7 @@ final class DbiModelTest {
   private List<byte[][]> entries(final Txn txn, final KeyRange range) {
     final List<byte[][]> result = new ArrayList<>();
     try (CursorIterable iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         result.add(new byte[][] {out(kv.key()), out(kv.val())});
       }
     }

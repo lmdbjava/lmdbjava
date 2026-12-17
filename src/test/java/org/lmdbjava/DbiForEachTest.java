@@ -129,7 +129,7 @@ final class DbiForEachTest {
           .isInstanceOf(NullPointerException.class);
       assertThatThrownBy(() -> dbi.forEach(txn, KeyRange.all(), (EntryConsumer) null))
           .isInstanceOf(NullPointerException.class);
-      assertThatThrownBy(() -> dbi.forEach(txn, (Consumer<CursorIterable.KeyVal>) null))
+      assertThatThrownBy(() -> dbi.forEach(txn, (Consumer<MemorySegmentKeyVal>) null))
           .isInstanceOf(NullPointerException.class);
     }
   }

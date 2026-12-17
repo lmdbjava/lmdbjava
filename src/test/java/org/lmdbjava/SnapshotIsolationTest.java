@@ -160,7 +160,7 @@ final class SnapshotIsolationTest {
   private static long sumByIteration(final Dbi dbi, final Txn txn) {
     long sum = 0;
     try (CursorIterable iterable = dbi.iterate(txn)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         sum += kv.val().get(LONG, 0);
       }
     }

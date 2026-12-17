@@ -128,7 +128,7 @@ public final class CursorTest {
     db.put(bb(1), bb(10));
     db.put(bb(2), bb(20));
     try (Txn txn = env.txnWrite()) {
-      final CursorIterable.KeyVal entry;
+      final MemorySegmentKeyVal entry;
       try (CursorIterable iterable = db.iterate(txn)) {
         entry = iterable.iterator().next();
       }
@@ -641,7 +641,7 @@ public final class CursorTest {
     db.put(bb(2), bb(20));
     try (Txn txn = env.txnRead();
         CursorIterable it = db.iterate(txn)) {
-      final Iterator<CursorIterable.KeyVal> i = it.iterator();
+      final Iterator<MemorySegmentKeyVal> i = it.iterator();
       assertThat(getInt(i.next().key())).isEqualTo(1);
       txn.reset();
       txn.renew();

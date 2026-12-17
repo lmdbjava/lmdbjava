@@ -41,7 +41,7 @@ import java.util.Objects;
  */
 public final class Txn implements AutoCloseable {
 
-  private final KeyVal keyVal;
+  private final MdbVal keyVal;
   private final Txn parent;
   private final long ptr;
   private final boolean readOnly;
@@ -74,7 +74,7 @@ public final class Txn implements AutoCloseable {
       stripe = env.txnCounter().acquire();
     }
     try {
-      this.keyVal = KeyVal.obtain();
+      this.keyVal = MdbVal.obtain();
     } catch (final RuntimeException | Error e) {
       release();
       throw e;
@@ -391,12 +391,12 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  KeyVal kv() {
+  MdbVal kv() {
     return keyVal;
   }
 
-  KeyVal newKeyVal() {
-    return KeyVal.obtain();
+  MdbVal newKeyVal() {
+    return MdbVal.obtain();
   }
 
   long pointer() {

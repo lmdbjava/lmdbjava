@@ -27,10 +27,10 @@ import java.lang.foreign.MemorySegment;
 import java.util.ArrayDeque;
 
 /** The {@code MDB_val} key and value structures a transaction or cursor passes to LMDB. */
-final class KeyVal implements AutoCloseable {
+final class MdbVal implements AutoCloseable {
 
   private static final int POOL_SIZE = 16;
-  private static final ThreadLocal<ArrayDeque<KeyVal>> POOL = withInitial(ArrayDeque::new);
+  private static final ThreadLocal<ArrayDeque<MdbVal>> POOL = withInitial(ArrayDeque::new);
 
   // Two cache lines, so LMDB's writes to one thread's MDB_val never share a line with another's.
   private static final long BLOCK_BYTES = 128;
@@ -46,7 +46,7 @@ final class KeyVal implements AutoCloseable {
   private final MemorySegment ptrVal;
   private MemorySegment valScratch = MemorySegment.NULL;
 
-  private KeyVal() {
+  private MdbVal() {
     final MemorySegment block = Arena.ofAuto().allocate(BLOCK_BYTES, BLOCK_BYTES);
     ptrKey = block.asSlice(0, MDB_VAL_STRUCT_SIZE);
     ptrArray = block.asSlice(MDB_VAL_STRUCT_SIZE, MDB_VAL_STRUCT_SIZE * 2);
@@ -57,10 +57,10 @@ final class KeyVal implements AutoCloseable {
     clearPointers();
   }
 
-  static KeyVal obtain() {
-    final KeyVal pooled = POOL.get().poll();
+  static MdbVal obtain() {
+    final MdbVal pooled = POOL.get().poll();
     if (pooled == null) {
-      return new KeyVal();
+      return new MdbVal();
     }
     pooled.clearPointers();
     pooled.closed = false;
@@ -79,7 +79,7 @@ final class KeyVal implements AutoCloseable {
     if (valScratch.byteSize() > MAX_POOLED_SCRATCH) {
       valScratch = MemorySegment.NULL;
     }
-    final ArrayDeque<KeyVal> pool = POOL.get();
+    final ArrayDeque<MdbVal> pool = POOL.get();
     if (pool.size() < POOL_SIZE) {
       pool.offer(this);
     }

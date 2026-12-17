@@ -283,7 +283,7 @@ public final class Dbi {
       txn.checkWritesAllowed();
     }
 
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     MemorySegment data = MemorySegment.NULL;
     if (val == null) {
       kv.keyIn(key);
@@ -352,7 +352,7 @@ public final class Dbi {
     }
     checkIntegerKey(integerKey);
 
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     MemorySegment data = MemorySegment.NULL;
     if (val != null) {
@@ -439,7 +439,7 @@ public final class Dbi {
       env.checkNotClosed();
       checkTxn(txn);
     }
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     final int rc =
         LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address());
@@ -487,7 +487,7 @@ public final class Dbi {
       checkTxn(txn);
     }
     checkIntegerKey(integerKey);
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     final int rc =
         LIB.mdb_get(txn.pointer(), ptr, kv.pointerKey().address(), kv.pointerVal().address());
@@ -603,7 +603,7 @@ public final class Dbi {
    * @param txn transaction handle (not null; not committed)
    * @param action receives each entry (not null)
    */
-  public void forEach(final Txn txn, final Consumer<CursorIterable.KeyVal> action) {
+  public void forEach(final Txn txn, final Consumer<MemorySegmentKeyVal> action) {
     forEach(txn, KeyRange.all(), action);
   }
 
@@ -623,7 +623,7 @@ public final class Dbi {
   public void forEach(final Txn txn, final KeyRange range, final EntryConsumer entryConsumer) {
     requireNonNull(entryConsumer);
     try (CursorIterable iterable = iterate(txn, range)) {
-      for (final CursorIterable.KeyVal entry : iterable) {
+      for (final MemorySegmentKeyVal entry : iterable) {
         entryConsumer.accept(entry.key(), entry.val());
       }
     }
@@ -631,7 +631,7 @@ public final class Dbi {
 
   /**
    * Pass each entry in this database within the given {@link KeyRange}, in the range's order, to
-   * {@code action} as the iteration's reused {@link CursorIterable.KeyVal}.
+   * {@code action} as the iteration's reused {@link MemorySegmentKeyVal}.
    *
    * <p>As {@link #forEach(Txn, KeyRange, EntryConsumer)}, but the action reads only the key and
    * value it needs, so nothing is allocated per entry even where the JIT cannot inline the action.
@@ -642,10 +642,10 @@ public final class Dbi {
    * @param action receives each entry (not null)
    */
   public void forEach(
-      final Txn txn, final KeyRange range, final Consumer<CursorIterable.KeyVal> action) {
+      final Txn txn, final KeyRange range, final Consumer<MemorySegmentKeyVal> action) {
     requireNonNull(action);
     try (CursorIterable iterable = iterate(txn, range)) {
-      for (final CursorIterable.KeyVal entry : iterable) {
+      for (final MemorySegmentKeyVal entry : iterable) {
         action.accept(entry);
       }
     }
@@ -657,7 +657,7 @@ public final class Dbi {
    * @param txn transaction handle (not null; not committed)
    * @return a stream that must be closed (never null)
    */
-  public Stream<CursorIterable.KeyVal> stream(final Txn txn) {
+  public Stream<MemorySegmentKeyVal> stream(final Txn txn) {
     return stream(txn, KeyRange.all());
   }
 
@@ -668,9 +668,9 @@ public final class Dbi {
    * must be closed, ideally with try-with-resources, and before {@code txn} is committed or
    * aborted. It is valid only within {@code txn}.
    *
-   * <p>Every element is the same {@link CursorIterable.KeyVal} holder, whose key and value change
-   * as the stream advances, so copy any key or value needed beyond the current element. In
-   * particular, map each holder to a copy before any operation that keeps elements, such as {@link
+   * <p>Every element is the same {@link MemorySegmentKeyVal} holder, whose key and value change as
+   * the stream advances, so copy any key or value needed beyond the current element. In particular,
+   * map each holder to a copy before any operation that keeps elements, such as {@link
    * Stream#sorted()} or {@link Stream#collect}. For the same reason, do not call {@link
    * Stream#parallel()}: the stream never splits, but a parallel stream still buffers elements for
    * operations such as {@link Stream#skip} and {@link Stream#limit}, which then all see the same
@@ -680,7 +680,7 @@ public final class Dbi {
    * @param range range of keys to stream (not null)
    * @return a stream that must be closed (never null)
    */
-  public Stream<CursorIterable.KeyVal> stream(final Txn txn, final KeyRange range) {
+  public Stream<MemorySegmentKeyVal> stream(final Txn txn, final KeyRange range) {
     final CursorIterable iterable = iterate(txn, range);
     try {
       return StreamSupport.stream(new CursorSpliterator(iterable.iterator()), false)
@@ -812,7 +812,7 @@ public final class Dbi {
       }
     }
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.in(key, val);
     final int rc =
         LIB.mdb_put(
@@ -893,7 +893,7 @@ public final class Dbi {
     }
     checkIntegerKey(integerKey);
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(val);
     final int rc =
@@ -953,7 +953,7 @@ public final class Dbi {
       checkTxn(txn);
       txn.checkWritesAllowed();
     }
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(size);
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();
@@ -1007,7 +1007,7 @@ public final class Dbi {
       txn.checkWritesAllowed();
     }
     checkIntegerKey(integerKey);
-    final KeyVal kv = txn.kv();
+    final MdbVal kv = txn.kv();
     kv.keyIn(key);
     kv.valIn(size);
     final PutFlagSet putFlagSet = flags != null ? flags : PutFlagSet.empty();

@@ -65,14 +65,14 @@ final class DbiStreamTest {
     tempDir.cleanup();
   }
 
-  private static List<Integer> keys(final Stream<CursorIterable.KeyVal> stream) {
+  private static List<Integer> keys(final Stream<MemorySegmentKeyVal> stream) {
     return stream.map(kv -> getInt(kv.key())).collect(Collectors.toList());
   }
 
   @Test
   void streamsEveryEntryInKeyOrder() {
     try (Txn txn = env.txnRead();
-        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+        Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.map(kv -> getInt(kv.key()) + ":" + getInt(kv.val())))
           .containsExactly("1:10", "2:20", "3:30", "4:40", "5:50");
     }
@@ -81,10 +81,10 @@ final class DbiStreamTest {
   @Test
   void honoursForwardAndBackwardRanges() {
     try (Txn txn = env.txnRead()) {
-      try (Stream<CursorIterable.KeyVal> stream = dbi.stream(txn, KeyRange.closed(bb(2), bb(4)))) {
+      try (Stream<MemorySegmentKeyVal> stream = dbi.stream(txn, KeyRange.closed(bb(2), bb(4)))) {
         assertThat(keys(stream)).containsExactly(2, 3, 4);
       }
-      try (Stream<CursorIterable.KeyVal> stream =
+      try (Stream<MemorySegmentKeyVal> stream =
           dbi.stream(txn, KeyRange.closedBackward(bb(4), bb(2)))) {
         assertThat(keys(stream)).containsExactly(4, 3, 2);
       }
@@ -94,7 +94,7 @@ final class DbiStreamTest {
   @Test
   void isLazyAndStopsEarly() {
     try (Txn txn = env.txnRead();
-        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+        Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.map(kv -> getInt(kv.key())).filter(k -> k > 2).findFirst()).contains(3);
     }
   }
@@ -102,7 +102,7 @@ final class DbiStreamTest {
   @Test
   void closingTheStreamClosesItsCursor() {
     try (Txn txn = env.txnWrite()) {
-      try (Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+      try (Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
         assertThat(stream.count()).isEqualTo(5);
       }
       // With the cursor closed, the write transaction can still be committed.
@@ -110,7 +110,7 @@ final class DbiStreamTest {
       txn.commit();
     }
     try (Txn txn = env.txnRead();
-        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+        Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.count()).isEqualTo(6);
     }
   }
@@ -120,7 +120,7 @@ final class DbiStreamTest {
   @Test
   void neverSplits() {
     try (Txn txn = env.txnRead();
-        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+        Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
       assertThat(stream.spliterator().trySplit()).isNull();
     }
   }
@@ -128,7 +128,7 @@ final class DbiStreamTest {
   @Test
   void copiesCanBeSorted() {
     try (Txn txn = env.txnRead();
-        Stream<CursorIterable.KeyVal> stream = dbi.stream(txn)) {
+        Stream<MemorySegmentKeyVal> stream = dbi.stream(txn)) {
       assertThat(
               stream
                   .map(kv -> getInt(kv.key()))

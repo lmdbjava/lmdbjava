@@ -83,7 +83,7 @@ public final class CallbackComparatorTest {
       final List<Integer> found = new ArrayList<>();
       try (Txn txn = env.txnRead();
           CursorIterable it = again.iterate(txn, KeyRange.closed(bb(4), bb(2)))) {
-        for (final CursorIterable.KeyVal kv : it) {
+        for (final MemorySegmentKeyVal kv : it) {
           found.add(getInt(kv.key()));
         }
       }
@@ -115,7 +115,7 @@ public final class CallbackComparatorTest {
       final List<Integer> found = new ArrayList<>();
       try (Txn txn = env.txnRead();
           CursorIterable it = natural.iterate(txn, KeyRange.closed(bb(2), bb(4)))) {
-        for (final CursorIterable.KeyVal kv : it) {
+        for (final MemorySegmentKeyVal kv : it) {
           found.add(getInt(kv.key()));
         }
       }
@@ -142,12 +142,12 @@ public final class CallbackComparatorTest {
       final List<Integer> range = new ArrayList<>();
       try (Txn txn = env.txnRead()) {
         try (CursorIterable it = again.iterate(txn)) {
-          for (final CursorIterable.KeyVal kv : it) {
+          for (final MemorySegmentKeyVal kv : it) {
             all.add(getInt(kv.key()));
           }
         }
         try (CursorIterable it = again.iterate(txn, KeyRange.closed(bb(4), bb(2)))) {
-          for (final CursorIterable.KeyVal kv : it) {
+          for (final MemorySegmentKeyVal kv : it) {
             range.add(getInt(kv.key()));
           }
         }

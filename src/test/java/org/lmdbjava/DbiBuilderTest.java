@@ -141,7 +141,7 @@ class DbiBuilderTest {
         env,
         txn -> {
           try (CursorIterable cursorIterable = dbi.iterate(txn)) {
-            final Iterator<CursorIterable.KeyVal> iterator = cursorIterable.iterator();
+            final Iterator<MemorySegmentKeyVal> iterator = cursorIterable.iterator();
             iterator.forEachRemaining(
                 keyVal -> {
                   keys.add(getString(keyVal.key()));

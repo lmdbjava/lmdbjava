@@ -99,7 +99,7 @@ public final class CursorIterableLongKeyRangeTest {
     final List<Long> results = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable c = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : c) {
+      for (final MemorySegmentKeyVal kv : c) {
         results.add(kv.keyAsLong());
       }
     }
@@ -183,7 +183,7 @@ public final class CursorIterableLongKeyRangeTest {
     final List<Long> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable c = dbi.iterate(txn)) {
-      for (final CursorIterable.KeyVal kv : c) {
+      for (final MemorySegmentKeyVal kv : c) {
         keys.add(kv.keyAsLong());
       }
     }

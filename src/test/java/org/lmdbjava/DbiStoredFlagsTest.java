@@ -100,7 +100,7 @@ public final class DbiStoredFlagsTest {
     final List<R> keys = new ArrayList<>();
     try (Txn txn = env.txnRead();
         CursorIterable it = db.iterate(txn, KeyRange.closed(start, stop))) {
-      for (final CursorIterable.KeyVal kv : it) {
+      for (final MemorySegmentKeyVal kv : it) {
         keys.add(key.apply(kv.key()));
       }
     }

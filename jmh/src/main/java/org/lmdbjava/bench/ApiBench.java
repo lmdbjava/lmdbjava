@@ -34,6 +34,7 @@ import org.lmdbjava.ByteUnit;
 import org.lmdbjava.Cursor;
 import org.lmdbjava.CursorIterable;
 import org.lmdbjava.GetOp;
+import org.lmdbjava.MemorySegmentKeyVal;
 import org.lmdbjava.Dbi;
 import org.lmdbjava.Env;
 import org.lmdbjava.KeyRange;
@@ -157,7 +158,7 @@ public class ApiBench {
   static long scan(final Dbi dbi, final Txn txn, final KeyRange range) {
     long sum = 0;
     try (CursorIterable it = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : it) {
+      for (final MemorySegmentKeyVal kv : it) {
         sum += kv.key().get(LONG, 0) + kv.val().get(LONG, 0);
       }
     }

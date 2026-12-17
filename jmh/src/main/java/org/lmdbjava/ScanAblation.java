@@ -129,7 +129,7 @@ public class ScanAblation {
   public long iterable() {
     long sum = 0;
     try (CursorIterable it = dbi.iterate(txn)) {
-      for (final CursorIterable.KeyVal kv : it) {
+      for (final MemorySegmentKeyVal kv : it) {
         sum += kv.key().get(LONG, 0) + kv.val().get(LONG, 0);
       }
     }

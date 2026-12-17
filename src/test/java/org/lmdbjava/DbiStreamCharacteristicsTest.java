@@ -34,9 +34,9 @@ import org.junit.jupiter.api.Test;
  * Verifies the {@link Spliterator} contract reported by {@link Dbi#stream(Txn, KeyRange)}.
  *
  * <p>The stream produces entries in the database's key order but does not expose a {@link
- * java.util.Comparator} over {@link CursorIterable.KeyVal}. It must therefore report {@code
- * ORDERED} but not {@code SORTED}, and {@link Spliterator#getComparator()} must throw as required
- * by the contract for a non-sorted spliterator.
+ * java.util.Comparator} over {@link MemorySegmentKeyVal}. It must therefore report {@code ORDERED}
+ * but not {@code SORTED}, and {@link Spliterator#getComparator()} must throw as required by the
+ * contract for a non-sorted spliterator.
  */
 final class DbiStreamCharacteristicsTest {
 
@@ -59,7 +59,7 @@ final class DbiStreamCharacteristicsTest {
                 .isInstanceOf(IllegalStateException.class));
   }
 
-  private void withStreamSpliterator(final Consumer<Spliterator<CursorIterable.KeyVal>> assertion) {
+  private void withStreamSpliterator(final Consumer<Spliterator<MemorySegmentKeyVal>> assertion) {
     try {
       final Path path = Files.createTempDirectory("lmdb");
       try (final Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).open(path)) {
@@ -77,7 +77,7 @@ final class DbiStreamCharacteristicsTest {
           txn.commit();
         }
         try (final Txn txn = env.txnRead()) {
-          try (final Stream<CursorIterable.KeyVal> stream = dbi.stream(txn, KeyRange.all())) {
+          try (final Stream<MemorySegmentKeyVal> stream = dbi.stream(txn, KeyRange.all())) {
             assertion.accept(stream.spliterator());
           }
         }

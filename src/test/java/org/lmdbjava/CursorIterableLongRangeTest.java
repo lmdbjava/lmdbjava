@@ -119,7 +119,7 @@ final class CursorIterableLongRangeTest {
   private static List<String> actual(final Dbi dbi, final Txn txn, final KeyRange range) {
     final List<String> result = new ArrayList<>();
     try (CursorIterable iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         result.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
       }
     }
@@ -282,7 +282,7 @@ final class CursorIterableLongRangeTest {
       throws ReflectiveOperationException {
     final List<String> result = new ArrayList<>();
     try (CursorIterable iterable = dbi.iterate(txn, range)) {
-      for (final CursorIterable.KeyVal kv : iterable) {
+      for (final MemorySegmentKeyVal kv : iterable) {
         result.add(hex(kv.key().toArray(JAVA_BYTE)) + ":" + kv.val().get(JAVA_BYTE, 0));
       }
       if (field(iterable, "stopCursor") != null) {
@@ -371,14 +371,14 @@ final class CursorIterableLongRangeTest {
         for (final KeyRangeType type :
             new KeyRangeType[] {KeyRangeType.FORWARD_PREFIX, KeyRangeType.BACKWARD_PREFIX}) {
           try (CursorIterable iterable = dbi.iterate(txn, new KeyRange(type, one, null, 1))) {
-            final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+            final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
             it.next();
             assertThat(field(iterable, "stopCursor")).as("%s, threshold 1", type).isNotNull();
           }
           // Every key has the empty prefix, so there is no end to find
           try (CursorIterable iterable =
               dbi.iterate(txn, new KeyRange(type, MemorySegment.ofArray(new byte[0]), null, 1))) {
-            final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+            final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
             it.next();
             assertThat(field(iterable, "stopCursor")).as("%s, empty prefix", type).isNull();
           }
@@ -450,7 +450,7 @@ final class CursorIterableLongRangeTest {
               final List<String> addressed = new ArrayList<>();
               final KeyRange range = new KeyRange(type, from, key(stop), 1);
               try (CursorIterable iterable = dbi.iterate(txn, range)) {
-                for (final CursorIterable.KeyVal kv : iterable) {
+                for (final MemorySegmentKeyVal kv : iterable) {
                   addressed.add(number(kv.key()) + ":" + kv.val().get(JAVA_BYTE, 0));
                   if (addressed.size() == 1) {
                     assertThat(field(iterable, "stopCursor"))
@@ -483,7 +483,7 @@ final class CursorIterableLongRangeTest {
       }
       try (Txn txn = env.txnRead()) {
         final CursorIterable iterable = dbi.iterate(txn, KeyRange.closed(key(2), key(200)));
-        final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+        final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
         for (int i = 0; i < CursorIterable.ADDRESS_THRESHOLD - 1; i++) {
           it.next();
         }
@@ -528,7 +528,7 @@ final class CursorIterableLongRangeTest {
                 .addressThreshold(1)
                 .build();
         try (CursorIterable iterable = dbi.iterate(txn, immediate)) {
-          final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+          final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
           it.next();
           assertThat(field(iterable, "stopCursor")).as("threshold 1, first entry").isNotNull();
         }
@@ -540,7 +540,7 @@ final class CursorIterableLongRangeTest {
                 .build();
         try (CursorIterable iterable = dbi.iterate(txn, never)) {
           int count = 0;
-          for (final CursorIterable.KeyVal ignored : iterable) {
+          for (final MemorySegmentKeyVal ignored : iterable) {
             count++;
           }
           assertThat(count).isEqualTo(MAX_KEY / 2);
@@ -616,7 +616,7 @@ final class CursorIterableLongRangeTest {
                       .stopInclusive(key(298))
                       .addressThreshold(1)
                       .build())) {
-        final Iterator<CursorIterable.KeyVal> it = iterable.iterator();
+        final Iterator<MemorySegmentKeyVal> it = iterable.iterator();
         failAtStop.set(true);
         assertThatThrownBy(it::hasNext).hasMessage("comparator failure");
         failAtStop.set(false);
@@ -650,7 +650,7 @@ final class CursorIterableLongRangeTest {
                       .stopInclusive(key(256))
                       .addressThreshold(threshold)
                       .build())) {
-            for (final CursorIterable.KeyVal kv : iterable) {
+            for (final MemorySegmentKeyVal kv : iterable) {
               keys.add(number(kv.key()));
             }
           }
