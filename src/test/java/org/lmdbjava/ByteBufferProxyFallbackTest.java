@@ -113,6 +113,27 @@ public final class ByteBufferProxyFallbackTest {
             throw new IllegalStateException("round trip failed: " + found);
           }
         }
+        // Long enough to pass the range's address threshold, so its end is found by address
+        for (long i = 0; i < 200; i++) {
+          db.put(allocateDirect(8).putLong(0, i), allocateDirect(8).putLong(0, i));
+        }
+        final KeyRange<ByteBuffer> range =
+            KeyRange.builder()
+                .startInclusive(allocateDirect(8).putLong(0, 10))
+                .stopExclusive(allocateDirect(8).putLong(0, 150))
+                .build();
+        long expected = 10;
+        try (Txn<ByteBuffer> txn = env.txnRead();
+            CursorIterable<ByteBuffer> it = db.iterate(txn, range)) {
+          for (final CursorIterable.KeyVal<ByteBuffer> kv : it) {
+            if (kv.key().getLong(0) != expected++) {
+              throw new IllegalStateException("range out of order at " + (expected - 1));
+            }
+          }
+        }
+        if (expected != 150) {
+          throw new IllegalStateException("range ended at " + expected);
+        }
       }
       System.out.println(OK);
     }
