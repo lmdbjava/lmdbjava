@@ -20,16 +20,14 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 import java.lang.foreign.MemorySegment;
 
-/**
- * Statistics, as returned by {@link Env#stat()} and {@link Dbi#stat(org.lmdbjava.Txn)}.
- *
- * @param branchPages number of internal (non-leaf) pages
- * @param depth depth (height) of the B-tree
- * @param entries number of data items
- * @param leafPages number of leaf pages
- * @param overflowPages number of overflow pages
- * @param pageSize size of a database page, currently the same for all databases
- */
+/// Statistics, as returned by [Env#stat()] and [Dbi#stat(org.lmdbjava.Txn)].
+///
+/// @param branchPages number of internal (non-leaf) pages
+/// @param depth depth (height) of the B-tree
+/// @param entries number of data items
+/// @param leafPages number of leaf pages
+/// @param overflowPages number of overflow pages
+/// @param pageSize size of a database page, currently the same for all databases
 public record Stat(
     long branchPages, int depth, long entries, long leafPages, long overflowPages, int pageSize) {
 

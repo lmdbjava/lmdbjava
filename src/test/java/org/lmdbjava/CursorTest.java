@@ -54,7 +54,7 @@ import org.lmdbjava.Cursor.RenewRequiredException;
 import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Txn.ReadOnlyRequiredException;
 
-/** Test {@link Cursor}. */
+/// Test [Cursor].
 public final class CursorTest {
 
   private Env env;

@@ -19,24 +19,20 @@ import org.lmdbjava.Txn.BadException;
 import org.lmdbjava.Txn.BadReaderLockException;
 import org.lmdbjava.Txn.TxFullException;
 
-/**
- * Maps a LMDB C result code to the equivalent Java exception.
- *
- * <p>The immutable nature of all LMDB exceptions means the mapper internally maintains a table of
- * them.
- */
+/// Maps a LMDB C result code to the equivalent Java exception.
+///
+/// The immutable nature of all LMDB exceptions means the mapper internally maintains a table of
+/// them.
 final class ResultCodeMapper {
 
-  /** Successful result. */
+  /// Successful result.
   static final int MDB_SUCCESS = 0;
 
   private ResultCodeMapper() {}
 
-  /**
-   * Checks the result code and raises an exception is not {@link #MDB_SUCCESS}.
-   *
-   * @param rc the LMDB result code
-   */
+  /// Checks the result code and raises an exception is not [#MDB_SUCCESS].
+  ///
+  /// @param rc the LMDB result code
   static void checkRc(final int rc) {
     // Small enough to inline at every call, leaving the mapping out of line.
     if (rc != MDB_SUCCESS) {

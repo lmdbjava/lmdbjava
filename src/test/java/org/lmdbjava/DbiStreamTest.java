@@ -32,7 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link Dbi#stream(Txn)} and {@link Dbi#stream(Txn, KeyRange)}. */
+/// Tests for [Dbi#stream(Txn)] and [Dbi#stream(Txn, KeyRange)].
 final class DbiStreamTest {
 
   private TempDir tempDir;

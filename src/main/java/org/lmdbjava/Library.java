@@ -38,52 +38,46 @@ import java.lang.invoke.MethodHandle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Foreign Function and Memory API binding to LMDB.
- *
- * <p>Functions on the hot path take their pointers as {@code JAVA_LONG} addresses rather than
- * {@link MemorySegment}s bound to {@code ADDRESS}, which is not idiomatic. For an {@code ADDRESS}
- * argument the linker checks that the segment is native and keeps its arena alive until the call
- * returns, on every call and whether or not checks are disabled. Here that protects nothing that
- * needs it:
- *
- * <ul>
- *   <li>Transaction and cursor handles are LMDB's own memory, which Java never reads.
- *   <li>{@code MDB_val}s and out-parameters are LmdbJava's own memory from automatic arenas, freed
- *       only once unreachable, so a {@code reachabilityFence} on their owner after the call keeps
- *       them alive instead.
- *   <li>LMDB reads keys and values through the address held in an {@code MDB_val}, which the linker
- *       never sees, so they have always relied on those fences.
- * </ul>
- *
- * <p>The checks also cost more than their own time: in cursor loops they push callers past C2's
- * inlining limits, so iterator methods stay out of line and their results are allocated. A pointer
- * and a {@code long} are passed the same way on every 64-bit platform LmdbJava supports. The
- * environment handle and the other pointers of cold functions keep {@code ADDRESS}.
- */
+/// Foreign Function and Memory API binding to LMDB.
+///
+/// Functions on the hot path take their pointers as `JAVA_LONG` addresses rather than
+/// [MemorySegment]s bound to `ADDRESS`, which is not idiomatic. For an `ADDRESS` argument the
+/// linker checks that the segment is native and keeps its arena alive until the call returns, on
+/// every call and whether or not checks are disabled. Here that protects nothing that needs it:
+///
+/// - Transaction and cursor handles are LMDB's own memory, which Java never reads.
+/// - `MDB_val`s and out-parameters are LmdbJava's own memory from automatic arenas, freed only once
+///   unreachable, so a `reachabilityFence` on their owner after the call keeps them alive instead.
+/// - LMDB reads keys and values through the address held in an `MDB_val`, which the linker never
+///   sees, so they have always relied on those fences.
+///
+/// The checks also cost more than their own time: in cursor loops they push callers past C2's
+/// inlining limits, so iterator methods stay out of line and their results are allocated. A pointer
+/// and a `long` are passed the same way on every 64-bit platform LmdbJava supports. The environment
+/// handle and the other pointers of cold functions keep `ADDRESS`.
 final class Library {
 
-  /** Indicates the directory where the LMDB system library will be extracted. */
+  /// Indicates the directory where the LMDB system library will be extracted.
   static final String EXTRACT_DIR =
       getProperty(SystemProperties.LIBRARY_EXTRACT_DIR, getProperty("java.io.tmpdir"));
 
   static final Lmdb LIB = new Lmdb();
 
-  /** {@code MDB_val}: a {@code size_t} size followed by a data pointer. */
+  /// `MDB_val`: a `size_t` size followed by a data pointer.
   static final MemoryLayout MDB_VAL = MemoryLayout.structLayout(JAVA_LONG, ADDRESS);
 
-  /** A pointer to an {@code MDB_val}, as passed to a comparator. */
+  /// A pointer to an `MDB_val`, as passed to a comparator.
   static final AddressLayout MDB_VAL_PTR = ADDRESS.withTargetLayout(MDB_VAL);
 
-  /** {@code MDB_envinfo}. */
+  /// `MDB_envinfo`.
   static final MemoryLayout MDB_ENVINFO =
       MemoryLayout.structLayout(ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
 
-  /** {@code MDB_stat}. */
+  /// `MDB_stat`.
   static final MemoryLayout MDB_STAT =
       MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
 
-  /** {@code int (*MDB_cmp_func)(const MDB_val *a, const MDB_val *b)}. */
+  /// `int (*MDB_cmp_func)(const MDB_val *a, const MDB_val *b)`.
   static final FunctionDescriptor CMP_FUNC =
       FunctionDescriptor.of(JAVA_INT, MDB_VAL_PTR, MDB_VAL_PTR);
 
@@ -223,7 +217,7 @@ final class Library {
     return new LmdbException("Native call failed", t);
   }
 
-  /** The LMDB C functions, with {@code MDB_dbi} passed as an {@code int}. */
+  /// The LMDB C functions, with `MDB_dbi` passed as an `int`.
   static final class Lmdb {
 
     private Lmdb() {}

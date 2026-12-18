@@ -42,18 +42,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Tests ranges long enough for {@link CursorIterable} to stop comparing keys with the stop key, in
- * read-only and read-write transactions, with and without duplicates and with either comparator.
- */
+/// Tests ranges long enough for [CursorIterable] to stop comparing keys with the stop key, in
+/// read-only and read-write transactions, with and without duplicates and with either comparator.
 final class CursorIterableLongRangeTest {
 
-  /** Keys are the even numbers from 2 to 400. */
+  /// Keys are the even numbers from 2 to 400.
   private static final int MAX_KEY = 400;
 
   private static final int DUPLICATES = 3;
 
-  /** Bounds before, on, between and after the keys, with ranges from empty to every key. */
+  /// Bounds before, on, between and after the keys, with ranges from empty to every key.
   private static final int[] BOUNDS = {
     0, 1, 2, 3, 40, 41, 62, 63, 64, 65, 66, 67, 68, 69, 100, 101, 398, 399, 400, 401, 402
   };
@@ -174,11 +172,9 @@ final class CursorIterableLongRangeTest {
     }
   }
 
-  /**
-   * Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
-   * in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
-   * prefix covers 390 keys, each two-byte prefix 130: past the default prefix threshold of 128.
-   */
+  /// Three-byte keys whose first two bytes include 0x00, 0x7F, 0xFE and 0xFF, so that prefixes end
+  /// in 0xFF (whose successor drops bytes) or are all 0xFF (with no successor), and each one-byte
+  /// prefix covers 390 keys, each two-byte prefix 130: past the default prefix threshold of 128.
   private static List<byte[]> prefixKeys() {
     final List<byte[]> keys = new ArrayList<>();
     for (final int a : new int[] {0x00, 0x01, 0xFE, 0xFF}) {
@@ -240,7 +236,7 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
-  /** {@code bytes} after {@code padding} bytes of 0x5A. */
+  /// `bytes` after `padding` bytes of 0x5A.
   private static byte[] padded(final byte[] bytes, final int padding) {
     final byte[] result = new byte[padding + bytes.length];
     Arrays.fill(result, 0, padding, (byte) 0x5A);
@@ -248,18 +244,16 @@ final class CursorIterableLongRangeTest {
     return result;
   }
 
-  /** The prefix as a heap segment, or copied into native memory. */
+  /// The prefix as a heap segment, or copied into native memory.
   private static MemorySegment prefixSegment(final byte[] prefix, final boolean heap) {
     return heap
         ? MemorySegment.ofArray(prefix)
         : Arena.ofAuto().allocate(prefix.length).copyFrom(MemorySegment.ofArray(prefix));
   }
 
-  /**
-   * Heap and native prefixes, with and without duplicates and with either comparator, on the
-   * three-byte keys and on the same keys after nine padding bytes, whose prefixes of 9 to 13 bytes
-   * are long enough to be compared a word at a time.
-   */
+  /// Heap and native prefixes, with and without duplicates and with either comparator, on the
+  /// three-byte keys and on the same keys after nine padding bytes, whose prefixes of 9 to 13 bytes
+  /// are long enough to be compared a word at a time.
   static Stream<Arguments> prefixCases() {
     final List<Arguments> cases = new ArrayList<>();
     for (final boolean heap : new boolean[] {false, true}) {
@@ -274,10 +268,8 @@ final class CursorIterableLongRangeTest {
     return cases.stream();
   }
 
-  /**
-   * The entries of {@code range}, then "stop cursor" if the range was ended by key address, checked
-   * before the iterable is closed, as closing it closes that cursor.
-   */
+  /// The entries of `range`, then "stop cursor" if the range was ended by key address, checked
+  /// before the iterable is closed, as closing it closes that cursor.
   private static List<String> actualWithPrefix(final Dbi dbi, final Txn txn, final KeyRange range)
       throws ReflectiveOperationException {
     final List<String> result = new ArrayList<>();
@@ -409,11 +401,9 @@ final class CursorIterableLongRangeTest {
         .isEqualTo(128);
   }
 
-  /**
-   * Ranges over entries spread across dozens of pages, even with 16 KiB pages, so ending by address
-   * must recognise the stop entry on whichever page it lies, while the iterator's cursor moves
-   * between pages.
-   */
+  /// Ranges over entries spread across dozens of pages, even with 16 KiB pages, so ending by
+  /// address must recognise the stop entry on whichever page it lies, while the iterator's cursor
+  /// moves between pages.
   @ParameterizedTest(name = "dupsort={0}")
   @CsvSource({"false", "true"})
   void matchesAcrossManyPages(final boolean dupsort) throws ReflectiveOperationException {
@@ -564,13 +554,13 @@ final class CursorIterableLongRangeTest {
         .hasMessageContaining(p);
   }
 
-  /** These tests need the default threshold, so the property unset. */
+  /// These tests need the default threshold, so the property unset.
   private static void assumeAddressEnding() {
     assumeTrue(System.getProperty(SystemProperties.RANGE_THRESHOLD) == null, "property unset");
     assumeTrue(System.getProperty(SystemProperties.PREFIX_THRESHOLD) == null, "property unset");
   }
 
-  /** A database of the even keys 2 to 400 using {@code comparator} for range bounds. */
+  /// A database of the even keys 2 to 400 using `comparator` for range bounds.
   private static Dbi open(final Env env, final Comparator<MemorySegment> comparator) {
     final Dbi dbi =
         env.dbiBuilder()

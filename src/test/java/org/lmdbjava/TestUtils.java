@@ -32,7 +32,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** Static constants and methods that are convenient when writing LMDB-related tests. */
+/// Static constants and methods that are convenient when writing LMDB-related tests.
 final class TestUtils {
 
   static final ValueLayout.OfInt INT_BE = JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN);
@@ -46,7 +46,7 @@ final class TestUtils {
 
   private TestUtils() {}
 
-  /** The key LMDB stores a database name under in the unnamed database. */
+  /// The key LMDB stores a database name under in the unnamed database.
   static MemorySegment nameKey(final String name) {
     final byte[] bytes = name.getBytes(UTF_8);
     final MemorySegment key = Arena.ofAuto().allocate(bytes.length + (LMDB_1 ? 1 : 0));

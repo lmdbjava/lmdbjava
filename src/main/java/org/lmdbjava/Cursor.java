@@ -35,15 +35,13 @@ import static org.lmdbjava.SeekOp.MDB_PREV;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
-/**
- * A cursor handle for iterating through the key-value pairs of a {@link Dbi}.
- *
- * <p>A cursor belongs to a {@link Txn}. LMDB frees a read-write transaction's cursors when it
- * commits or aborts, so {@link #close()} is optional for them, and may be called after the
- * transaction ends. A read-only transaction's cursors must always be closed, which may be at any
- * time, and may be moved to another read-only transaction with {@link #renew(Txn)}. Closing every
- * cursor, for example with try-with-resources, is good practice.
- */
+/// A cursor handle for iterating through the key-value pairs of a [Dbi].
+///
+/// A cursor belongs to a [Txn]. LMDB frees a read-write transaction's cursors when it commits or
+/// aborts, so [#close()] is optional for them, and may be called after the transaction ends. A
+/// read-only transaction's cursors must always be closed, which may be at any time, and may be
+/// moved to another read-only transaction with [#renew(Txn)]. Closing every cursor, for example
+/// with try-with-resources, is good practice.
 public final class Cursor implements AutoCloseable {
 
   private boolean closed;
@@ -81,13 +79,11 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  /**
-   * Close a cursor handle.
-   *
-   * <p>The cursor handle will be freed and must not be used again after this call. A cursor may be
-   * closed after its transaction has ended, which freed a write cursor already, and a read-only
-   * cursor also after its {@link Env} has closed.
-   */
+  /// Close a cursor handle.
+  ///
+  /// The cursor handle will be freed and must not be used again after this call. A cursor may be
+  /// closed after its transaction has ended, which freed a write cursor already, and a read-only
+  /// cursor also after its [Env] has closed.
   @Override
   public void close() {
     if (closed) {
@@ -115,14 +111,12 @@ public final class Cursor implements AutoCloseable {
     kv.close();
   }
 
-  /**
-   * Return count of duplicates for current key.
-   *
-   * <p>This call is only valid on databases that support sorted duplicate data items {@link
-   * DbiFlags#MDB_DUPSORT}.
-   *
-   * @return count of duplicates for current key
-   */
+  /// Return count of duplicates for current key.
+  ///
+  /// This call is only valid on databases that support sorted duplicate data items
+  /// [DbiFlags#MDB_DUPSORT].
+  ///
+  /// @return count of duplicates for current key
   public long count() {
     if (SHOULD_CHECK) {
       checkUsable();
@@ -134,22 +128,18 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  /**
-   * Delete current key/data pair.
-   *
-   * <p>This function deletes the key/data pair to which the cursor refers.
-   */
+  /// Delete current key/data pair.
+  ///
+  /// This function deletes the key/data pair to which the cursor refers.
   public void delete() {
     delete(PutFlagSet.empty());
   }
 
-  /**
-   * Delete current key/data pair.
-   *
-   * <p>This function deletes the key/data pair to which the cursor refers.
-   *
-   * @param flags flags (either null or {@link PutFlags#MDB_NODUPDATA})
-   */
+  /// Delete current key/data pair.
+  ///
+  /// This function deletes the key/data pair to which the cursor refers.
+  ///
+  /// @param flags flags (either null or [PutFlags#MDB_NODUPDATA])
   public void delete(final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       checkUsable();
@@ -159,23 +149,19 @@ public final class Cursor implements AutoCloseable {
     checkRc(LIB.mdb_cursor_del(ptrCursor, putFlagSet.mask()));
   }
 
-  /**
-   * Position at first key/data item.
-   *
-   * @return false if requested position not found
-   */
+  /// Position at first key/data item.
+  ///
+  /// @return false if requested position not found
   public boolean first() {
     return seek(MDB_FIRST);
   }
 
-  /**
-   * Position at a key and value, in a {@link DbiFlags#MDB_DUPSORT} database.
-   *
-   * @param key to search for
-   * @param data to search for
-   * @param op options for this operation
-   * @return false if key not found
-   */
+  /// Position at a key and value, in a [DbiFlags#MDB_DUPSORT] database.
+  ///
+  /// @param key to search for
+  /// @param data to search for
+  /// @param op options for this operation
+  /// @return false if key not found
   public boolean get(final MemorySegment key, final MemorySegment data, final GetBothOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
@@ -198,13 +184,11 @@ public final class Cursor implements AutoCloseable {
     return true;
   }
 
-  /**
-   * Reposition the key/value buffers based on the passed key and operation.
-   *
-   * @param key to search for
-   * @param op options for this operation
-   * @return false if key not found
-   */
+  /// Reposition the key/value buffers based on the passed key and operation.
+  ///
+  /// @param key to search for
+  /// @param op options for this operation
+  /// @return false if key not found
   public boolean get(final MemorySegment key, final GetOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
@@ -227,11 +211,9 @@ public final class Cursor implements AutoCloseable {
     return true;
   }
 
-  /**
-   * Obtain the key.
-   *
-   * @return the key that the cursor is located at.
-   */
+  /// Obtain the key.
+  ///
+  /// @return the key that the cursor is located at.
   public MemorySegment key() {
     if (SHOULD_CHECK) {
       checkNotClosed();
@@ -243,63 +225,52 @@ public final class Cursor implements AutoCloseable {
     return kv;
   }
 
-  /**
-   * Position at last key/data item.
-   *
-   * @return false if requested position not found
-   */
+  /// Position at last key/data item.
+  ///
+  /// @return false if requested position not found
   public boolean last() {
     return seek(MDB_LAST);
   }
 
-  /**
-   * Position at next data item.
-   *
-   * @return false if requested position not found
-   */
+  /// Position at next data item.
+  ///
+  /// @return false if requested position not found
   public boolean next() {
     return seek(MDB_NEXT);
   }
 
-  /**
-   * Position at previous data item.
-   *
-   * @return false if requested position not found
-   */
+  /// Position at previous data item.
+  ///
+  /// @return false if requested position not found
   public boolean prev() {
     return seek(MDB_PREV);
   }
 
-  /**
-   * Store by cursor.
-   *
-   * <p>This function stores key/data pairs into the database.
-   *
-   * @param key key to store
-   * @param val data to store
-   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
-   *     key/value existed already.
-   */
+  /// Store by cursor.
+  ///
+  /// This function stores key/data pairs into the database.
+  ///
+  /// @param key key to store
+  /// @param val data to store
+  /// @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+  ///   key/value existed already.
   public boolean put(final MemorySegment key, final MemorySegment val) {
     return put(key, val, PutFlagSet.empty());
   }
 
-  /**
-   * Store by cursor.
-   *
-   * <p>This function stores key/data pairs into the database.
-   *
-   * <p>With {@link PutFlags#MDB_APPEND}, LMDB reports a key that is not greater than the last key
-   * in the same way as an existing key. When {@link PutFlags#MDB_NOOVERWRITE} or {@link
-   * PutFlags#MDB_NODUPDATA} is also set, false may therefore mean the key was out of order and
-   * nothing was stored.
-   *
-   * @param key key to store
-   * @param val data to store
-   * @param flags options for this operation (may be null)
-   * @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
-   *     key/value existed already.
-   */
+  /// Store by cursor.
+  ///
+  /// This function stores key/data pairs into the database.
+  ///
+  /// With [PutFlags#MDB_APPEND], LMDB reports a key that is not greater than the last key in the
+  /// same way as an existing key. When [PutFlags#MDB_NOOVERWRITE] or [PutFlags#MDB_NODUPDATA] is
+  /// also set, false may therefore mean the key was out of order and nothing was stored.
+  ///
+  /// @param key key to store
+  /// @param val data to store
+  /// @param flags options for this operation (may be null)
+  /// @return true if the value was put, false if MDB_NOOVERWRITE or MDB_NODUPDATA were set and the
+  ///   key/value existed already.
   public boolean put(final MemorySegment key, final MemorySegment val, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
@@ -330,42 +301,36 @@ public final class Cursor implements AutoCloseable {
     return true;
   }
 
-  /**
-   * Put multiple values into the database in one <code>MDB_MULTIPLE</code> operation.
-   *
-   * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
-   * contain fixed-sized values to be inserted. The size of each element is calculated from the
-   * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
-   * count that is not positive or does not divide the buffer's size throws {@link
-   * IllegalArgumentException}. Without them the remainder is silently dropped, and a count that is
-   * not positive is undefined.
-   *
-   * @param key key to store in the database (not null)
-   * @param val value to store in the database (not null)
-   * @param elements number of elements contained in the passed value buffer
-   */
+  /// Put multiple values into the database in one `MDB_MULTIPLE` operation.
+  ///
+  /// The database must have been opened with [DbiFlags#MDB_DUPFIXED]. The buffer must contain
+  /// fixed-sized values to be inserted. The size of each element is calculated from the buffer's
+  /// size divided by the given element count. For example, to populate 10 X 4 byte integers at
+  /// once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a count
+  /// that is not positive or does not divide the buffer's size throws [IllegalArgumentException].
+  /// Without them the remainder is silently dropped, and a count that is not positive is undefined.
+  ///
+  /// @param key key to store in the database (not null)
+  /// @param val value to store in the database (not null)
+  /// @param elements number of elements contained in the passed value buffer
   public void putMultiple(final MemorySegment key, final MemorySegment val, final int elements) {
     putMultiple(key, val, elements, PutFlagSet.empty());
   }
 
-  /**
-   * Put multiple values into the database in one <code>MDB_MULTIPLE</code> operation.
-   *
-   * <p>The database must have been opened with {@link DbiFlags#MDB_DUPFIXED}. The buffer must
-   * contain fixed-sized values to be inserted. The size of each element is calculated from the
-   * buffer's size divided by the given element count. For example, to populate 10 X 4 byte integers
-   * at once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a
-   * count that is not positive or does not divide the buffer's size throws {@link
-   * IllegalArgumentException}. Without them the remainder is silently dropped, and a count that is
-   * not positive is undefined.
-   *
-   * @param key key to store in the database (not null)
-   * @param val value to store in the database (not null)
-   * @param elements number of elements contained in the passed value buffer
-   * @param flags options for operation, either a {@link PutFlagSet} or a single {@link PutFlags}
-   *     (may be null for none). {@link PutFlags#MDB_MULTIPLE} is added to them.
-   */
+  /// Put multiple values into the database in one `MDB_MULTIPLE` operation.
+  ///
+  /// The database must have been opened with [DbiFlags#MDB_DUPFIXED]. The buffer must contain
+  /// fixed-sized values to be inserted. The size of each element is calculated from the buffer's
+  /// size divided by the given element count. For example, to populate 10 X 4 byte integers at
+  /// once, present a buffer of 40 bytes and specify the element as 10. With checks enabled, a count
+  /// that is not positive or does not divide the buffer's size throws [IllegalArgumentException].
+  /// Without them the remainder is silently dropped, and a count that is not positive is undefined.
+  ///
+  /// @param key key to store in the database (not null)
+  /// @param val value to store in the database (not null)
+  /// @param elements number of elements contained in the passed value buffer
+  /// @param flags options for operation, either a [PutFlagSet] or a single [PutFlags] (may be null
+  ///   for none). [PutFlags#MDB_MULTIPLE] is added to them.
   public void putMultiple(
       final MemorySegment key,
       final MemorySegment val,
@@ -398,16 +363,14 @@ public final class Cursor implements AutoCloseable {
     reachabilityFence(val);
   }
 
-  /**
-   * Renew a cursor handle.
-   *
-   * <p>A cursor is associated with a specific transaction and database. Cursors that are only used
-   * in read-only transactions may be re-used, to avoid unnecessary malloc/free overhead. The cursor
-   * may be associated with a new read-only transaction, and referencing the same database handle as
-   * it was created with. This may be done whether the previous transaction is live or dead.
-   *
-   * @param newTxn transaction handle
-   */
+  /// Renew a cursor handle.
+  ///
+  /// A cursor is associated with a specific transaction and database. Cursors that are only used in
+  /// read-only transactions may be re-used, to avoid unnecessary malloc/free overhead. The cursor
+  /// may be associated with a new read-only transaction, and referencing the same database handle
+  /// as it was created with. This may be done whether the previous transaction is live or dead.
+  ///
+  /// @param newTxn transaction handle
   public void renew(final Txn newTxn) {
     if (SHOULD_CHECK) {
       requireNonNull(newTxn);
@@ -432,37 +395,33 @@ public final class Cursor implements AutoCloseable {
     renewRequired = false;
   }
 
-  /**
-   * Reserve space for data of the given size, but don't copy the given val. Instead, return a
-   * pointer to the reserved space, which the caller can fill in later - before the next update
-   * operation or the transaction ends. This saves an extra {@code memcpy} if the data is being
-   * generated later. LMDB does nothing else with this memory, the caller is expected to modify all
-   * the space requested.
-   *
-   * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
-   *
-   * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database
-   * @return a buffer that can be used to modify the value
-   */
+  /// Reserve space for data of the given size, but don't copy the given val. Instead, return a
+  /// pointer to the reserved space, which the caller can fill in later - before the next update
+  /// operation or the transaction ends. This saves an extra `memcpy` if the data is being generated
+  /// later. LMDB does nothing else with this memory, the caller is expected to modify all the space
+  /// requested.
+  ///
+  /// This flag must not be specified if the database was opened with MDB_DUPSORT
+  ///
+  /// @param key key to store in the database (not null)
+  /// @param size size of the value to be stored in the database
+  /// @return a buffer that can be used to modify the value
   public MemorySegment reserve(final MemorySegment key, final int size) {
     return reserve(key, size, PutFlagSet.empty());
   }
 
-  /**
-   * Reserve space for data of the given size, but don't copy the given val. Instead, return a
-   * pointer to the reserved space, which the caller can fill in later - before the next update
-   * operation or the transaction ends. This saves an extra memcpy if the data is being generated
-   * later. LMDB does nothing else with this memory, the caller is expected to modify all the space
-   * requested.
-   *
-   * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
-   *
-   * @param key key to store in the database (not null)
-   * @param size size of the value to be stored in the database
-   * @param flags options for this operation (may be null)
-   * @return a buffer that can be used to modify the value
-   */
+  /// Reserve space for data of the given size, but don't copy the given val. Instead, return a
+  /// pointer to the reserved space, which the caller can fill in later - before the next update
+  /// operation or the transaction ends. This saves an extra memcpy if the data is being generated
+  /// later. LMDB does nothing else with this memory, the caller is expected to modify all the space
+  /// requested.
+  ///
+  /// This flag must not be specified if the database was opened with MDB_DUPSORT
+  ///
+  /// @param key key to store in the database (not null)
+  /// @param size size of the value to be stored in the database
+  /// @param flags options for this operation (may be null)
+  /// @return a buffer that can be used to modify the value
   public MemorySegment reserve(final MemorySegment key, final int size, final PutFlagSet flags) {
     if (SHOULD_CHECK) {
       requireNonNull(key);
@@ -481,10 +440,8 @@ public final class Cursor implements AutoCloseable {
     return Segments.writable(ptrVal, txn.scope());
   }
 
-  /**
-   * Points the key {@code MDB_val} at LMDB's stored key after a call that left it on a heap key's
-   * scratch copy, which the next heap key would overwrite or free.
-   */
+  /// Points the key `MDB_val` at LMDB's stored key after a call that left it on a heap key's
+  /// scratch copy, which the next heap key would overwrite or free.
   private void keyFromLmdb(final MemorySegment key) {
     if (!key.isNative()) {
       checkRc(
@@ -494,12 +451,10 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  /**
-   * Reposition the key/value buffers based on the passed operation.
-   *
-   * @param op options for this operation
-   * @return false if requested position not found
-   */
+  /// Reposition the key/value buffers based on the passed operation.
+  ///
+  /// @param op options for this operation
+  /// @return false if requested position not found
   public boolean seek(final SeekOp op) {
     if (SHOULD_CHECK) {
       requireNonNull(op);
@@ -517,11 +472,9 @@ public final class Cursor implements AutoCloseable {
     return true;
   }
 
-  /**
-   * Obtain the value.
-   *
-   * @return the value that the cursor is located at.
-   */
+  /// Obtain the value.
+  ///
+  /// @return the value that the cursor is located at.
   public MemorySegment val() {
     if (SHOULD_CHECK) {
       checkNotClosed();
@@ -529,7 +482,7 @@ public final class Cursor implements AutoCloseable {
     return Segments.out(ptrVal, txn.scope());
   }
 
-  /** Checks the Env, this cursor and its transaction are all usable, and the cursor is current. */
+  /// Checks the Env, this cursor and its transaction are all usable, and the cursor is current.
   void checkUsable() {
     env.checkNotClosed();
     checkNotClosed();
@@ -544,7 +497,7 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  /** Called as its transaction is reset: what the cursor last read is no longer readable. */
+  /// Called as its transaction is reset: what the cursor last read is no longer readable.
   void requireRenew() {
     renewRequired = true;
     kv.clearPointers();
@@ -556,29 +509,29 @@ public final class Cursor implements AutoCloseable {
     }
   }
 
-  /** Cursor was not renewed after its transaction was reset. */
+  /// Cursor was not renewed after its transaction was reset.
   public static final class RenewRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public RenewRequiredException() {
       super("Cursor must be renewed after its transaction is reset");
     }
   }
 
-  /** Cursor has already been closed. */
+  /// Cursor has already been closed.
   public static final class ClosedException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public ClosedException() {
       super("Cursor has already been closed");
     }
   }
 
-  /** Cursor stack too deep - internal error. */
+  /// Cursor stack too deep - internal error.
   public static final class FullException extends LmdbNativeException {
 
     static final int MDB_CURSOR_FULL = -30_787;
@@ -593,7 +546,7 @@ public final class Cursor implements AutoCloseable {
     return ptrCursor;
   }
 
-  /** Frees the native cursor while its read-only transaction is still allocated. */
+  /// Frees the native cursor while its read-only transaction is still allocated.
   void freeWithTxn() {
     LIB.mdb_cursor_close(ptrCursor);
     ptrCursor = 0;

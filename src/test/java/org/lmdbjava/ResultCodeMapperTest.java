@@ -49,7 +49,7 @@ import org.lmdbjava.Txn.BadException;
 import org.lmdbjava.Txn.BadReaderLockException;
 import org.lmdbjava.Txn.TxFullException;
 
-/** Test {@link ResultCodeMapper} and {@link LmdbException}. */
+/// Test [ResultCodeMapper] and [LmdbException].
 public final class ResultCodeMapperTest {
 
   private static final Set<LmdbNativeException> EXCEPTIONS = new HashSet<>();

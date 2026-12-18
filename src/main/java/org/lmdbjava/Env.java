@@ -26,6 +26,7 @@ import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
+import java.io.Serial;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.Charset;
@@ -45,32 +46,26 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * An LMDB environment, holding one or more databases ({@link Dbi}s). It supports one write
- * transaction at a time and many concurrent read transactions.
- *
- * <p><strong>Warning:</strong> LMDB's performance comes from direct memory access, which requires
- * strict adherence to the contracts of environments, databases, transactions and cursors. Misusing
- * them can crash the JVM rather than throw an exception.
- *
- * <p>By default LmdbJava checks some of these contracts, for example refusing to close an
- * environment with open transactions. These checks are a diagnostic aid, not a guarantee, and may
- * be disabled with the {@link SystemProperties#CHECKS} system property. The caller remains
- * responsible for not closing an environment while it is in use.
- */
+/// An LMDB environment, holding one or more databases ([Dbi]s). It supports one write transaction
+/// at a time and many concurrent read transactions.
+///
+/// <strong>Warning:</strong> LMDB's performance comes from direct memory access, which requires
+/// strict adherence to the contracts of environments, databases, transactions and cursors. Misusing
+/// them can crash the JVM rather than throw an exception.
+///
+/// By default, LmdbJava checks some of these contracts, for example refusing to close an
+/// environment with open transactions. These checks are a diagnostic aid, not a guarantee, and may
+/// be disabled with the [SystemProperties#CHECKS] system property. The caller remains responsible
+/// for not closing an environment while it is in use.
 public final class Env implements AutoCloseable {
 
-  /**
-   * The default {@link Charset} used to convert DB names from a byte[] to a String or to encode a
-   * String as a byte[]. Only used if not explicit {@link Charset} is provided.
-   */
+  /// The default [Charset] used to convert DB names from a byte[] to a String or to encode a String
+  /// as a byte[]. Only used if not explicit [Charset] is provided.
   public static final Charset DEFAULT_NAME_CHARSET = StandardCharsets.UTF_8;
 
-  /**
-   * Indicates whether optional checks should be applied in LmdbJava. Optional checks are only
-   * disabled in critical paths (see package-level JavaDocs). Non-critical paths have optional
-   * checks performed at all times, regardless of this property.
-   */
+  /// Indicates whether optional checks should be applied in LmdbJava. Optional checks are only
+  /// disabled in critical paths (see package-level Javadocs). Non-critical paths have optional
+  /// checks performed at all times, regardless of this property.
   static final boolean SHOULD_CHECK = SystemProperties.allChecks();
 
   private static final int MAIN_DBI = 1;
@@ -109,12 +104,10 @@ public final class Env implements AutoCloseable {
     this.envFlagSet = envFlagSet;
   }
 
-  /**
-   * Create a {@link Builder} for an {@link Env}.
-   *
-   * @return the builder (never null)
-   * @throws IllegalStateException if a {@link SystemProperties} value is retired or invalid
-   */
+  /// Create a [Builder] for an [Env].
+  ///
+  /// @return the builder (never null)
+  /// @throws IllegalStateException if a [SystemProperties] value is retired or invalid
   public static Builder builder() {
     SystemProperties.requireValid();
     return new Builder();
@@ -125,16 +118,14 @@ public final class Env implements AutoCloseable {
     comparators.put(dbi, new Callback(upcall, order));
   }
 
-  /**
-   * The order of the callback comparator LMDB uses for a database, set by an earlier {@link Dbi},
-   * or null if it has none.
-   */
+  /// The order of the callback comparator LMDB uses for a database, set by an earlier [Dbi], or
+  /// null if it has none.
   Comparator<MemorySegment> callbackOrder(final int dbi) {
     final Callback callback = comparators.get(dbi);
     return callback == null ? null : callback.order();
   }
 
-  /** The upcall LMDB was given as a database's callback comparator, or null if it has none. */
+  /// The upcall LMDB was given as a database's callback comparator, or null if it has none.
   MemorySegment callbackUpcall(final int dbi) {
     final Callback callback = comparators.get(dbi);
     return callback == null ? null : callback.upcall();
@@ -157,7 +148,7 @@ public final class Env implements AutoCloseable {
   }
 
   void addNewSlots(final long txn, final List<Integer> dbis) {
-    newSlots.computeIfAbsent(txn, t -> new ArrayList<>()).addAll(dbis);
+    newSlots.computeIfAbsent(txn, ignored -> new ArrayList<>()).addAll(dbis);
   }
 
   List<Integer> takeNewSlots(final long txn) {
@@ -168,39 +159,35 @@ public final class Env implements AutoCloseable {
     openSlots.addAll(dbis);
   }
 
-  /** LMDB has freed a named database's slot, so the next database opened may reuse it. */
+  /// LMDB has freed a named database's slot, so the next database opened may reuse it.
   void slotFreed(final int dbi) {
     openSlots.remove(dbi);
     comparators.remove(dbi);
   }
 
-  /**
-   * Close the handle.
-   *
-   * <p>Will silently return if already closed or never opened. Concurrent calls close the native
-   * environment once.
-   *
-   * <p>Before and during this call, the caller must ensure that:
-   *
-   * <ul>
-   *   <li>every {@link Txn} obtained from this environment has been closed, and when one was closed
-   *       on another thread, that close happens-before this call
-   *   <li>no other thread is using this environment or any handle derived from it, including
-   *       opening a transaction or reading with {@link Dbi#get}
-   * </ul>
-   *
-   * <p>Breaking this contract is undefined behaviour that can crash the JVM, possibly later and on
-   * another thread, rather than throw an exception. {@code mdb_env_close} unmaps the memory map, so
-   * a transaction still starting or in use on another thread reads freed memory. If an environment
-   * must be closed while readers may be active, serialise the close against them in the
-   * application, for example with a read-write lock where each reader holds the read lock for the
-   * whole of its transaction and the close holds the write lock.
-   *
-   * <p>{@link AlreadyClosedException} and {@link EnvInUseException} report some misuse when checks
-   * are enabled, but they are a diagnostic, not a guarantee.
-   *
-   * @throws EnvInUseException if checks are enabled and transactions are still open
-   */
+  /// Close the handle.
+  ///
+  /// Will silently return if already closed or never opened. Concurrent calls close the native
+  /// environment once.
+  ///
+  /// Before and during this call, the caller must ensure that:
+  ///
+  /// - every [Txn] obtained from this environment has been closed, and when one was closed on
+  ///   another thread, that close happens-before this call
+  /// - no other thread is using this environment or any handle derived from it, including opening a
+  ///   transaction or reading with [Dbi#get]
+  ///
+  /// Breaking this contract is undefined behaviour that can crash the JVM, possibly later and on
+  /// another thread, rather than throw an exception. `mdb_env_close` unmaps the memory map, so a
+  /// transaction still starting or in use on another thread reads freed memory. If an environment
+  /// must be closed while readers may be active, serialise the close against them in the
+  /// application, for example with a read-write lock where each reader holds the read lock for the
+  /// whole of its transaction and the close holds the write lock.
+  ///
+  /// [AlreadyClosedException] and [EnvInUseException] report some misuse when checks are enabled,
+  /// but they are a diagnostic, not a guarantee.
+  ///
+  /// @throws EnvInUseException if checks are enabled and transactions are still open
   @Override
   public synchronized void close() {
     if (closed) {
@@ -218,43 +205,39 @@ public final class Env implements AutoCloseable {
     return sharedScope;
   }
 
-  /**
-   * Copies an LMDB environment to the specified destination path.
-   *
-   * <p>This function may be used to make a backup of an existing environment. No lockfile is
-   * created, since it gets recreated at need.
-   *
-   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
-   * destination path must be a directory that exists but contains no files.
-   *
-   * <p>Note: This call can trigger significant file size growth if run in parallel with write
-   * transactions, because it employs a read-only transaction. See long-lived transactions under
-   * "Caveats" in the LMDB native documentation.
-   *
-   * @param path writable destination path as described above
-   */
+  /// Copies an LMDB environment to the specified destination path.
+  ///
+  /// This function may be used to make a backup of an existing environment. No lockfile is created,
+  /// since it gets recreated at need.
+  ///
+  /// If this environment was created using [EnvFlags#MDB_NOSUBDIR], the destination path must not
+  /// exist, but it must be possible to create a file at the provided path. Otherwise, the
+  /// destination path must be a directory that exists but contains no files.
+  ///
+  /// Note: This call can trigger significant file size growth if run in parallel with write
+  /// transactions, because it employs a read-only transaction. See long-lived transactions under
+  /// "Caveats" in the LMDB native documentation.
+  ///
+  /// @param path writable destination path as described above
   public void copy(final Path path) {
     copy(path, CopyFlagSet.empty());
   }
 
-  /**
-   * Copies an LMDB environment to the specified destination path.
-   *
-   * <p>This function may be used to make a backup of an existing environment. No lockfile is
-   * created, since it gets recreated at need.
-   *
-   * <p>If this environment was created using {@link EnvFlags#MDB_NOSUBDIR}, the destination path
-   * must not exist, but it must be possible to create a file at the provided path. Otherwise the
-   * destination path must be a directory that exists but contains no files.
-   *
-   * <p>Note: This call can trigger significant file size growth if run in parallel with write
-   * transactions, because it employs a read-only transaction. See long-lived transactions under
-   * "Caveats" in the LMDB native documentation.
-   *
-   * @param path writable destination path as described above
-   * @param flags special options for this copy
-   */
+  /// Copies an LMDB environment to the specified destination path.
+  ///
+  /// This function may be used to make a backup of an existing environment. No lockfile is created,
+  /// since it gets recreated at need.
+  ///
+  /// If this environment was created using [EnvFlags#MDB_NOSUBDIR], the destination path must not
+  /// exist, but it must be possible to create a file at the provided path. Otherwise, the
+  /// destination path must be a directory that exists but contains no files.
+  ///
+  /// Note: This call can trigger significant file size growth if run in parallel with write
+  /// transactions, because it employs a read-only transaction. See long-lived transactions under
+  /// "Caveats" in the LMDB native documentation.
+  ///
+  /// @param path writable destination path as described above
+  /// @param flags special options for this copy
   public void copy(final Path path, final CopyFlagSet flags) {
     checkNotClosed();
     requireNonNull(path);
@@ -266,17 +249,15 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Obtain the DBI names.
-   *
-   * <p>This method is only compatible with {@link Env}s that use named databases. If an unnamed
-   * {@link Dbi} is being used to store data, this method will attempt to return all such keys from
-   * the unnamed database.
-   *
-   * <p>This method must not be called from concurrent threads.
-   *
-   * @return a list of DBI names (never null)
-   */
+  /// Obtain the DBI names.
+  ///
+  /// This method is only compatible with [Env]s that use named databases. If an unnamed [Dbi] is
+  /// being used to store data, this method will attempt to return all such keys from the unnamed
+  /// database.
+  ///
+  /// This method must not be called from concurrent threads.
+  ///
+  /// @return a list of DBI names (never null)
   public List<byte[]> dbiNames() {
     final List<byte[]> result = new ArrayList<>();
     // The unnamed DB is special so the names of the named DBs are held as keys in it.
@@ -303,18 +284,16 @@ public final class Env implements AutoCloseable {
     return NAMES_END_WITH_NUL && last >= 0 && name[last] == 0 ? Arrays.copyOf(name, last) : name;
   }
 
-  /**
-   * Obtain the DBI names.
-   *
-   * <p>This method is only compatible with {@link Env}s that use named databases. If an unnamed
-   * {@link Dbi} is being used to store data, this method will attempt to return all such keys from
-   * the unnamed database.
-   *
-   * <p>This method must not be called from concurrent threads.
-   *
-   * @param charset the {@link Charset} used to decode the names
-   * @return a list of DBI names (never null)
-   */
+  /// Obtain the DBI names.
+  ///
+  /// This method is only compatible with [Env]s that use named databases. If an unnamed [Dbi] is
+  /// being used to store data, this method will attempt to return all such keys from the unnamed
+  /// database.
+  ///
+  /// This method must not be called from concurrent threads.
+  ///
+  /// @param charset the [Charset] used to decode the names
+  /// @return a list of DBI names (never null)
   public List<String> dbiNames(final Charset charset) {
     final List<byte[]> dbiNames = dbiNames();
     return dbiNames.stream()
@@ -322,17 +301,15 @@ public final class Env implements AutoCloseable {
         .collect(Collectors.toList());
   }
 
-  /**
-   * Set the size of the data memory map.
-   *
-   * <p>LMDB requires that no transaction is open in this process, as the map may move and leave
-   * their keys and values pointing at memory that is no longer mapped. With checks enabled, this
-   * method refuses while any is open. With checks disabled, nothing stops the call, and reading a
-   * key or value that an open transaction returned may then crash the JVM.
-   *
-   * @param mapSize the new size, in bytes
-   * @throws EnvInUseException if checks are enabled and transactions are still open
-   */
+  /// Set the size of the data memory map.
+  ///
+  /// LMDB requires that no transaction is open in this process, as the map may move and leave their
+  /// keys and values pointing at memory that is no longer mapped. With checks enabled, this method
+  /// refuses while any is open. With checks disabled, nothing stops the call, and reading a key or
+  /// value that an open transaction returned may then crash the JVM.
+  ///
+  /// @param mapSize the new size, in bytes
+  /// @throws EnvInUseException if checks are enabled and transactions are still open
   public void setMapSize(final long mapSize) {
     checkNotClosed();
     if (SHOULD_CHECK) {
@@ -357,32 +334,26 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Set the size of the data memory map. No transaction may be open in this process, as for {@link
-   * #setMapSize(long)}.
-   *
-   * @param mapSize new map size in the units of byteUnit.
-   * @param byteUnit The unit that mapSize is in.
-   */
+  /// Set the size of the data memory map. No transaction may be open in this process, as for
+  /// [#setMapSize(long)].
+  ///
+  /// @param mapSize new map size in the units of byteUnit.
+  /// @param byteUnit The unit that mapSize is in.
   public void setMapSize(final long mapSize, final ByteUnit byteUnit) {
     requireNonNull(byteUnit);
     setMapSize(byteUnit.toBytes(mapSize));
   }
 
-  /**
-   * Get the maximum size of keys and MDB_DUPSORT data we can write.
-   *
-   * @return the maximum size of keys.
-   */
+  /// Get the maximum size of keys and [DbiFlags#MDB_DUPSORT] data we can write.
+  ///
+  /// @return the maximum size of keys.
   public int maxKeySize() {
     return maxKeySize;
   }
 
-  /**
-   * Return information about this environment.
-   *
-   * @return an immutable information object.
-   */
+  /// Return information about this environment.
+  ///
+  /// @return an immutable information object.
   public EnvInfo info() {
     checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
@@ -398,41 +369,33 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Indicates whether this environment has been closed.
-   *
-   * @return true if closed
-   */
+  /// Indicates whether this environment has been closed.
+  ///
+  /// @return true if closed
   public boolean isClosed() {
     return closed;
   }
 
-  /**
-   * Indicates if this environment was opened with {@link EnvFlags#MDB_RDONLY_ENV}.
-   *
-   * @return true if read-only
-   */
+  /// Indicates if this environment was opened with [EnvFlags#MDB_RDONLY_ENV].
+  ///
+  /// @return true if read-only
   public boolean isReadOnly() {
     return readOnly;
   }
 
-  /**
-   * Returns a builder for creating and opening a {@link Dbi} instance in this {@link Env}.
-   *
-   * <p>The flag {@link DbiFlags#MDB_CREATE} needs to be set on the builder if you need to create a
-   * new database before opening it.
-   *
-   * @return A new builder instance for creating/opening a {@link Dbi}.
-   */
+  /// Returns a builder for creating and opening a [Dbi] instance in this [Env].
+  ///
+  /// The flag [DbiFlags#MDB_CREATE] needs to be set on the builder if you need to create a new
+  /// database before opening it.
+  ///
+  /// @return A new builder instance for creating/opening a [Dbi].
   public DbiBuilder dbiBuilder() {
     return new DbiBuilder(this, readOnly);
   }
 
-  /**
-   * Return statistics about this environment.
-   *
-   * @return an immutable statistics object.
-   */
+  /// Return statistics about this environment.
+  ///
+  /// @return an immutable statistics object.
   public Stat stat() {
     checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
@@ -442,82 +405,70 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Flushes the data buffers to disk.
-   *
-   * @param force force a synchronous flush (otherwise if the environment has the MDB_NOSYNC flag
-   *     set the flushes will be omitted, and with MDB_MAPASYNC they will be asynchronous)
-   */
+  /// Flushes the data buffers to disk.
+  ///
+  /// @param force force a synchronous flush (otherwise if the environment has the
+  ///   [EnvFlags#MDB_NOSYNC] flag set the flushes will be omitted, and with [EnvFlags#MDB_MAPASYNC]
+  ///   they will be asynchronous)
   public void sync(final boolean force) {
     checkNotClosed();
     final int f = force ? 1 : 0;
     checkRc(LIB.mdb_env_sync(ptr, f));
   }
 
-  /**
-   * Obtain a read-write transaction with the requested parent.
-   *
-   * <p>A parent must be ready. LMDB frees a committed or aborted transaction, and the next
-   * transaction may reuse its memory, so a child begun on it would be nested in that unrelated
-   * transaction.
-   *
-   * @param parent parent transaction (may be null if no parent)
-   * @return a transaction (never null)
-   * @throws Txn.NotReadyException if the parent has been committed or aborted
-   */
+  /// Obtain a read-write transaction with the requested parent.
+  ///
+  /// A parent must be ready. LMDB frees a committed or aborted transaction, and the next
+  /// transaction may reuse its memory, so a child begun on it would be nested in that unrelated
+  /// transaction.
+  ///
+  /// @param parent parent transaction (it may be null if no parent)
+  /// @return a transaction (never null)
+  /// @throws Txn.NotReadyException if the parent has been committed or aborted
   public Txn txn(final Txn parent) {
     checkNotClosed();
     return new Txn(this, parent, TxnFlagSet.empty());
   }
 
-  /**
-   * Obtain a transaction with the requested parent and flags.
-   *
-   * <p>A parent must be ready. LMDB frees a committed or aborted transaction, and the next
-   * transaction may reuse its memory, so a child begun on it would be nested in that unrelated
-   * transaction.
-   *
-   * @param parent parent transaction (may be null if no parent)
-   * @param flags applicable flags, may be null for none. If the set of flags is used frequently it
-   *     is recommended to hold a static instance of the {@link TxnFlagSet} for re-use.
-   * @return a transaction (never null)
-   * @throws Txn.NotReadyException if the parent has been committed or aborted
-   */
+  /// Obtain a transaction with the requested parent and flags.
+  ///
+  /// A parent must be ready. LMDB frees a committed or aborted transaction, and the next
+  /// transaction may reuse its memory, so a child begun on it would be nested in that unrelated
+  /// transaction.
+  ///
+  /// @param parent parent transaction (it may be null if no parent)
+  /// @param flags applicable flags, may be null for none. If the set of flags is used frequently it
+  ///   is recommended to hold a static instance of the [TxnFlagSet] for re-use.
+  /// @return a transaction (never null)
+  /// @throws Txn.NotReadyException if the parent has been committed or aborted
   public Txn txn(final Txn parent, final TxnFlagSet flags) {
     checkNotClosed();
     return new Txn(this, parent, flags != null ? flags : TxnFlagSet.empty());
   }
 
-  /**
-   * Obtain a read-only transaction.
-   *
-   * @return a read-only transaction
-   */
+  /// Obtain a read-only transaction.
+  ///
+  /// @return a read-only transaction
   public Txn txnRead() {
     checkNotClosed();
     return new Txn(this, null, TxnFlags.MDB_RDONLY_TXN);
   }
 
-  /**
-   * Obtain a read-write transaction.
-   *
-   * @return a read-write transaction
-   */
+  /// Obtain a read-write transaction.
+  ///
+  /// @return a read-write transaction
   public Txn txnWrite() {
     checkNotClosed();
     return new Txn(this, null, TxnFlagSet.empty());
   }
 
-  /**
-   * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
-   * throws.
-   *
-   * <p>Segments obtained from the transaction, such as the value returned by {@link Dbi#get(Txn,
-   * MemorySegment)}, point into LMDB-owned memory that is only valid until the transaction closes,
-   * so copy any data needed afterwards inside {@code work}.
-   *
-   * @param work the work to run (not null)
-   */
+  /// Runs `work` in a new read-only transaction, which is closed when `work` returns or throws.
+  ///
+  /// Segments obtained from the transaction, such as the value returned by [Dbi#get(Txn,
+  /// MemorySegment)], point into LMDB-owned memory that is only valid until the transaction closes,
+  /// so copy any data needed afterwards inside `work`.
+  ///
+  /// @param work the work to run (not null)
   public void read(final Consumer<Txn> work) {
     requireNonNull(work);
     try (Txn txn = txnRead()) {
@@ -525,18 +476,16 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Runs {@code work} in a new read-only transaction, which is closed when {@code work} returns or
-   * throws, and returns its result.
-   *
-   * <p>The result must not be, or contain, a buffer obtained from the transaction, such as the
-   * value returned by {@link Dbi#get(Txn, MemorySegment)}: that memory is only valid until the
-   * transaction closes, which happens before this method returns. Return a copy instead.
-   *
-   * @param work the work to run (not null)
-   * @param <R> result type
-   * @return the result of {@code work}
-   */
+  /// Runs `work` in a new read-only transaction, which is closed when `work` returns or throws, and
+  /// returns its result.
+  ///
+  /// The result must not be, or contain, a buffer obtained from the transaction, such as the value
+  /// returned by [Dbi#get(Txn, MemorySegment)]: that memory is only valid until the transaction
+  /// closes, which happens before this method returns. Return a copy instead.
+  ///
+  /// @param work the work to run (not null)
+  /// @param <R> result type
+  /// @return the result of `work`
   public <R> R readValue(final Function<Txn, R> work) {
     requireNonNull(work);
     try (Txn txn = txnRead()) {
@@ -544,15 +493,13 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Runs {@code work} in a new read-write transaction, then commits it.
-   *
-   * <p>If {@code work} throws, the transaction is aborted and the exception propagates, so throwing
-   * is the way to discard the writes. If {@code work} commits or aborts the transaction itself, it
-   * is not committed again.
-   *
-   * @param work the work to run (not null)
-   */
+  /// Runs `work` in a new read-write transaction, then commits it.
+  ///
+  /// If `work` throws, the transaction is aborted and the exception propagates, so throwing is the
+  /// way to discard the writes. If `work` commits or aborts the transaction itself, it is not
+  /// committed again.
+  ///
+  /// @param work the work to run (not null)
   public void write(final Consumer<Txn> work) {
     requireNonNull(work);
     try (Txn txn = txnWrite()) {
@@ -561,19 +508,16 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /**
-   * Runs {@code work} in a new read-write transaction, commits it and returns the result of {@code
-   * work}.
-   *
-   * <p>If {@code work} throws, the transaction is aborted and the exception propagates, so throwing
-   * is the way to discard the writes. If {@code work} commits or aborts the transaction itself, it
-   * is not committed again. As with {@link #readValue(Function)}, the result must not be, or
-   * contain, a buffer obtained from the transaction.
-   *
-   * @param work the work to run (not null)
-   * @param <R> result type
-   * @return the result of {@code work}
-   */
+  /// Runs `work` in a new read-write transaction, commits it and returns the result of `work`.
+  ///
+  /// If `work` throws, the transaction is aborted and the exception propagates, so throwing is the
+  /// way to discard the writes. If `work` commits or aborts the transaction itself, it is not
+  /// committed again. As with [#readValue(Function)], the result must not be, or contain, a buffer
+  /// obtained from the transaction.
+  ///
+  /// @param work the work to run (not null)
+  /// @param <R> result type
+  /// @return the result of `work`
   public <R> R writeValue(final Function<Txn, R> work) {
     requireNonNull(work);
     try (Txn txn = txnWrite()) {
@@ -619,18 +563,17 @@ public final class Env implements AutoCloseable {
   private void validatePath(final Path path) {
     if (noSubDir) {
       if (Files.exists(path)) {
-        throw new InvalidCopyDestinationException("Path must not exist for MDB_NOSUBDIR");
+        throw new InvalidCopyDestinationException(
+            "Path must not exist for " + EnvFlags.MDB_NOSUBDIR.name());
       }
       return;
     }
     validateDirectoryEmpty(path);
   }
 
-  /**
-   * Check for stale entries in the reader lock table, and clear them.
-   *
-   * @return the number of stale entries cleared
-   */
+  /// Check for stale entries in the reader lock table, and clear them.
+  ///
+  /// @return the number of stale entries cleared
   public int readerCheck() {
     checkNotClosed();
     try (Arena arena = Arena.ofConfined()) {
@@ -640,7 +583,7 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /** For testing use. */
+  /// For testing use.
   EnvFlagSet getEnvFlagSet() {
     return envFlagSet;
   }
@@ -663,60 +606,56 @@ public final class Env implements AutoCloseable {
         + '}';
   }
 
-  /**
-   * The environment cannot close while its transactions are open.
-   *
-   * <p>Thrown only when checks are enabled. A transaction closed on another thread counts as open
-   * until that close happens-before {@link Env#close()}, for example through {@link Thread#join()}
-   * or {@link java.util.concurrent.ExecutorService#awaitTermination}.
-   */
+  /// The environment cannot close while its transactions are open.
+  ///
+  /// Thrown only when checks are enabled. A transaction closed on another thread counts as open
+  /// until that close happens-before [Env#close()], for example through [Thread#join()] or
+  /// [java.util.concurrent.ExecutorService#awaitTermination].
   public static final class EnvInUseException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * Creates a new instance.
-     *
-     * @param open number of open transactions
-     */
+    /// Creates a new instance.
+    ///
+    /// @param open number of open transactions
     public EnvInUseException(final long open) {
       super("Environment has " + open + " open transactions");
     }
   }
 
-  /**
-   * Object has already been closed and the operation is therefore prohibited.
-   *
-   * <p>Detection is best-effort: it is not reliable when another thread closes the {@link Env}, and
-   * does not occur when checks are disabled.
-   */
+  /// Object has already been closed and the operation is therefore prohibited.
+  ///
+  /// Detection is best-effort: it is not reliable when another thread closes the [Env], and does
+  /// not occur when checks are disabled.
   public static final class AlreadyClosedException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public AlreadyClosedException() {
       super("Environment has already been closed");
     }
   }
 
-  /** Object has already been opened and the operation is therefore prohibited. */
+  /// Object has already been opened and the operation is therefore prohibited.
   public static final class AlreadyOpenException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public AlreadyOpenException() {
       super("Environment has already been opened");
     }
   }
 
-  /** Builder for configuring and opening Env. */
+  /// Builder for configuring and opening Env.
   public static final class Builder {
 
     static final int MAX_READERS_DEFAULT = 126;
     static final long MAP_SIZE_DEFAULT = ByteUnit.MEBIBYTES.toBytes(1);
-    static final int POSIX_MODE_DEFAULT = 0664;
+
+    @SuppressWarnings("OctalInteger")
+    static final int POSIX_MODE_DEFAULT = 0_664;
 
     private long mapSize = MAP_SIZE_DEFAULT;
     private int maxDbs = 1;
@@ -728,12 +667,10 @@ public final class Env implements AutoCloseable {
 
     Builder() {}
 
-    /**
-     * Opens the environment.
-     *
-     * @param path file system destination
-     * @return an environment ready for use
-     */
+    /// Opens the environment.
+    ///
+    /// @param path file system destination
+    /// @return an environment ready for use
     public Env open(final Path path) {
       requireNonNull(path);
       if (opened) {
@@ -766,12 +703,10 @@ public final class Env implements AutoCloseable {
       }
     }
 
-    /**
-     * Sets the map size in bytes.
-     *
-     * @param mapSize new limit in bytes
-     * @return the builder
-     */
+    /// Sets the map size in bytes.
+    ///
+    /// @param mapSize new limit in bytes
+    /// @return the builder
     public Builder mapSize(final long mapSize) {
       if (opened) {
         throw new AlreadyOpenException();
@@ -783,13 +718,11 @@ public final class Env implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Sets the map size in the supplied unit.
-     *
-     * @param mapSize new map size in the units of byteUnit.
-     * @param byteUnit The unit that mapSize is in.
-     * @return the builder
-     */
+    /// Sets the map size in the supplied unit.
+    ///
+    /// @param mapSize new map size in the units of byteUnit.
+    /// @param byteUnit The unit that mapSize is in.
+    /// @return the builder
     public Builder mapSize(final long mapSize, final ByteUnit byteUnit) {
       requireNonNull(byteUnit);
       if (mapSize < 0) {
@@ -798,12 +731,10 @@ public final class Env implements AutoCloseable {
       return mapSize(byteUnit.toBytes(mapSize));
     }
 
-    /**
-     * Sets the maximum number of databases (ie {@link Dbi}s) permitted.
-     *
-     * @param dbs new limit
-     * @return the builder
-     */
+    /// Sets the maximum number of databases (ie [Dbi]s) permitted.
+    ///
+    /// @param dbs new limit
+    /// @return the builder
     public Builder maxDbs(final int dbs) {
       if (opened) {
         throw new AlreadyOpenException();
@@ -812,12 +743,10 @@ public final class Env implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Sets the maximum number of readers permitted.
-     *
-     * @param readers new limit
-     * @return the builder
-     */
+    /// Sets the maximum number of readers permitted.
+    ///
+    /// @param readers new limit
+    /// @return the builder
     public Builder maxReaders(final int readers) {
       if (opened) {
         throw new AlreadyOpenException();
@@ -826,13 +755,11 @@ public final class Env implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Sets the Unix file permissions to use on created files and semaphores, e.g. {@code 0664}. If
-     * this method is not called, the default of {@code 0664} will be used.
-     *
-     * @param mode Unix permissions to set on created files and semaphores
-     * @return the builder
-     */
+    /// Sets the Unix file permissions to use on created files and semaphores, e.g. `0664`. If this
+    /// method is not called, the default of `0664` will be used.
+    ///
+    /// @param mode Unix permissions to set on created files and semaphores
+    /// @return the builder
     public Builder filePermissions(final int mode) {
       if (opened) {
         throw new AlreadyOpenException();
@@ -841,13 +768,11 @@ public final class Env implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Sets all the flags used to open this {@link Env}.
-     *
-     * @param envFlags The flags to use. Clears any existing flags. A null value results in no flags
-     *     being set.
-     * @return this builder instance.
-     */
+    /// Sets all the flags used to open this [Env].
+    ///
+    /// @param envFlags The flags to use. Clears any existing flags. A null value results in no
+    ///   flags being set.
+    /// @return this builder instance.
     public Builder flags(final EnvFlags... envFlags) {
       flagSetBuilder.clear();
       if (envFlags != null) {
@@ -856,13 +781,11 @@ public final class Env implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Sets the flags used to open this {@link Env}, replacing any set before. Flags chosen
-     * conditionally can be collected and passed as {@link EnvFlagSet#of(java.util.Collection)}.
-     *
-     * @param envFlagSet the flags to use. A null value clears them.
-     * @return this builder instance.
-     */
+    /// Sets the flags used to open this [Env], replacing any set before. Flags chosen conditionally
+    /// can be collected and passed as [EnvFlagSet#of(java.util.Collection)].
+    ///
+    /// @param envFlagSet the flags to use. A null value clears them.
+    /// @return this builder instance.
     public Builder flags(final EnvFlagSet envFlagSet) {
       flagSetBuilder.clear();
       if (envFlagSet != null) {
@@ -872,65 +795,63 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /** File is not a valid LMDB file. */
+  /// File is not a valid LMDB file.
   public static final class FileInvalidException extends LmdbNativeException {
 
     static final int MDB_INVALID = -30_793;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     FileInvalidException() {
       super(MDB_INVALID, "File is not a valid LMDB file");
     }
   }
 
-  /** The specified copy destination is invalid. */
+  /// The specified copy destination is invalid.
   public static final class InvalidCopyDestinationException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
-    /**
-     * Creates a new instance.
-     *
-     * @param message the reason
-     */
+    /// Creates a new instance.
+    ///
+    /// @param message the reason
     public InvalidCopyDestinationException(final String message) {
       super(message);
     }
   }
 
-  /** Environment mapsize reached. */
+  /// Environment mapsize reached.
   public static final class MapFullException extends LmdbNativeException {
 
     static final int MDB_MAP_FULL = -30_792;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     MapFullException() {
       super(MDB_MAP_FULL, "Environment mapsize reached");
     }
   }
 
-  /** Environment maxreaders reached. */
+  /// Environment maxreaders reached.
   public static final class ReadersFullException extends LmdbNativeException {
 
     static final int MDB_READERS_FULL = -30_790;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     ReadersFullException() {
       super(MDB_READERS_FULL, "Environment maxreaders reached");
     }
   }
 
-  /** Environment version mismatch. */
+  /// Environment version mismatch.
   public static final class VersionMismatchException extends LmdbNativeException {
 
     static final int MDB_VERSION_MISMATCH = -30_794;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     VersionMismatchException() {
       super(MDB_VERSION_MISMATCH, "Environment version mismatch");
     }
   }
 
-  /** A callback comparator's upcall, kept reachable while LMDB may call it, and its order. */
+  /// A callback comparator's upcall, kept reachable while LMDB may call it, and its order.
   private record Callback(MemorySegment upcall, Comparator<MemorySegment> order) {}
 }

@@ -22,7 +22,7 @@ import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 import java.io.File;
 import org.junit.jupiter.api.Test;
 
-/** Test {@link Library}. */
+/// Test [Library].
 public final class LibraryTest {
 
   @Test

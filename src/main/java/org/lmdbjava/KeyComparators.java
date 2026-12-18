@@ -25,7 +25,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.Comparator;
 
-/** {@link Comparator}s that match the orders LMDB stores keys in. */
+/// [Comparator]s that match the orders LMDB stores keys in.
 public final class KeyComparators {
 
   private static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
@@ -42,23 +42,19 @@ public final class KeyComparators {
     return comparator == LEXICOGRAPHIC;
   }
 
-  /**
-   * Compares keys as unsigned bytes, as LMDB does by default.
-   *
-   * @param o1 left operand (required)
-   * @param o2 right operand (required)
-   * @return as specified by {@link Comparable} interface
-   */
+  /// Compares keys as unsigned bytes, as LMDB does by default.
+  ///
+  /// @param o1 left operand (required)
+  /// @param o2 right operand (required)
+  /// @return as specified by [Comparable] interface
   public static int compareLexicographically(final MemorySegment o1, final MemorySegment o2) {
     requireNonNull(o1);
     requireNonNull(o2);
     return compareLexicographically(o1, 0, o1.byteSize(), o2);
   }
 
-  /**
-   * As {@link #compareLexicographically(MemorySegment, MemorySegment)}, with the first key given as
-   * {@code size} bytes of {@code s1} from {@code offset}, so a key can be compared where it lies.
-   */
+  /// As [#compareLexicographically(MemorySegment, MemorySegment)], with the first key given as
+  /// `size` bytes of `s1` from `offset`, so a key can be compared where it lies.
   static int compareLexicographically(
       final MemorySegment s1, final long offset, final long size, final MemorySegment o2) {
     final long length = Math.min(size, o2.byteSize());
@@ -82,14 +78,12 @@ public final class KeyComparators {
     return Long.compare(size, o2.byteSize());
   }
 
-  /**
-   * Compares 4 or 8 byte unsigned integer keys in native byte order, as used by {@link
-   * DbiFlags#MDB_INTEGERKEY}.
-   *
-   * @param o1 left operand (required)
-   * @param o2 right operand (required)
-   * @return as specified by {@link Comparable} interface
-   */
+  /// Compares 4 or 8 byte unsigned integer keys in native byte order, as used by
+  /// [DbiFlags#MDB_INTEGERKEY].
+  ///
+  /// @param o1 left operand (required)
+  /// @param o2 right operand (required)
+  /// @return as specified by [Comparable] interface
   public static int compareAsIntegerKeys(final MemorySegment o1, final MemorySegment o2) {
     requireNonNull(o1);
     requireNonNull(o2);
@@ -107,14 +101,12 @@ public final class KeyComparators {
     return compareLexicographically(o1, o2);
   }
 
-  /**
-   * The comparator for a database with the given flags.
-   *
-   * @param dbiFlagSet the database's flags
-   * @return a comparator matching LMDB's order
-   * @throws IllegalArgumentException if {@link DbiFlags#MDB_REVERSEKEY} is set, as there is no Java
-   *     comparator for its order
-   */
+  /// The comparator for a database with the given flags.
+  ///
+  /// @param dbiFlagSet the database's flags
+  /// @return a comparator matching LMDB's order
+  /// @throws IllegalArgumentException if [DbiFlags#MDB_REVERSEKEY] is set, as there is no Java
+  ///   comparator for its order
   public static Comparator<MemorySegment> forFlags(final DbiFlagSet dbiFlagSet) {
     if (dbiFlagSet.isSet(DbiFlags.MDB_REVERSEKEY)) {
       throw new IllegalArgumentException("No Java comparator for " + DbiFlags.MDB_REVERSEKEY);
@@ -122,11 +114,9 @@ public final class KeyComparators {
     return dbiFlagSet.isSet(DbiFlags.MDB_INTEGERKEY) ? INTEGER_KEYS : LEXICOGRAPHIC;
   }
 
-  /**
-   * The comparator for LMDB's default key order.
-   *
-   * @return a comparator matching LMDB's default order
-   */
+  /// The comparator for LMDB's default key order.
+  ///
+  /// @return a comparator matching LMDB's default order
   public static Comparator<MemorySegment> lexicographic() {
     return LEXICOGRAPHIC;
   }

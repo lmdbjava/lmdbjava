@@ -23,7 +23,7 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
-/** Moves {@link MemorySegment}s in and out of LMDB's {@code MDB_val} structures. */
+/// Moves [MemorySegment]s in and out of LMDB's `MDB_val` structures.
 final class Segments {
 
   static final int MDB_VAL_STRUCT_SIZE = 2 * Long.BYTES;
@@ -40,12 +40,10 @@ final class Segments {
 
   private Segments() {}
 
-  /**
-   * Points an {@code MDB_val} at a native segment.
-   *
-   * @param segment the key or value, which must be native
-   * @param val the {@code MDB_val}
-   */
+  /// Points an `MDB_val` at a native segment.
+  ///
+  /// @param segment the key or value, which must be native
+  /// @param val the `MDB_val`
   static void point(final MemorySegment segment, final MemorySegment val) {
     // Unaligned access to the aligned MDB_val skips an alignment check, which keeps Dbi.get small
     // enough for C2 to inline. Bounds are still checked.
@@ -53,14 +51,12 @@ final class Segments {
     val.set(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA, segment.address());
   }
 
-  /**
-   * Copies a segment into a scratch buffer and points an {@code MDB_val} at the copy.
-   *
-   * @param segment the key or value
-   * @param val the {@code MDB_val}
-   * @param scratch the buffer to copy into if large enough, or {@link MemorySegment#NULL}
-   * @return the scratch buffer, replaced by a larger one if needed
-   */
+  /// Copies a segment into a scratch buffer and points an `MDB_val` at the copy.
+  ///
+  /// @param segment the key or value
+  /// @param val the `MDB_val`
+  /// @param scratch the buffer to copy into if large enough, or [MemorySegment#NULL]
+  /// @return the scratch buffer, replaced by a larger one if needed
   static MemorySegment copyIn(
       final MemorySegment segment, final MemorySegment val, final MemorySegment scratch) {
     final long size = segment.byteSize();
@@ -74,13 +70,11 @@ final class Segments {
     return target;
   }
 
-  /**
-   * Whether a native segment starts inside a scratch buffer, as one an earlier call returned can.
-   *
-   * @param segment a native segment
-   * @param scratch the scratch buffer, or {@link MemorySegment#NULL}
-   * @return true if writing the scratch buffer would change the segment
-   */
+  /// Whether a native segment starts inside a scratch buffer, as one an earlier call returned can.
+  ///
+  /// @param segment a native segment
+  /// @param scratch the scratch buffer, or [MemorySegment#NULL]
+  /// @return true if writing the scratch buffer would change the segment
   static boolean startsIn(final MemorySegment segment, final MemorySegment scratch) {
     final long offset = segment.address() - scratch.address();
     return offset >= 0 && offset < scratch.byteSize();
@@ -91,30 +85,26 @@ final class Segments {
     val.set(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA, 0);
   }
 
-  /**
-   * The segment an {@code MDB_val} points at, read-only and not tied to a transaction, for the keys
-   * LMDB passes to a callback comparator.
-   *
-   * @param val the {@code MDB_val}
-   * @return the segment
-   */
+  /// The segment an `MDB_val` points at, read-only and not tied to a transaction, for the keys LMDB
+  /// passes to a callback comparator.
+  ///
+  /// @param val the `MDB_val`
+  /// @return the segment
   static MemorySegment out(final MemorySegment val) {
     return out(val, null);
   }
 
-  /**
-   * The segment an {@code MDB_val} points at, valid until the scope closes.
-   *
-   * @param val the {@code MDB_val}
-   * @param scope the owning transaction's arena, or null for an unchecked segment
-   * @return the segment
-   */
+  /// The segment an `MDB_val` points at, valid until the scope closes.
+  ///
+  /// @param val the `MDB_val`
+  /// @param scope the owning transaction's arena, or null for an unchecked segment
+  /// @return the segment
   static MemorySegment out(final MemorySegment val, final Arena scope) {
     // LMDB maps the file read-only unless MDB_WRITEMAP is set, so a write would crash the JVM
     return writable(val, scope).asReadOnly();
   }
 
-  /** As {@link #out(MemorySegment, Arena)}, but writable, for space LMDB has reserved. */
+  /// As [#out(MemorySegment, Arena)], but writable, for space LMDB has reserved.
   static long copyOut(final MemorySegment val, final MemorySegment into) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
@@ -135,27 +125,22 @@ final class Segments {
         : segment.reinterpret(size);
   }
 
-  /**
-   * Compares the key an {@code MDB_val} points at with another, as unsigned bytes, where LMDB holds
-   * it.
-   *
-   * @param val the {@code MDB_val}
-   * @param other the key to compare with
-   * @return as specified by {@link java.util.Comparator#compare}
-   */
+  /// Compares the key an `MDB_val` points at with another, as unsigned bytes, where LMDB holds it.
+  ///
+  /// @param val the `MDB_val`
+  /// @param other the key to compare with
+  /// @return as specified by [java.util.Comparator#compare]
   static int compareInPlace(final MemorySegment val, final MemorySegment other) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     return KeyComparators.compareLexicographically(ALL, address, size, other);
   }
 
-  /**
-   * Whether the key an {@code MDB_val} points at starts with a prefix, read where LMDB holds it.
-   *
-   * @param val the {@code MDB_val}
-   * @param prefix the prefix
-   * @return true if the key starts with the prefix
-   */
+  /// Whether the key an `MDB_val` points at starts with a prefix, read where LMDB holds it.
+  ///
+  /// @param val the `MDB_val`
+  /// @param prefix the prefix
+  /// @return true if the key starts with the prefix
   static boolean startsWithInPlace(final MemorySegment val, final MemorySegment prefix) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
@@ -170,12 +155,10 @@ final class Segments {
         && MemorySegment.mismatch(key, 0, length, prefix, 0, length) == -1;
   }
 
-  /**
-   * The smallest key greater than every key with the given prefix, or null if there is none.
-   *
-   * @param prefix the prefix
-   * @return a new heap segment, or null when the prefix is empty or every byte is 0xFF
-   */
+  /// The smallest key greater than every key with the given prefix, or null if there is none.
+  ///
+  /// @param prefix the prefix
+  /// @return a new heap segment, or null when the prefix is empty or every byte is 0xFF
   static MemorySegment prefixSuccessor(final MemorySegment prefix) {
     for (long i = prefix.byteSize() - 1; i >= 0; i--) {
       final byte b = prefix.get(JAVA_BYTE, i);

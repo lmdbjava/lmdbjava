@@ -42,7 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Test {@link Cursor} with native and heap segments. */
+/// Test [Cursor] with native and heap segments.
 public final class CursorParamTest {
 
   static Stream<Arguments> segments() {

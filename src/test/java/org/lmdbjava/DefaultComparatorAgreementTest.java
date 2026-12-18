@@ -39,11 +39,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Tests that the comparators {@link DbiBuilder.Stage2#defaultComparator()} gives agree in sign with
- * LMDB's own comparison, {@code mdb_cmp}, on random keys, as does the in-place comparison {@link
- * CursorIterable} uses for the default order. Range ends rely on it.
- */
+/// Tests that the comparators [DbiBuilder.Stage2#defaultComparator()] gives agree in sign with
+/// LMDB's own comparison, `mdb_cmp`, on random keys, as does the in-place comparison
+/// [CursorIterable] uses for the default order. Range ends rely on it.
 final class DefaultComparatorAgreementTest {
 
   private static final int PAIRS = 20_000;
@@ -130,7 +128,7 @@ final class DefaultComparatorAgreementTest {
     return HexFormat.of().formatHex(segment.toArray(JAVA_BYTE));
   }
 
-  /** Zero to twelve bytes, from a small alphabet so keys often share prefixes. */
+  /// Zero to twelve bytes, from a small alphabet so keys often share prefixes.
   private MemorySegment bytesKey(final Random r) {
     final byte[] alphabet = {0x00, 0x01, 0x7F, (byte) 0x80, (byte) 0xFE, (byte) 0xFF};
     final int length = r.nextInt(13);
@@ -141,7 +139,7 @@ final class DefaultComparatorAgreementTest {
     return key;
   }
 
-  /** A native order int, or a long, of any sign. */
+  /// A native order int, or a long, of any sign.
   private MemorySegment intKey(final Random r, final boolean isLong) {
     final MemorySegment key = arena.allocate(isLong ? Long.BYTES : Integer.BYTES);
     if (isLong) {

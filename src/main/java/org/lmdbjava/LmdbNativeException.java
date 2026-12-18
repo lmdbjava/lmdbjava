@@ -15,7 +15,7 @@
  */
 package org.lmdbjava;
 
-/** Superclass for all exceptions that originate from a native C call. */
+/// Superclass for all exceptions that originate from a native C call.
 public sealed class LmdbNativeException extends LmdbException
     permits Cursor.FullException,
         Dbi.BadDbiException,
@@ -41,30 +41,26 @@ public sealed class LmdbNativeException extends LmdbException
 
   private static final long serialVersionUID = 1L;
 
-  /** Result code returned by the LMDB C function. */
+  /// Result code returned by the LMDB C function.
   private final int rc;
 
-  /**
-   * Constructs an instance with the provided detailed message.
-   *
-   * @param msg the detail message.
-   * @param rc the result code.
-   */
+  /// Constructs an instance with the provided detailed message.
+  ///
+  /// @param msg the detail message.
+  /// @param rc the result code.
   LmdbNativeException(final int rc, final String msg) {
     super(msg + " (" + rc + ")");
     this.rc = rc;
   }
 
-  /**
-   * Obtain the LMDB C-side result code.
-   *
-   * @return the C-side result code
-   */
+  /// Obtain the LMDB C-side result code.
+  ///
+  /// @return the C-side result code
   public final int resultCode() {
     return rc;
   }
 
-  /** Exception raised from a system constant table lookup. */
+  /// Exception raised from a system constant table lookup.
   public static final class ConstantDerivedException extends LmdbNativeException {
 
     private static final long serialVersionUID = 1L;
@@ -74,7 +70,7 @@ public sealed class LmdbNativeException extends LmdbException
     }
   }
 
-  /** Located page was wrong type. */
+  /// Located page was wrong type.
   public static final class PageCorruptedException extends LmdbNativeException {
 
     static final int MDB_CORRUPTED = -30_796;
@@ -85,7 +81,7 @@ public sealed class LmdbNativeException extends LmdbException
     }
   }
 
-  /** Page has not enough space - internal error. */
+  /// Page has not enough space - internal error.
   public static final class PageFullException extends LmdbNativeException {
 
     static final int MDB_PAGE_FULL = -30_786;
@@ -96,7 +92,7 @@ public sealed class LmdbNativeException extends LmdbException
     }
   }
 
-  /** Requested page not found - this usually indicates corruption. */
+  /// Requested page not found - this usually indicates corruption.
   public static final class PageNotFoundException extends LmdbNativeException {
 
     static final int MDB_PAGE_NOTFOUND = -30_797;
@@ -107,7 +103,7 @@ public sealed class LmdbNativeException extends LmdbException
     }
   }
 
-  /** Update of meta page failed or environment had fatal error. */
+  /// Update of meta page failed or environment had fatal error.
   public static final class PanicException extends LmdbNativeException {
 
     static final int MDB_PANIC = -30_795;
@@ -118,7 +114,7 @@ public sealed class LmdbNativeException extends LmdbException
     }
   }
 
-  /** Too many TLS keys in use - Windows only. */
+  /// Too many TLS keys in use - Windows only.
   public static final class TlsFullException extends LmdbNativeException {
 
     static final int MDB_TLS_FULL = -30_789;

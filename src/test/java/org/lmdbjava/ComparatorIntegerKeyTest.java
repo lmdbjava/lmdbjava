@@ -32,7 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Tests comparator functions are consistent across buffers. */
+/// Tests comparator functions are consistent across buffers.
 public final class ComparatorIntegerKeyTest {
 
   static Stream<Arguments> comparatorProvider() {
@@ -185,7 +185,7 @@ public final class ComparatorIntegerKeyTest {
     }
   }
 
-  /** Tests {@link KeyComparators#forFlags} for {@link DbiFlags#MDB_INTEGERKEY}. */
+  /// Tests [KeyComparators#forFlags] for [DbiFlags#MDB_INTEGERKEY].
   private static final class SegmentRunner implements ComparatorRunner {
 
     private static final Comparator<MemorySegment> COMPARATOR =
@@ -220,25 +220,21 @@ public final class ComparatorIntegerKeyTest {
     }
   }
 
-  /** Compares two integer keys written in native order. */
+  /// Compares two integer keys written in native order.
   private interface ComparatorRunner {
 
-    /**
-     * Write the two longs to a buffer using native order and compare the resulting buffers.
-     *
-     * @param long1 lhs value
-     * @param long2 rhs value
-     * @return as per {@link Comparable}
-     */
+    /// Write the two longs to a buffer using native order and compare the resulting buffers.
+    ///
+    /// @param long1 lhs value
+    /// @param long2 rhs value
+    /// @return as per [Comparable]
     int compare(final long long1, final long long2);
 
-    /**
-     * Write the two int to a buffer using native order and compare the resulting buffers.
-     *
-     * @param int1 lhs value
-     * @param int2 rhs value
-     * @return as per {@link Comparable}
-     */
+    /// Write the two int to a buffer using native order and compare the resulting buffers.
+    ///
+    /// @param int1 lhs value
+    /// @param int2 rhs value
+    /// @return as per [Comparable]
     int compare(final int int1, final int int2);
   }
 }

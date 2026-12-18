@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-/** Test {@link Verifier}. */
+/// Test [Verifier].
 public final class VerifierTest {
 
   @Test

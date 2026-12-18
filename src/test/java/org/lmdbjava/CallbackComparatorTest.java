@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Dbi.ComparatorException;
 
-/** Test callback comparators outlive the {@link Dbi} that set them. */
+/// Test callback comparators outlive the [Dbi] that set them.
 public final class CallbackComparatorTest {
 
   private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
@@ -195,7 +195,7 @@ public final class CallbackComparatorTest {
     }
   }
 
-  /** Puts keys 1 to 5 and returns those a closed range from 4 down to 2, or 2 up to 4, finds. */
+  /// Puts keys 1 to 5 and returns those a closed range from 4 down to 2, or 2 up to 4, finds.
   private static List<Integer> rangeOf(final Env env, final Dbi db) {
     for (int i = 1; i <= 5; i++) {
       db.put(bb(i), bb(i));

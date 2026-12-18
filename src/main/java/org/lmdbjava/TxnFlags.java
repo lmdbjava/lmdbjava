@@ -18,10 +18,10 @@ package org.lmdbjava;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** Flags for use when creating a {@link Txn}. */
+/// Flags for use when creating a [Txn].
 public enum TxnFlags implements MaskedFlag, TxnFlagSet {
 
-  /** Read only. */
+  /// Read only.
   MDB_RDONLY_TXN(0x2_0000);
 
   private final int mask;

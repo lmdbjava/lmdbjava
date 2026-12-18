@@ -56,7 +56,7 @@ import org.lmdbjava.Txn.ReadOnlyRequiredException;
 import org.lmdbjava.Txn.ReadWriteRequiredException;
 import org.lmdbjava.Txn.ResetException;
 
-/** Test {@link Txn}. */
+/// Test [Txn].
 public final class TxnTest {
 
   private Path file;

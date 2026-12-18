@@ -27,7 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests the default comparator {@link CursorIterable} uses for range bounds. */
+/// Tests the default comparator [CursorIterable] uses for range bounds.
 final class DefaultComparatorTest {
 
   private TempDir tempDir;
