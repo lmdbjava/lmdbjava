@@ -41,7 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/// Tests [KeyRange#prefix(Object)] and [KeyRange#prefixBackward(Object)] iteration.
+/// Tests [KeyRange#prefix(MemorySegment)] and [KeyRange#prefixBackward(MemorySegment)] iteration.
 final class CursorIterablePrefixTest {
 
   /// Bytes chosen to exercise signedness and the 0xFF carry in the prefix successor.

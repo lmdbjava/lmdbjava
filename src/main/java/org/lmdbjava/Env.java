@@ -26,6 +26,7 @@ import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
+import java.io.Serial;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.Charset;
@@ -52,10 +53,10 @@ import java.util.stream.Collectors;
 /// strict adherence to the contracts of environments, databases, transactions and cursors. Misusing
 /// them can crash the JVM rather than throw an exception.
 ///
-/// By default LmdbJava checks some of these contracts, for example refusing to close an environment
-/// with open transactions. These checks are a diagnostic aid, not a guarantee, and may be disabled
-/// with the [SystemProperties#CHECKS] system property. The caller remains responsible for not
-/// closing an environment while it is in use.
+/// By default, LmdbJava checks some of these contracts, for example refusing to close an
+/// environment with open transactions. These checks are a diagnostic aid, not a guarantee, and may
+/// be disabled with the [SystemProperties#CHECKS] system property. The caller remains responsible
+/// for not closing an environment while it is in use.
 public final class Env implements AutoCloseable {
 
   /// The default [Charset] used to convert DB names from a byte[] to a String or to encode a String
@@ -63,7 +64,7 @@ public final class Env implements AutoCloseable {
   public static final Charset DEFAULT_NAME_CHARSET = StandardCharsets.UTF_8;
 
   /// Indicates whether optional checks should be applied in LmdbJava. Optional checks are only
-  /// disabled in critical paths (see package-level JavaDocs). Non-critical paths have optional
+  /// disabled in critical paths (see package-level Javadocs). Non-critical paths have optional
   /// checks performed at all times, regardless of this property.
   static final boolean SHOULD_CHECK = SystemProperties.allChecks();
 
@@ -147,7 +148,7 @@ public final class Env implements AutoCloseable {
   }
 
   void addNewSlots(final long txn, final List<Integer> dbis) {
-    newSlots.computeIfAbsent(txn, t -> new ArrayList<>()).addAll(dbis);
+    newSlots.computeIfAbsent(txn, ignored -> new ArrayList<>()).addAll(dbis);
   }
 
   List<Integer> takeNewSlots(final long txn) {
@@ -210,7 +211,7 @@ public final class Env implements AutoCloseable {
   /// since it gets recreated at need.
   ///
   /// If this environment was created using [EnvFlags#MDB_NOSUBDIR], the destination path must not
-  /// exist, but it must be possible to create a file at the provided path. Otherwise the
+  /// exist, but it must be possible to create a file at the provided path. Otherwise, the
   /// destination path must be a directory that exists but contains no files.
   ///
   /// Note: This call can trigger significant file size growth if run in parallel with write
@@ -228,7 +229,7 @@ public final class Env implements AutoCloseable {
   /// since it gets recreated at need.
   ///
   /// If this environment was created using [EnvFlags#MDB_NOSUBDIR], the destination path must not
-  /// exist, but it must be possible to create a file at the provided path. Otherwise the
+  /// exist, but it must be possible to create a file at the provided path. Otherwise, the
   /// destination path must be a directory that exists but contains no files.
   ///
   /// Note: This call can trigger significant file size growth if run in parallel with write
@@ -343,7 +344,7 @@ public final class Env implements AutoCloseable {
     setMapSize(byteUnit.toBytes(mapSize));
   }
 
-  /// Get the maximum size of keys and MDB_DUPSORT data we can write.
+  /// Get the maximum size of keys and [DbiFlags#MDB_DUPSORT] data we can write.
   ///
   /// @return the maximum size of keys.
   public int maxKeySize() {
@@ -406,8 +407,9 @@ public final class Env implements AutoCloseable {
 
   /// Flushes the data buffers to disk.
   ///
-  /// @param force force a synchronous flush (otherwise if the environment has the MDB_NOSYNC flag
-  ///   set the flushes will be omitted, and with MDB_MAPASYNC they will be asynchronous)
+  /// @param force force a synchronous flush (otherwise if the environment has the
+  ///   [EnvFlags#MDB_NOSYNC] flag set the flushes will be omitted, and with [EnvFlags#MDB_MAPASYNC]
+  ///   they will be asynchronous)
   public void sync(final boolean force) {
     checkNotClosed();
     final int f = force ? 1 : 0;
@@ -420,7 +422,7 @@ public final class Env implements AutoCloseable {
   /// transaction may reuse its memory, so a child begun on it would be nested in that unrelated
   /// transaction.
   ///
-  /// @param parent parent transaction (may be null if no parent)
+  /// @param parent parent transaction (it may be null if no parent)
   /// @return a transaction (never null)
   /// @throws Txn.NotReadyException if the parent has been committed or aborted
   public Txn txn(final Txn parent) {
@@ -434,7 +436,7 @@ public final class Env implements AutoCloseable {
   /// transaction may reuse its memory, so a child begun on it would be nested in that unrelated
   /// transaction.
   ///
-  /// @param parent parent transaction (may be null if no parent)
+  /// @param parent parent transaction (it may be null if no parent)
   /// @param flags applicable flags, may be null for none. If the set of flags is used frequently it
   ///   is recommended to hold a static instance of the [TxnFlagSet] for re-use.
   /// @return a transaction (never null)
@@ -561,7 +563,8 @@ public final class Env implements AutoCloseable {
   private void validatePath(final Path path) {
     if (noSubDir) {
       if (Files.exists(path)) {
-        throw new InvalidCopyDestinationException("Path must not exist for MDB_NOSUBDIR");
+        throw new InvalidCopyDestinationException(
+            "Path must not exist for " + EnvFlags.MDB_NOSUBDIR.name());
       }
       return;
     }
@@ -610,7 +613,7 @@ public final class Env implements AutoCloseable {
   /// [java.util.concurrent.ExecutorService#awaitTermination].
   public static final class EnvInUseException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     /// Creates a new instance.
     ///
@@ -626,7 +629,7 @@ public final class Env implements AutoCloseable {
   /// not occur when checks are disabled.
   public static final class AlreadyClosedException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     /// Creates a new instance.
     public AlreadyClosedException() {
@@ -637,7 +640,7 @@ public final class Env implements AutoCloseable {
   /// Object has already been opened and the operation is therefore prohibited.
   public static final class AlreadyOpenException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     /// Creates a new instance.
     public AlreadyOpenException() {
@@ -650,7 +653,9 @@ public final class Env implements AutoCloseable {
 
     static final int MAX_READERS_DEFAULT = 126;
     static final long MAP_SIZE_DEFAULT = ByteUnit.MEBIBYTES.toBytes(1);
-    static final int POSIX_MODE_DEFAULT = 0664;
+
+    @SuppressWarnings("OctalInteger")
+    static final int POSIX_MODE_DEFAULT = 0_664;
 
     private long mapSize = MAP_SIZE_DEFAULT;
     private int maxDbs = 1;
@@ -794,7 +799,7 @@ public final class Env implements AutoCloseable {
   public static final class FileInvalidException extends LmdbNativeException {
 
     static final int MDB_INVALID = -30_793;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     FileInvalidException() {
       super(MDB_INVALID, "File is not a valid LMDB file");
@@ -804,7 +809,7 @@ public final class Env implements AutoCloseable {
   /// The specified copy destination is invalid.
   public static final class InvalidCopyDestinationException extends LmdbException {
 
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     /// Creates a new instance.
     ///
@@ -818,7 +823,7 @@ public final class Env implements AutoCloseable {
   public static final class MapFullException extends LmdbNativeException {
 
     static final int MDB_MAP_FULL = -30_792;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     MapFullException() {
       super(MDB_MAP_FULL, "Environment mapsize reached");
@@ -829,7 +834,7 @@ public final class Env implements AutoCloseable {
   public static final class ReadersFullException extends LmdbNativeException {
 
     static final int MDB_READERS_FULL = -30_790;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     ReadersFullException() {
       super(MDB_READERS_FULL, "Environment maxreaders reached");
@@ -840,7 +845,7 @@ public final class Env implements AutoCloseable {
   public static final class VersionMismatchException extends LmdbNativeException {
 
     static final int MDB_VERSION_MISMATCH = -30_794;
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
 
     VersionMismatchException() {
       super(MDB_VERSION_MISMATCH, "Environment version mismatch");

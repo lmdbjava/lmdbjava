@@ -15,8 +15,10 @@
  */
 package org.lmdbjava;
 
-/// Operations for [Cursor#get(java.lang.foreign.MemorySegment, java.lang.foreign.MemorySegment,
-/// GetBothOp)], which position at a key and value. Only for [DbiFlags#MDB_DUPSORT].
+import java.lang.foreign.MemorySegment;
+
+/// Operations for [[Cursor#get(MemorySegment, MemorySegment, GetBothOp)], which position at a key
+/// and value. Only for [DbiFlags#MDB_DUPSORT].
 ///
 /// Unlike most other LMDB enums, this enum is not bit masked.
 public enum GetBothOp {

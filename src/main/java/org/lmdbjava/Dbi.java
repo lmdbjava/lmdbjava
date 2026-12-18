@@ -415,8 +415,8 @@ public final class Dbi {
     return new CursorIterable(txn, this, range, comparator);
   }
 
-  /// Pass every entry in this database, forwards, to `entryConsumer`. See [#forEach(Txn, KeyRange,
-  /// EntryConsumer)].
+  /// Pass every entry in this database, forwards, to `entryConsumer`. See
+  /// [#forEach(org.lmdbjava.Txn, org.lmdbjava.KeyRange, org.lmdbjava.EntryConsumer)].
   ///
   /// @param txn transaction handle (not null; not committed)
   /// @param entryConsumer receives each key and value (not null)
@@ -424,8 +424,8 @@ public final class Dbi {
     forEach(txn, KeyRange.all(), entryConsumer);
   }
 
-  /// Pass every entry in this database, forwards, to `action`. See [#forEach(Txn, KeyRange,
-  /// Consumer)].
+  /// Pass every entry in this database, forwards, to `action`. See [#forEach(org.lmdbjava.Txn,
+  /// org.lmdbjava.KeyRange, org.lmdbjava.EntryConsumer)].
   ///
   /// @param txn transaction handle (not null; not committed)
   /// @param action receives each entry (not null)

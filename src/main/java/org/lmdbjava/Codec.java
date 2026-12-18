@@ -27,6 +27,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SegmentAllocator;
 import java.lang.foreign.ValueLayout;
+import java.nio.charset.Charset;
 
 /// Layouts and string encodings that match what LmdbJava and most other LMDB code store.
 ///
@@ -40,8 +41,9 @@ import java.lang.foreign.ValueLayout;
 ///   big-endian unsigned numbers also sort correctly under LMDB's default comparator.
 /// - [SegmentAllocator#allocateFrom(String)], [MemorySegment#setString] and
 ///   [MemorySegment#getString] are for C strings: they add, or look for, a terminating zero byte. A
-///   key written with them is one byte longer than the same string written by [String#getBytes], so
-///   it does not find it. The methods here write and read exactly the string's UTF-8 bytes.
+///   key written with them is one byte longer than the same string written by
+///   [String#getBytes(Charset)], so it does not find it. The methods here write and read exactly
+///   the string's UTF-8 bytes.
 ///
 /// Use the layouts with [MemorySegment#get] and [MemorySegment#set], including on the segments
 /// [Dbi#get] and [Cursor#key()] return. For a native-order key in a database opened with
@@ -80,8 +82,8 @@ public final class Codec {
     return allocator.allocateFrom(JAVA_BYTE, s.getBytes(UTF_8));
   }
 
-  /// Returns the number of bytes in a string's UTF-8 encoding, as [String#getBytes] with UTF-8
-  /// would produce, without encoding it.
+  /// Returns the number of bytes in a string's UTF-8 encoding, as [String#getBytes(Charset)] with
+  /// UTF-8 would produce, without encoding it.
   ///
   /// @param s the string
   /// @return its UTF-8 length in bytes
@@ -113,7 +115,7 @@ public final class Codec {
 
   /// Writes a string's UTF-8 bytes into a segment, with no terminating zero byte, without
   /// allocating. Pass `dst.asSlice(offset, length)` to LMDB as the key, where `length` is what this
-  /// returns. An unpaired surrogate is written as `'?'`, as [String#getBytes] does.
+  /// returns. An unpaired surrogate is written as `'?'`, as [String#getBytes(Charset)] does.
   ///
   /// @param dst the destination, such as a key buffer kept for the thread
   /// @param offset where to write in `dst`

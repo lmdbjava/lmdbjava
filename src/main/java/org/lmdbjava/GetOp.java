@@ -15,6 +15,8 @@
  */
 package org.lmdbjava;
 
+import java.lang.foreign.MemorySegment;
+
 /// Flags for use when performing a [Cursor#get(MemorySegment, GetOp)].
 ///
 /// Unlike most other LMDB enums, this enum is not bit masked.

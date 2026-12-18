@@ -194,7 +194,7 @@ public final class ComparatorTest {
     }
   }
 
-  /// Interface that can test a [BufferProxy] `compare` method.
+  /// Interface that can test a byte[] `compare` method.
   private interface ComparatorRunner extends Comparator<byte[]> {
 
     /// Convert the passed byte arrays into the proxy's relevant buffer type and then invoke the

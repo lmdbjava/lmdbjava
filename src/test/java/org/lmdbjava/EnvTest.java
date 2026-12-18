@@ -97,9 +97,11 @@ public final class EnvTest {
     assertThatThrownBy(
             () -> {
               final Path file = tempDir.createTempFile();
-              final Builder builder = Env.builder().filePermissions(0666).flags(MDB_NOSUBDIR);
+              //noinspection OctalInteger
+              final Builder builder = Env.builder().filePermissions(0_666).flags(MDB_NOSUBDIR);
               try (Env ignored = builder.flags(MDB_NOSUBDIR).open(file)) {
-                builder.filePermissions(0664);
+                //noinspection OctalInteger
+                builder.filePermissions(0_664);
               }
             })
         .isInstanceOf(AlreadyOpenException.class);
