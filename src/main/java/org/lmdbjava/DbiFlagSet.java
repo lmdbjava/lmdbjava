@@ -44,6 +44,9 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
   /**
    * Creates an immutable {@link DbiFlagSet} containing dbiFlags.
    *
+   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * DbiFlagSet} as a static variable and use that each time.
+   *
    * @param dbiFlags The flags to include in the {@link DbiFlagSet}.
    * @return An immutable {@link DbiFlagSet} containing dbiFlags.
    */
