@@ -403,6 +403,12 @@ public final class ByteBufferProxy {
     }
 
     @Override
+    long dataAddress(final Pointer ptr) {
+      // A plain load, where Pointer.getAddress goes through a JNI call for temporary memory.
+      return UNSAFE.getLong(ptr.address() + STRUCT_FIELD_OFFSET_DATA);
+    }
+
+    @Override
     protected ByteBuffer out(final ByteBuffer buffer, final Pointer ptr) {
       final long ptrAddr = ptr.address();
       final long addr = UNSAFE.getLong(ptrAddr + STRUCT_FIELD_OFFSET_DATA);

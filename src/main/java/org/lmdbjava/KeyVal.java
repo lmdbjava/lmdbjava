@@ -100,7 +100,7 @@ final class KeyVal<T> implements AutoCloseable {
 
   /** The address LMDB last returned for the key's data. */
   long keyAddress() {
-    return ptrKey.getAddress(STRUCT_FIELD_OFFSET_DATA);
+    return proxy.dataAddress(ptrKey);
   }
 
   Pointer pointerVal() {
