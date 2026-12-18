@@ -27,7 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for the {@link Env} read and write helpers that run a lambda in a transaction. */
+/// Tests for the [Env] read and write helpers that run a lambda in a transaction.
 final class EnvTxnHelpersTest {
 
   private static final MemorySegment K1 = bb(new byte[] {1});

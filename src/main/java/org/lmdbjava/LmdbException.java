@@ -15,7 +15,7 @@
  */
 package org.lmdbjava;
 
-/** Superclass for all LmdbJava custom exceptions. */
+/// Superclass for all LmdbJava custom exceptions.
 public sealed class LmdbException extends RuntimeException
     permits Cursor.ClosedException,
         Cursor.RenewRequiredException,
@@ -35,21 +35,17 @@ public sealed class LmdbException extends RuntimeException
 
   private static final long serialVersionUID = 1L;
 
-  /**
-   * Constructs an instance with the provided detailed message.
-   *
-   * @param message the detail message
-   */
+  /// Constructs an instance with the provided detailed message.
+  ///
+  /// @param message the detail message
   public LmdbException(final String message) {
     super(message);
   }
 
-  /**
-   * Constructs an instance with the provided detailed message and cause.
-   *
-   * @param message the detail message
-   * @param cause original cause
-   */
+  /// Constructs an instance with the provided detailed message and cause.
+  ///
+  /// @param message the detail message
+  /// @param cause original cause
   public LmdbException(final String message, final Throwable cause) {
     super(message, cause);
   }

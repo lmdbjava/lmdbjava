@@ -26,12 +26,10 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 
-/**
- * Messages for the result codes that LMDB's {@code mdb_strerror} formats on Windows into a buffer
- * on its own stack, which is gone by the time FFM returns. LMDB returns its own codes from a static
- * table and a few C runtime codes through {@code strerror}; every other code is formatted here with
- * {@code FormatMessageW} into memory the caller owns.
- */
+/// Messages for the result codes that LMDB's `mdb_strerror` formats on Windows into a buffer on its
+/// own stack, which is gone by the time FFM returns. LMDB returns its own codes from a static table
+/// and a few C runtime codes through `strerror`; every other code is formatted here with
+/// `FormatMessageW` into memory the caller owns.
 final class WindowsMessages {
 
   static final boolean IS_WINDOWS = System.getProperty("os.name").startsWith("Windows");
@@ -43,7 +41,7 @@ final class WindowsMessages {
 
   private WindowsMessages() {}
 
-  /** Whether LMDB, as loaded, would return a message for this code from its stack. */
+  /// Whether LMDB, as loaded, would return a message for this code from its stack.
   static boolean fromStack(final int rc) {
     // LMDB returns a static string for 0 before any system lookup
     if (rc == 0 || rc >= MDB_KEYEXIST && rc <= Loaded.LAST_LMDB_CODE) {
@@ -59,7 +57,7 @@ final class WindowsMessages {
     };
   }
 
-  /** Facts about the loaded LMDB, read on the first error rather than while it loads. */
+  /// Facts about the loaded LMDB, read on the first error rather than while it loads.
   private static final class Loaded {
     static final boolean LMDB_09 = Meta.version().major == 0;
     // MDB_LAST_ERRCODE is MDB_BAD_DBI in 0.9 and MDB_ADDR_BUSY in 1.0
@@ -88,7 +86,7 @@ final class WindowsMessages {
     }
   }
 
-  /** Bound on first use, so only on Windows. */
+  /// Bound on first use, so only on Windows.
   private static final class Kernel32 {
     static final MethodHandle FORMAT_MESSAGE =
         Linker.nativeLinker()

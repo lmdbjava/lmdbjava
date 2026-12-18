@@ -23,7 +23,7 @@ import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
 import org.junit.jupiter.api.Test;
 
-/** Test {@link TargetName}. */
+/// Test [TargetName].
 public final class TargetNameTest {
 
   private static final String NONE = "";

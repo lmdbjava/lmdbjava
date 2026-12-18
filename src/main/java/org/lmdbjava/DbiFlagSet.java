@@ -18,45 +18,37 @@ package org.lmdbjava;
 import java.util.Collection;
 import java.util.Objects;
 
-/** An immutable set of flags for use when opening a {@link Dbi}. */
+/// An immutable set of flags for use when opening a [Dbi].
 public interface DbiFlagSet extends FlagSet<DbiFlags> {
 
-  /**
-   * Gets the immutable empty {@link DbiFlagSet} instance.
-   *
-   * @return The immutable empty {@link DbiFlagSet} instance.
-   */
+  /// Gets the immutable empty [DbiFlagSet] instance.
+  ///
+  /// @return The immutable empty [DbiFlagSet] instance.
   static DbiFlagSet empty() {
     return DbiFlagSetImpl.EMPTY;
   }
 
-  /**
-   * Creates an immutable {@link DbiFlagSet} containing dbiFlag.
-   *
-   * @param dbiFlag The flag to include in the {@link DbiFlagSet}
-   * @return An immutable {@link DbiFlagSet} containing just dbiFlag.
-   */
+  /// Creates an immutable [DbiFlagSet] containing dbiFlag.
+  ///
+  /// @param dbiFlag The flag to include in the [DbiFlagSet]
+  /// @return An immutable [DbiFlagSet] containing just dbiFlag.
   static DbiFlagSet of(final DbiFlags dbiFlag) {
     Objects.requireNonNull(dbiFlag);
     return dbiFlag;
   }
 
-  /**
-   * Creates an immutable {@link DbiFlagSet} containing dbiFlags.
-   *
-   * @param dbiFlags The flags to include in the {@link DbiFlagSet}.
-   * @return An immutable {@link DbiFlagSet} containing dbiFlags.
-   */
+  /// Creates an immutable [DbiFlagSet] containing dbiFlags.
+  ///
+  /// @param dbiFlags The flags to include in the [DbiFlagSet].
+  /// @return An immutable [DbiFlagSet] containing dbiFlags.
   static DbiFlagSet of(final DbiFlags... dbiFlags) {
     return DbiFlagSetImpl.builder().setFlags(dbiFlags).build();
   }
 
-  /**
-   * Creates an immutable {@link DbiFlagSet} containing dbiFlags.
-   *
-   * @param dbiFlags The flags to include in the {@link DbiFlagSet}.
-   * @return An immutable {@link DbiFlagSet} containing dbiFlags.
-   */
+  /// Creates an immutable [DbiFlagSet] containing dbiFlags.
+  ///
+  /// @param dbiFlags The flags to include in the [DbiFlagSet].
+  /// @return An immutable [DbiFlagSet] containing dbiFlags.
   static DbiFlagSet of(final Collection<DbiFlags> dbiFlags) {
     return DbiFlagSetImpl.builder().setFlags(dbiFlags).build();
   }

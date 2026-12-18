@@ -19,45 +19,37 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Objects;
 
-/** An immutable set of flags for use when performing a {@link Env#copy(Path, CopyFlagSet)}. */
+/// An immutable set of flags for use when performing a [Env#copy(Path, CopyFlagSet)].
 public interface CopyFlagSet extends FlagSet<CopyFlags> {
 
-  /**
-   * Gets the immutable empty {@link CopyFlagSet} instance.
-   *
-   * @return The immutable empty {@link CopyFlagSet} instance.
-   */
+  /// Gets the immutable empty [CopyFlagSet] instance.
+  ///
+  /// @return The immutable empty [CopyFlagSet] instance.
   static CopyFlagSet empty() {
     return CopyFlagSetImpl.EMPTY;
   }
 
-  /**
-   * Creates an immutable {@link CopyFlagSet} containing copyFlag.
-   *
-   * @param copyFlag The flag to include in the {@link CopyFlagSet}
-   * @return An immutable {@link CopyFlagSet} containing just copyFlag.
-   */
+  /// Creates an immutable [CopyFlagSet] containing copyFlag.
+  ///
+  /// @param copyFlag The flag to include in the [CopyFlagSet]
+  /// @return An immutable [CopyFlagSet] containing just copyFlag.
   static CopyFlagSet of(final CopyFlags copyFlag) {
     Objects.requireNonNull(copyFlag);
     return copyFlag;
   }
 
-  /**
-   * Creates an immutable {@link CopyFlagSet} containing copyFlags.
-   *
-   * @param copyFlags The flags to include in the {@link CopyFlagSet}.
-   * @return An immutable {@link CopyFlagSet} containing copyFlags.
-   */
+  /// Creates an immutable [CopyFlagSet] containing copyFlags.
+  ///
+  /// @param copyFlags The flags to include in the [CopyFlagSet].
+  /// @return An immutable [CopyFlagSet] containing copyFlags.
   static CopyFlagSet of(final CopyFlags... copyFlags) {
     return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }
 
-  /**
-   * Creates an immutable {@link CopyFlagSet} containing copyFlags.
-   *
-   * @param copyFlags The flags to include in the {@link CopyFlagSet}.
-   * @return An immutable {@link CopyFlagSet} containing copyFlags.
-   */
+  /// Creates an immutable [CopyFlagSet] containing copyFlags.
+  ///
+  /// @param copyFlags The flags to include in the [CopyFlagSet].
+  /// @return An immutable [CopyFlagSet] containing copyFlags.
   static CopyFlagSet of(final Collection<CopyFlags> copyFlags) {
     return CopyFlagSetImpl.builder().setFlags(copyFlags).build();
   }

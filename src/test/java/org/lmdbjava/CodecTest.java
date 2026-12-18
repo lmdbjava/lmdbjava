@@ -36,10 +36,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Test {@link Codec}. */
+/// Test [Codec].
 final class CodecTest {
 
-  /** ASCII, two-, three- and four-byte characters, an unpaired surrogate each way, and a zero. */
+  /// ASCII, two-, three- and four-byte characters, an unpaired surrogate each way, and a zero.
   private static final String[] STRINGS = {
     "",
     "apples",

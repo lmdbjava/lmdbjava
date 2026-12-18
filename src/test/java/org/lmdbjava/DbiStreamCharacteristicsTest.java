@@ -30,14 +30,12 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/**
- * Verifies the {@link Spliterator} contract reported by {@link Dbi#stream(Txn, KeyRange)}.
- *
- * <p>The stream produces entries in the database's key order but does not expose a {@link
- * java.util.Comparator} over {@link CursorIterable.KeyVal}. It must therefore report {@code
- * ORDERED} but not {@code SORTED}, and {@link Spliterator#getComparator()} must throw as required
- * by the contract for a non-sorted spliterator.
- */
+/// Verifies the [Spliterator] contract reported by [Dbi#stream(Txn, KeyRange)].
+///
+/// The stream produces entries in the database's key order but does not expose a
+/// [java.util.Comparator] over [CursorIterable.KeyVal]. It must therefore report `ORDERED` but not
+/// `SORTED`, and [Spliterator#getComparator()] must throw as required by the contract for a
+/// non-sorted spliterator.
 final class DbiStreamCharacteristicsTest {
 
   @Test

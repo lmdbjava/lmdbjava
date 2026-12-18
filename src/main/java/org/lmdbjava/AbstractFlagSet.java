@@ -24,11 +24,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/**
- * Encapsulates an immutable set of flags and the associated bit mask for the flags in the set.
- *
- * @param <T> The type of the flags in this set. Must extend {@link MaskedFlag} and {@link Enum<T>}.
- */
+/// Encapsulates an immutable set of flags and the associated bit mask for the flags in the set.
+///
+/// @param <T> The type of the flags in this set. Must extend [MaskedFlag] and [Enum<T>].
 abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSet<T> {
 
   private final Set<T> flags;
@@ -56,25 +54,19 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
     return flag != null && MaskedFlag.isSet(mask, flag);
   }
 
-  /**
-   * @return The number of flags in this set.
-   */
+  /// @return The number of flags in this set.
   @Override
   public int size() {
     return flags.size();
   }
 
-  /**
-   * @return True if this set is empty.
-   */
+  /// @return True if this set is empty.
   @Override
   public boolean isEmpty() {
     return flags.isEmpty();
   }
 
-  /**
-   * @return The {@link Iterator} for this set.
-   */
+  /// @return The [Iterator] for this set.
   @Override
   public Iterator<T> iterator() {
     return flags.iterator();
@@ -128,12 +120,10 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
     }
   }
 
-  /**
-   * A builder for creating a {@link AbstractFlagSet}.
-   *
-   * @param <E> The type of flag to be held in the {@link AbstractFlagSet}
-   * @param <S> The type of the {@link AbstractFlagSet} implementation.
-   */
+  /// A builder for creating a [AbstractFlagSet].
+  ///
+  /// @param <E> The type of flag to be held in the [AbstractFlagSet]
+  /// @param <S> The type of the [AbstractFlagSet] implementation.
   public static final class Builder<E extends Enum<E> & MaskedFlag, S extends FlagSet<E>> {
 
     final Class<E> type;
@@ -154,13 +144,11 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       this.emptySetSupplier = Objects.requireNonNull(emptySetSupplier);
     }
 
-    /**
-     * Replaces any flags already set in the builder with the contents of the passed flags {@link
-     * Collection}
-     *
-     * @param flags The flags to set in the builder.
-     * @return this builder instance.
-     */
+    /// Replaces any flags already set in the builder with the contents of the passed flags
+    /// [Collection]
+    ///
+    /// @param flags The flags to set in the builder.
+    /// @return this builder instance.
     public Builder<E, S> setFlags(final Collection<E> flags) {
       clear();
       if (flags != null) {
@@ -173,12 +161,10 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       return this;
     }
 
-    /**
-     * Replaces any flags already set in the builder with the passed flags.
-     *
-     * @param flags The flags to set in the builder.
-     * @return this builder instance.
-     */
+    /// Replaces any flags already set in the builder with the passed flags.
+    ///
+    /// @param flags The flags to set in the builder.
+    /// @return this builder instance.
     @SafeVarargs
     public final Builder<E, S> setFlags(final E... flags) {
       clear();
@@ -195,12 +181,10 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       return this;
     }
 
-    /**
-     * Adds a single flag in the builder.
-     *
-     * @param flag The flag to set in the builder.
-     * @return this builder instance.
-     */
+    /// Adds a single flag in the builder.
+    ///
+    /// @param flag The flag to set in the builder.
+    /// @return this builder instance.
     public Builder<E, S> addFlag(final E flag) {
       if (flag != null) {
         enumSet.add(flag);
@@ -208,12 +192,10 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       return this;
     }
 
-    /**
-     * Adds multiple flag in the builder.
-     *
-     * @param flags The flags to set in the builder.
-     * @return this builder instance.
-     */
+    /// Adds multiple flag in the builder.
+    ///
+    /// @param flags The flags to set in the builder.
+    /// @return this builder instance.
     public Builder<E, S> addFlags(final Collection<E> flags) {
       if (flags != null) {
         enumSet.addAll(flags);
@@ -221,21 +203,17 @@ abstract class AbstractFlagSet<T extends Enum<T> & MaskedFlag> implements FlagSe
       return this;
     }
 
-    /**
-     * Clears any flags already set in this {@link Builder}
-     *
-     * @return this builder instance.
-     */
+    /// Clears any flags already set in this [Builder]
+    ///
+    /// @return this builder instance.
     public Builder<E, S> clear() {
       enumSet.clear();
       return this;
     }
 
-    /**
-     * Build the {@link DbiFlagSet}
-     *
-     * @return A
-     */
+    /// Build the [DbiFlagSet]
+    ///
+    /// @return A
     public S build() {
       final int size = enumSet.size();
       if (size == 0) {

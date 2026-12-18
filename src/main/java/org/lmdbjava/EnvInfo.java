@@ -15,16 +15,14 @@
  */
 package org.lmdbjava;
 
-/**
- * Environment information, as returned by {@link Env#info()}.
- *
- * @param lastPageNumber ID of the last used page
- * @param lastTransactionId ID of the last committed transaction
- * @param mapAddress address of map, if fixed
- * @param mapSize size of the data memory map
- * @param maxReaders max reader slots in the environment
- * @param numReaders max reader slots used in the environment
- */
+/// Environment information, as returned by [Env#info()].
+///
+/// @param lastPageNumber ID of the last used page
+/// @param lastTransactionId ID of the last committed transaction
+/// @param mapAddress address of map, if fixed
+/// @param mapSize size of the data memory map
+/// @param maxReaders max reader slots in the environment
+/// @param numReaders max reader slots used in the environment
 public record EnvInfo(
     long lastPageNumber,
     long lastTransactionId,

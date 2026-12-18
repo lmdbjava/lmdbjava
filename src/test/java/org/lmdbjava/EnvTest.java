@@ -54,7 +54,7 @@ import org.lmdbjava.Env.InvalidCopyDestinationException;
 import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.Txn.BadReaderLockException;
 
-/** Test {@link Env}. */
+/// Test [Env].
 public final class EnvTest {
 
   private TempDir tempDir;

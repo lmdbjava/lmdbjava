@@ -23,7 +23,7 @@ import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Meta.Version;
 
-/** Test {@link Meta}. */
+/// Test [Meta].
 public final class MetaTest {
 
   @Test

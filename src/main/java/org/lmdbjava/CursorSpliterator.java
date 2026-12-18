@@ -19,15 +19,11 @@ import java.util.Iterator;
 import java.util.Spliterator;
 import java.util.function.Consumer;
 
-/**
- * {@link Spliterator} over a {@link CursorIterable}'s iterator, used by {@link Dbi#stream(Txn,
- * KeyRange)}.
- *
- * <p>It never splits: every entry is the same reused {@link CursorIterable.KeyVal} holder, so
- * entries cannot be buffered or handed to another thread. It is {@code ORDERED} (key order, or
- * reverse key order for a backward range) but not {@code SORTED}, as there is no comparator over
- * the holders.
- */
+/// [Spliterator] over a [CursorIterable]'s iterator, used by [Dbi#stream(Txn, KeyRange)].
+///
+/// It never splits: every entry is the same reused [CursorIterable.KeyVal] holder, so entries
+/// cannot be buffered or handed to another thread. It is `ORDERED` (key order, or reverse key order
+/// for a backward range) but not `SORTED`, as there is no comparator over the holders.
 final class CursorSpliterator implements Spliterator<CursorIterable.KeyVal> {
 
   private final Iterator<CursorIterable.KeyVal> iterator;

@@ -46,19 +46,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.CursorIterable.KeyVal;
 
-/**
- * Welcome to LmdbJava!
- *
- * <p>This short tutorial will walk you through using LmdbJava step-by-step.
- *
- * <p>If you are using a 64-bit Windows, Linux or OS X machine, you can simply run this tutorial by
- * adding the LmdbJava JAR to your classpath. It includes the required system libraries. If you are
- * using another 64-bit platform, you'll need to install the LMDB system library yourself. 32-bit
- * platforms are not supported.
- *
- * <p>Start the JVM with the argument <code>--enable-native-access=ALL-UNNAMED</code> to suppress
- * JVM warnings.
- */
+/// Welcome to LmdbJava!
+///
+/// This short tutorial will walk you through using LmdbJava step-by-step.
+///
+/// If you are using a 64-bit Windows, Linux or OS X machine, you can simply run this tutorial by
+/// adding the LmdbJava JAR to your classpath. It includes the required system libraries. If you are
+/// using another 64-bit platform, you'll need to install the LMDB system library yourself. 32-bit
+/// platforms are not supported.
+///
+/// Start the JVM with the argument `--enable-native-access=ALL-UNNAMED` to suppress JVM warnings.
 public final class TutorialTest {
 
   private static final String DB_NAME = "my DB";
@@ -76,7 +73,7 @@ public final class TutorialTest {
     tempDir.cleanup();
   }
 
-  /** In this first tutorial we will use LmdbJava with some basic defaults. */
+  /// In this first tutorial we will use LmdbJava with some basic defaults.
   @Test
   void tutorial1() {
     // We need a storage directory first.
@@ -136,7 +133,7 @@ public final class TutorialTest {
     env.close();
   }
 
-  /** In this second tutorial we'll learn more about LMDB's ACID Txns. */
+  /// In this second tutorial we'll learn more about LMDB's ACID Txns.
   @Test
   void tutorial2() {
     final Path dir = tempDir.createTempDir();
@@ -206,11 +203,9 @@ public final class TutorialTest {
     }
   }
 
-  /**
-   * In this third tutorial we'll have a look at the Cursor. Up until now we've just used Dbi, which
-   * is good enough for simple cases but unsuitable if you don't know the key to fetch, or want to
-   * iterate over all the data etc.
-   */
+  /// In this third tutorial we'll have a look at the Cursor. Up until now we've just used Dbi,
+  /// which is good enough for simple cases but unsuitable if you don't know the key to fetch, or
+  /// want to iterate over all the data etc.
   @Test
   void tutorial3() {
     final Path dir = tempDir.createTempDir();
@@ -276,10 +271,8 @@ public final class TutorialTest {
     env.close();
   }
 
-  /**
-   * In this fourth tutorial we'll take a quick look at the iterators. These are a more Java
-   * idiomatic form of using the Cursors we looked at in tutorial 3.
-   */
+  /// In this fourth tutorial we'll take a quick look at the iterators. These are a more Java
+  /// idiomatic form of using the Cursors we looked at in tutorial 3.
   @Test
   void tutorial4() {
     final Path dir = tempDir.createTempDir();
@@ -328,7 +321,7 @@ public final class TutorialTest {
     env.close();
   }
 
-  /** In this fifth tutorial we'll explore multiple values sharing a single key. */
+  /// In this fifth tutorial we'll explore multiple values sharing a single key.
   @Test
   void tutorial5() {
     final Path dir = tempDir.createTempDir();
@@ -371,10 +364,8 @@ public final class TutorialTest {
     env.close();
   }
 
-  /**
-   * Next up we'll show you how to easily check your platform (operating system and Java version) is
-   * working properly with LmdbJava and the embedded LMDB native library.
-   */
+  /// Next up we'll show you how to easily check your platform (operating system and Java version)
+  /// is working properly with LmdbJava and the embedded LMDB native library.
   @Test
   void tutorial6() {
     final Path dir = tempDir.createTempDir();
@@ -392,10 +383,8 @@ public final class TutorialTest {
     env.close();
   }
 
-  /**
-   * In this tutorial we'll look at using keys that are longs. The same approach applies would apply
-   * to int keys.
-   */
+  /// In this tutorial we'll look at using keys that are longs. The same approach applies would
+  /// apply to int keys.
   @Test
   void tutorial8() {
     final Path dir = tempDir.createTempDir();
@@ -437,7 +426,7 @@ public final class TutorialTest {
     env.close();
   }
 
-  /** In this tutorial we'll look storing the data in reverse order */
+  /// In this tutorial we'll look storing the data in reverse order
   @Test
   void tutorial9() {
     final Path dir = tempDir.createTempDir();

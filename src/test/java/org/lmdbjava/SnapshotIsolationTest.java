@@ -36,10 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Readers on their own threads see a consistent snapshot while a writer moves amounts between
- * accounts, so the total they read never changes within or across their transactions.
- */
+/// Readers on their own threads see a consistent snapshot while a writer moves amounts between
+/// accounts, so the total they read never changes within or across their transactions.
 final class SnapshotIsolationTest {
 
   private static final int ACCOUNTS = 32;

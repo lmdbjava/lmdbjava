@@ -21,34 +21,30 @@ import static org.lmdbjava.Library.LIB;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
-/** LMDB metadata functions. */
+/// LMDB metadata functions.
 public final class Meta {
 
   private Meta() {}
 
-  /**
-   * Fetches the LMDB error code description.
-   *
-   * <p>End users should not need this method, as LmdbJava converts all LMDB exceptions into a typed
-   * Java exception that incorporates the error code. However it is provided here for verification
-   * and troubleshooting (eg if the user wishes to see the original LMDB description of the error
-   * code, or there is a newer library version etc).
-   *
-   * <p>On Windows system codes are described with {@code FormatMessageW}, as LMDB formats them into
-   * a stack buffer that does not outlive the native call.
-   *
-   * @param err the error code returned from LMDB
-   * @return the description
-   */
+  /// Fetches the LMDB error code description.
+  ///
+  /// End users should not need this method, as LmdbJava converts all LMDB exceptions into a typed
+  /// Java exception that incorporates the error code. However it is provided here for verification
+  /// and troubleshooting (eg if the user wishes to see the original LMDB description of the error
+  /// code, or there is a newer library version etc).
+  ///
+  /// On Windows system codes are described with `FormatMessageW`, as LMDB formats them into a stack
+  /// buffer that does not outlive the native call.
+  ///
+  /// @param err the error code returned from LMDB
+  /// @return the description
   public static String error(final int err) {
     return LIB.mdb_strerror(err);
   }
 
-  /**
-   * Obtains the LMDB C library version information.
-   *
-   * @return the version data
-   */
+  /// Obtains the LMDB C library version information.
+  ///
+  /// @return the version data
   public static Version version() {
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment major = arena.allocate(JAVA_INT);
@@ -59,16 +55,16 @@ public final class Meta {
     }
   }
 
-  /** Immutable return value from {@link #version()}. */
+  /// Immutable return value from [#version()].
   public static final class Version {
 
-    /** LMDC native library major version number. */
+    /// LMDC native library major version number.
     public final int major;
 
-    /** LMDC native library patch version number. */
+    /// LMDC native library patch version number.
     public final int minor;
 
-    /** LMDC native library patch version number. */
+    /// LMDC native library patch version number.
     public final int patch;
 
     Version(final int major, final int minor, final int patch) {

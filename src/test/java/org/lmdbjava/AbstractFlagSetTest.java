@@ -135,7 +135,7 @@ public abstract class AbstractFlagSetTest<
     }
   }
 
-  /** Test as an enum instance rather than a {@link FlagSet} */
+  /// Test as an enum instance rather than a [FlagSet]
   @Test
   void testAsFlag() {
     final T flag = getFirst();

@@ -18,35 +18,29 @@ package org.lmdbjava;
 import java.util.Collection;
 import java.util.Objects;
 
-/** An immutable set of flags for use when performing a "put". */
+/// An immutable set of flags for use when performing a "put".
 public interface PutFlagSet extends FlagSet<PutFlags> {
 
-  /**
-   * Gets the immutable empty {@link PutFlagSet} instance.
-   *
-   * @return The immutable empty {@link PutFlagSet} instance.
-   */
+  /// Gets the immutable empty [PutFlagSet] instance.
+  ///
+  /// @return The immutable empty [PutFlagSet] instance.
   static PutFlagSet empty() {
     return PutFlagSetImpl.EMPTY;
   }
 
-  /**
-   * Creates an immutable {@link PutFlagSet} containing putFlag.
-   *
-   * @param putFlag The flag to include in the {@link PutFlagSet}
-   * @return An immutable {@link PutFlagSet} containing just putFlag.
-   */
+  /// Creates an immutable [PutFlagSet] containing putFlag.
+  ///
+  /// @param putFlag The flag to include in the [PutFlagSet]
+  /// @return An immutable [PutFlagSet] containing just putFlag.
   static PutFlagSet of(final PutFlags putFlag) {
     Objects.requireNonNull(putFlag);
     return putFlag;
   }
 
-  /**
-   * Creates an immutable {@link PutFlagSet} containing putFlags.
-   *
-   * @param putFlags The flags to include in the {@link PutFlagSet}.
-   * @return An immutable {@link PutFlagSet} containing putFlags.
-   */
+  /// Creates an immutable [PutFlagSet] containing putFlags.
+  ///
+  /// @param putFlags The flags to include in the [PutFlagSet].
+  /// @return An immutable [PutFlagSet] containing putFlags.
   static PutFlagSet of(final PutFlags... putFlags) {
     if (putFlags != null && putFlags.length == 1 && putFlags[0] != null) {
       return putFlags[0];
@@ -54,12 +48,10 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
     return PutFlagSetImpl.builder().setFlags(putFlags).build();
   }
 
-  /**
-   * Creates an immutable {@link PutFlagSet} containing putFlags.
-   *
-   * @param putFlags The flags to include in the {@link PutFlagSet}.
-   * @return An immutable {@link PutFlagSet} containing putFlags.
-   */
+  /// Creates an immutable [PutFlagSet] containing putFlags.
+  ///
+  /// @param putFlags The flags to include in the [PutFlagSet].
+  /// @return An immutable [PutFlagSet] containing putFlags.
   static PutFlagSet of(final Collection<PutFlags> putFlags) {
     return PutFlagSetImpl.builder().setFlags(putFlags).build();
   }

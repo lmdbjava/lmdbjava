@@ -75,10 +75,8 @@ class DbiFlagSetTest extends AbstractFlagSetTest<DbiFlags, DbiFlagSet> {
     return DbiFlagSetImpl::new;
   }
 
-  /**
-   * {@link FlagSet#isSet(MaskedFlag)} on the flag enum is tested in {@link AbstractFlagSetTest} but
-   * the coverage check doesn't seem to notice it.
-   */
+  /// [FlagSet#isSet(MaskedFlag)] on the flag enum is tested in [AbstractFlagSetTest] but the
+  /// coverage check doesn't seem to notice it.
   @Test
   void testIsSet() {
     assertThat(DbiFlags.MDB_CREATE.isSet(DbiFlags.MDB_CREATE)).isTrue();

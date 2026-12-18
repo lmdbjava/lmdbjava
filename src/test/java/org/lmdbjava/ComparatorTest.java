@@ -37,7 +37,7 @@ import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 
-/** Tests comparator functions are consistent across buffers. */
+/// Tests comparator functions are consistent across buffers.
 public final class ComparatorTest {
 
   // H = 1 (high), L = 0 (low), X = byte not set in buffer
@@ -131,7 +131,7 @@ public final class ComparatorTest {
     assertThat(TestUtils.compare(comparator, LLLLLLLX, LLLLLLLX)).isEqualTo(EQUAL_TO);
   }
 
-  /** Tests {@link KeyComparators#lexicographic()} on heap segments. */
+  /// Tests [KeyComparators#lexicographic()] on heap segments.
   private static final class HeapSegmentRunner implements ComparatorRunner {
 
     @Override
@@ -141,7 +141,7 @@ public final class ComparatorTest {
     }
   }
 
-  /** Tests {@link KeyComparators#lexicographic()} on slices of larger native segments. */
+  /// Tests [KeyComparators#lexicographic()] on slices of larger native segments.
   private static final class NativeSegmentRunner implements ComparatorRunner {
 
     @Override
@@ -160,7 +160,7 @@ public final class ComparatorTest {
     }
   }
 
-  /** Tests using Guava's {@link SignedBytes} comparator. */
+  /// Tests using Guava's [SignedBytes] comparator.
   private static final class GuavaSignedBytes implements ComparatorRunner {
 
     @Override
@@ -170,7 +170,7 @@ public final class ComparatorTest {
     }
   }
 
-  /** Tests using Guava's {@link UnsignedBytes} comparator. */
+  /// Tests using Guava's [UnsignedBytes] comparator.
   private static final class GuavaUnsignedBytes implements ComparatorRunner {
 
     @Override
@@ -180,12 +180,10 @@ public final class ComparatorTest {
     }
   }
 
-  /** Tests {@link ByteBufProxy}. */
+  /// Tests [ByteBufProxy].
 
-  /**
-   * Tests {@link String} by providing a reference implementation of what a comparator involving
-   * ASCII-encoded bytes should return.
-   */
+  /// Tests [String] by providing a reference implementation of what a comparator involving
+  /// ASCII-encoded bytes should return.
   private static final class StringRunner implements ComparatorRunner {
 
     @Override
@@ -196,17 +194,15 @@ public final class ComparatorTest {
     }
   }
 
-  /** Interface that can test a {@link BufferProxy} <code>compare</code> method. */
+  /// Interface that can test a [BufferProxy] `compare` method.
   private interface ComparatorRunner extends Comparator<byte[]> {
 
-    /**
-     * Convert the passed byte arrays into the proxy's relevant buffer type and then invoke the
-     * comparator.
-     *
-     * @param o1 lhs buffer content
-     * @param o2 rhs buffer content
-     * @return as per {@link Comparable}
-     */
+    /// Convert the passed byte arrays into the proxy's relevant buffer type and then invoke the
+    /// comparator.
+    ///
+    /// @param o1 lhs buffer content
+    /// @param o2 rhs buffer content
+    /// @return as per [Comparable]
     @Override
     int compare(byte[] o1, byte[] o2);
   }

@@ -78,10 +78,8 @@ class PutFlagSetTest extends AbstractFlagSetTest<PutFlags, PutFlagSet> {
     return PutFlagSetImpl::new;
   }
 
-  /**
-   * {@link FlagSet#isSet(MaskedFlag)} on the flag enum is tested in {@link AbstractFlagSetTest} but
-   * the coverage check doesn't seem to notice it.
-   */
+  /// [FlagSet#isSet(MaskedFlag)] on the flag enum is tested in [AbstractFlagSetTest] but the
+  /// coverage check doesn't seem to notice it.
   @Test
   void testIsSet() {
     assertThat(PutFlags.MDB_APPEND.isSet(PutFlags.MDB_APPEND)).isTrue();

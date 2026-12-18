@@ -15,7 +15,7 @@
  */
 package org.lmdbjava;
 
-/** Converts an integer result code into its contractual meaning. */
+/// Converts an integer result code into its contractual meaning.
 enum ComparatorResult {
   LESS_THAN,
   EQUAL_TO,

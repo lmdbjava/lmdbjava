@@ -18,69 +18,55 @@ package org.lmdbjava;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** Flags for use when opening a {@link Dbi}. */
+/// Flags for use when opening a [Dbi].
 public enum DbiFlags implements MaskedFlag, DbiFlagSet {
 
-  /**
-   * Use reverse string keys.
-   *
-   * <p>Keys are strings to be compared in reverse order, from the end of the strings to the
-   * beginning. By default, keys are treated as strings and compared from beginning to end.
-   */
+  /// Use reverse string keys.
+  ///
+  /// Keys are strings to be compared in reverse order, from the end of the strings to the
+  /// beginning. By default, keys are treated as strings and compared from beginning to end.
   MDB_REVERSEKEY(0x02),
-  /**
-   * Use sorted duplicates.
-   *
-   * <p>Duplicate keys may be used in the database. Or, from another perspective, keys may have
-   * multiple data items, stored in sorted order. By default, keys must be unique and may have only
-   * a single data item.
-   */
+  /// Use sorted duplicates.
+  ///
+  /// Duplicate keys may be used in the database. Or, from another perspective, keys may have
+  /// multiple data items, stored in sorted order. By default, keys must be unique and may have only
+  /// a single data item.
   MDB_DUPSORT(0x04),
-  /**
-   * Numeric keys in native byte order: either unsigned int or size_t. <strong>The keys must all be
-   * of the same size.</strong>
-   *
-   * <p>This is an optimisation that is available when your keys are 4 or 8 byte unsigned numeric
-   * values. There are performance benefits for both ordered and un-ordered puts as compared to not
-   * using this flag.
-   *
-   * <p>When writing the key to the buffer you must write it in native order and subsequently read
-   * any keys retrieved from LMDB (via cursor or get method) also using native order.
-   *
-   * <p>For more information, see <a
-   * href="https://github.com/lmdbjava/lmdbjava/blob/master/docs/keys.md#numeric-keys">Numeric
-   * Keys</a> in the LmdbJava documentation.
-   */
+  /// Numeric keys in native byte order: either unsigned int or size_t. <strong>The keys must all be
+  /// of the same size.</strong>
+  ///
+  /// This is an optimisation that is available when your keys are 4 or 8 byte unsigned numeric
+  /// values. There are performance benefits for both ordered and un-ordered puts as compared to not
+  /// using this flag.
+  ///
+  /// When writing the key to the buffer you must write it in native order and subsequently read any
+  /// keys retrieved from LMDB (via cursor or get method) also using native order.
+  ///
+  /// For more information, see <a
+  /// href="https://github.com/lmdbjava/lmdbjava/blob/master/docs/keys.md#numeric-keys">Numeric
+  /// Keys</a> in the LmdbJava documentation.
   MDB_INTEGERKEY(0x08),
-  /**
-   * With {@link #MDB_DUPSORT}, sorted dup items have fixed size.
-   *
-   * <p>This flag may only be used in combination with {@link #MDB_DUPSORT}. This option tells the
-   * library that the data items for this database are all the same size, which allows further
-   * optimizations in storage and retrieval. When all data items are the same size, the {@link
-   * SeekOp#MDB_GET_MULTIPLE} and {@link SeekOp#MDB_NEXT_MULTIPLE} cursor operations may be used to
-   * retrieve multiple items at once.
-   */
+  /// With [#MDB_DUPSORT], sorted dup items have fixed size.
+  ///
+  /// This flag may only be used in combination with [#MDB_DUPSORT]. This option tells the library
+  /// that the data items for this database are all the same size, which allows further
+  /// optimizations in storage and retrieval. When all data items are the same size, the
+  /// [SeekOp#MDB_GET_MULTIPLE] and [SeekOp#MDB_NEXT_MULTIPLE] cursor operations may be used to
+  /// retrieve multiple items at once.
   MDB_DUPFIXED(0x10),
-  /**
-   * With {@link #MDB_DUPSORT}, dups are {@link #MDB_INTEGERKEY}-style integers.
-   *
-   * <p>This option specifies that duplicate data items are binary integers, similar to {@link
-   * #MDB_INTEGERKEY} keys.
-   */
+  /// With [#MDB_DUPSORT], dups are [#MDB_INTEGERKEY]-style integers.
+  ///
+  /// This option specifies that duplicate data items are binary integers, similar to
+  /// [#MDB_INTEGERKEY] keys.
   MDB_INTEGERDUP(0x20),
-  /**
-   * With {@link #MDB_DUPSORT}, use reverse string dups.
-   *
-   * <p>This option specifies that duplicate data items should be compared as strings in reverse
-   * order.
-   */
+  /// With [#MDB_DUPSORT], use reverse string dups.
+  ///
+  /// This option specifies that duplicate data items should be compared as strings in reverse
+  /// order.
   MDB_REVERSEDUP(0x40),
-  /**
-   * Create the named database if it doesn't exist.
-   *
-   * <p>This option is not allowed in a read-only transaction or a read-only environment.
-   */
+  /// Create the named database if it doesn't exist.
+  ///
+  /// This option is not allowed in a read-only transaction or a read-only environment.
   MDB_CREATE(0x4_0000);
 
   private final int mask;

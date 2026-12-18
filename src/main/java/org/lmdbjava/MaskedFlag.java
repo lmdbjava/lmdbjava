@@ -19,33 +19,27 @@ import static java.util.Objects.requireNonNull;
 
 import java.util.Collection;
 
-/** Indicates an enum that can provide integers for each of its values. */
+/// Indicates an enum that can provide integers for each of its values.
 public interface MaskedFlag {
 
-  /** The mask value for an empty mask, i.e. no flags set. */
+  /// The mask value for an empty mask, i.e. no flags set.
   int EMPTY_MASK = 0;
 
-  /**
-   * Obtains the integer value for this enum which can be included in a mask.
-   *
-   * @return the integer value for combination into a mask
-   */
+  /// Obtains the integer value for this enum which can be included in a mask.
+  ///
+  /// @return the integer value for combination into a mask
   int mask();
 
-  /**
-   * The name of the flag.
-   *
-   * @return The name of the flag.
-   */
+  /// The name of the flag.
+  ///
+  /// @return The name of the flag.
   String name();
 
-  /**
-   * Fetch the integer mask for all presented flags.
-   *
-   * @param <M> flag type
-   * @param flags to mask (null or empty returns zero)
-   * @return the integer mask for use in C
-   */
+  /// Fetch the integer mask for all presented flags.
+  ///
+  /// @param <M> flag type
+  /// @param flags to mask (null or empty returns zero)
+  /// @return the integer mask for use in C
   @SafeVarargs
   static <M extends MaskedFlag> int combine(final M... flags) {
     if (flags == null || flags.length == 0) {
@@ -62,24 +56,20 @@ public interface MaskedFlag {
     }
   }
 
-  /**
-   * Combine the two masks into a single mask value, i.e. when combining two {@link FlagSet}s.
-   *
-   * @param mask1 The mask to combine with mask2.
-   * @param mask2 The mask to combine with mask1.
-   * @return The combined mask value for the two passed masks.
-   */
+  /// Combine the two masks into a single mask value, i.e. when combining two [FlagSet]s.
+  ///
+  /// @param mask1 The mask to combine with mask2.
+  /// @param mask2 The mask to combine with mask1.
+  /// @return The combined mask value for the two passed masks.
   static int combine(final int mask1, final int mask2) {
     return mask1 | mask2;
   }
 
-  /**
-   * Fetch the integer mask for the presented flags.
-   *
-   * @param <M> flag type
-   * @param flags to mask (null or empty returns zero)
-   * @return the integer mask for use in C
-   */
+  /// Fetch the integer mask for the presented flags.
+  ///
+  /// @param <M> flag type
+  /// @param flags to mask (null or empty returns zero)
+  /// @return the integer mask for use in C
   static <M extends MaskedFlag> int combine(final Collection<M> flags) {
     if (flags == null || flags.isEmpty()) {
       return EMPTY_MASK;
@@ -95,13 +85,11 @@ public interface MaskedFlag {
     }
   }
 
-  /**
-   * Indicates whether the passed flag has the relevant masked flag high.
-   *
-   * @param flags to evaluate (usually produced by {@link #combine(org.lmdbjava.MaskedFlag...)}
-   * @param test the flag being sought (required)
-   * @return true if set.
-   */
+  /// Indicates whether the passed flag has the relevant masked flag high.
+  ///
+  /// @param flags to evaluate (usually produced by [#combine(org.lmdbjava.MaskedFlag...)]
+  /// @param test the flag being sought (required)
+  /// @return true if set.
   static boolean isSet(final int flags, final MaskedFlag test) {
     requireNonNull(test);
     return (flags & test.mask()) == test.mask();

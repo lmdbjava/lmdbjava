@@ -33,40 +33,35 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.CRC32;
 
-/**
- * Verifies correct operation of LmdbJava in a given environment.
- *
- * <p>Due to the large variety of operating systems and Java platforms typically used with LmdbJava,
- * this class provides a convenient verification of correct operating behavior through a potentially
- * long duration set of tests that carefully verify correct storage and retrieval of successively
- * larger database entries.
- *
- * <p>The verifier currently operates by incrementing a <code>long</code> identifier that
- * deterministically maps to a given {@link Dbi} and value size. The key is simply the <code>long
- * </code> identifier. The value commences with a CRC that includes the identifier and the random
- * bytes of the value. Each entry is written out, and then the prior entry is retrieved using its
- * key. The prior entry's value is evaluated for accuracy and then deleted. Transactions are
- * committed in batches to ensure successive transactions correctly retrieve the results of earlier
- * transactions.
- *
- * <p>Please note the verification approach may be modified in the future.
- *
- * <p>If an exception is raised by this class, please:
- *
- * <ol>
- *   <li>Ensure the {@link Env} passed at construction time complies with the requirements specified
- *       at {@link #Verifier(org.lmdbjava.Env)}
- *   <li>Attempt to use a different file system to store the database (be especially careful to not
- *       use network file systems, remote file systems, read-only file systems etc)
- *   <li>Record the full exception message and stack trace, then run the verifier again to see if it
- *       fails at the same or a different point
- *   <li>Raise a ticket on the LmdbJava Issue Tracker that confirms the above details along with the
- *       failing operating system and Java version
- * </ol>
- */
+/// Verifies correct operation of LmdbJava in a given environment.
+///
+/// Due to the large variety of operating systems and Java platforms typically used with LmdbJava,
+/// this class provides a convenient verification of correct operating behavior through a
+/// potentially long duration set of tests that carefully verify correct storage and retrieval of
+/// successively larger database entries.
+///
+/// The verifier currently operates by incrementing a `long` identifier that deterministically maps
+/// to a given [Dbi] and value size. The key is simply the `long` identifier. The value commences
+/// with a CRC that includes the identifier and the random bytes of the value. Each entry is written
+/// out, and then the prior entry is retrieved using its key. The prior entry's value is evaluated
+/// for accuracy and then deleted. Transactions are committed in batches to ensure successive
+/// transactions correctly retrieve the results of earlier transactions.
+///
+/// Please note the verification approach may be modified in the future.
+///
+/// If an exception is raised by this class, please:
+///
+/// 1. Ensure the [Env] passed at construction time complies with the requirements specified at
+///    [#Verifier(org.lmdbjava.Env)]
+/// 2. Attempt to use a different file system to store the database (be especially careful to not
+///    use network file systems, remote file systems, read-only file systems etc)
+/// 3. Record the full exception message and stack trace, then run the verifier again to see if it
+///    fails at the same or a different point
+/// 4. Raise a ticket on the LmdbJava Issue Tracker that confirms the above details along with the
+///    failing operating system and Java version
 public final class Verifier implements Callable<Long> {
 
-  /** Number of DBIs the created environment should allow. */
+  /// Number of DBIs the created environment should allow.
   public static final int DBI_COUNT = 5;
 
   private static final int BATCH_SIZE = 64;
@@ -84,18 +79,16 @@ public final class Verifier implements Callable<Long> {
   private Txn txn;
   private final ByteBuffer val = ByteBuffer.allocateDirect(BUFFER_LEN);
 
-  /**
-   * Create an instance of the verifier.
-   *
-   * <p>The caller must provide an {@link Env} configured with a suitable local storage location,
-   * maximum DBIs equal to {@link #DBI_COUNT}, and a map size large enough to accommodate the
-   * intended verification duration.
-   *
-   * <p>ALL EXISTING DATA IN THE DATABASE WILL BE DELETED. The caller must not interact with the
-   * <code>Env</code> in any way (eg querying, transactions etc) while the verifier is executing.
-   *
-   * @param env target that complies with the above requirements (required)
-   */
+  /// Create an instance of the verifier.
+  ///
+  /// The caller must provide an [Env] configured with a suitable local storage location, maximum
+  /// DBIs equal to [#DBI_COUNT], and a map size large enough to accommodate the intended
+  /// verification duration.
+  ///
+  /// ALL EXISTING DATA IN THE DATABASE WILL BE DELETED. The caller must not interact with the `Env`
+  /// in any way (eg querying, transactions etc) while the verifier is executing.
+  ///
+  /// @param env target that complies with the above requirements (required)
   public Verifier(final Env env) {
     requireNonNull(env);
     this.env = env;
@@ -105,14 +98,12 @@ public final class Verifier implements Callable<Long> {
     createDbis();
   }
 
-  /**
-   * Run the verifier until {@link #stop()} is called or an exception occurs.
-   *
-   * <p>Successful return of this method indicates no faults were detected. If any fault was
-   * detected the exception message will detail the exact point that the fault was encountered.
-   *
-   * @return number of database rows successfully verified
-   */
+  /// Run the verifier until [#stop()] is called or an exception occurs.
+  ///
+  /// Successful return of this method indicates no faults were detected. If any fault was detected
+  /// the exception message will detail the exact point that the fault was encountered.
+  ///
+  /// @return number of database rows successfully verified
   @Override
   public Long call() {
     try {
@@ -135,16 +126,14 @@ public final class Verifier implements Callable<Long> {
     return id;
   }
 
-  /**
-   * Execute the verifier for the given duration.
-   *
-   * <p>This provides a simple way to execute the verifier for those applications which do not wish
-   * to manage threads directly.
-   *
-   * @param duration amount of time to execute
-   * @param unit units used to express the duration
-   * @return number of database rows successfully verified
-   */
+  /// Execute the verifier for the given duration.
+  ///
+  /// This provides a simple way to execute the verifier for those applications which do not wish to
+  /// manage threads directly.
+  ///
+  /// @param duration amount of time to execute
+  /// @param unit units used to express the duration
+  /// @return number of database rows successfully verified
   public long runFor(final long duration, final TimeUnit unit) {
     final long deadline = System.currentTimeMillis() + unit.toMillis(duration);
     final ExecutorService es = Executors.newSingleThreadExecutor();
@@ -216,7 +205,7 @@ public final class Verifier implements Callable<Long> {
     return dbis.get((int) (forId % dbis.size()));
   }
 
-  /** Request the verifier to stop execution. */
+  /// Request the verifier to stop execution.
   private void stop() {
     proceed.set(false);
   }
