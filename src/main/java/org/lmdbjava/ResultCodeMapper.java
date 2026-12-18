@@ -45,53 +45,36 @@ final class ResultCodeMapper {
   }
 
   private static LmdbNativeException exception(final int rc) {
-    switch (rc) {
-      case Dbi.BadDbiException.MDB_BAD_DBI:
-        return new Dbi.BadDbiException();
-      case BadReaderLockException.MDB_BAD_RSLOT:
-        return new BadReaderLockException();
-      case BadException.MDB_BAD_TXN:
-        return new BadException();
-      case Dbi.BadValueSizeException.MDB_BAD_VALSIZE:
-        return new Dbi.BadValueSizeException();
-      case LmdbNativeException.PageCorruptedException.MDB_CORRUPTED:
-        return new LmdbNativeException.PageCorruptedException();
-      case Cursor.FullException.MDB_CURSOR_FULL:
-        return new Cursor.FullException();
-      case Dbi.DbFullException.MDB_DBS_FULL:
-        return new Dbi.DbFullException();
-      case Dbi.IncompatibleException.MDB_INCOMPATIBLE:
-        return new Dbi.IncompatibleException();
-      case Env.FileInvalidException.MDB_INVALID:
-        return new Env.FileInvalidException();
-      case Dbi.KeyExistsException.MDB_KEYEXIST:
-        return new Dbi.KeyExistsException();
-      case Env.MapFullException.MDB_MAP_FULL:
-        return new Env.MapFullException();
-      case Dbi.MapResizedException.MDB_MAP_RESIZED:
-        return new Dbi.MapResizedException();
-      case Dbi.KeyNotFoundException.MDB_NOTFOUND:
-        return new Dbi.KeyNotFoundException();
-      case LmdbNativeException.PageFullException.MDB_PAGE_FULL:
-        return new LmdbNativeException.PageFullException();
-      case LmdbNativeException.PageNotFoundException.MDB_PAGE_NOTFOUND:
-        return new LmdbNativeException.PageNotFoundException();
-      case LmdbNativeException.PanicException.MDB_PANIC:
-        return new LmdbNativeException.PanicException();
-      case Env.ReadersFullException.MDB_READERS_FULL:
-        return new Env.ReadersFullException();
-      case LmdbNativeException.TlsFullException.MDB_TLS_FULL:
-        return new LmdbNativeException.TlsFullException();
-      case TxFullException.MDB_TXN_FULL:
-        return new TxFullException();
-      case Env.VersionMismatchException.MDB_VERSION_MISMATCH:
-        return new Env.VersionMismatchException();
-      default:
-        // LMDB's own codes are negative, and later LMDB releases add codes not mapped above
-        if (rc < 0) {
-          return new LmdbNativeException(rc, Library.LIB.mdb_strerror(rc));
-        }
-        return new LmdbNativeException.ConstantDerivedException(rc, Library.LIB.mdb_strerror(rc));
-    }
+    return switch (rc) {
+      case Dbi.BadDbiException.MDB_BAD_DBI -> new Dbi.BadDbiException();
+      case BadReaderLockException.MDB_BAD_RSLOT -> new BadReaderLockException();
+      case BadException.MDB_BAD_TXN -> new BadException();
+      case Dbi.BadValueSizeException.MDB_BAD_VALSIZE -> new Dbi.BadValueSizeException();
+      case LmdbNativeException.PageCorruptedException.MDB_CORRUPTED ->
+          new LmdbNativeException.PageCorruptedException();
+      case Cursor.FullException.MDB_CURSOR_FULL -> new Cursor.FullException();
+      case Dbi.DbFullException.MDB_DBS_FULL -> new Dbi.DbFullException();
+      case Dbi.IncompatibleException.MDB_INCOMPATIBLE -> new Dbi.IncompatibleException();
+      case Env.FileInvalidException.MDB_INVALID -> new Env.FileInvalidException();
+      case Dbi.KeyExistsException.MDB_KEYEXIST -> new Dbi.KeyExistsException();
+      case Env.MapFullException.MDB_MAP_FULL -> new Env.MapFullException();
+      case Dbi.MapResizedException.MDB_MAP_RESIZED -> new Dbi.MapResizedException();
+      case Dbi.KeyNotFoundException.MDB_NOTFOUND -> new Dbi.KeyNotFoundException();
+      case LmdbNativeException.PageFullException.MDB_PAGE_FULL ->
+          new LmdbNativeException.PageFullException();
+      case LmdbNativeException.PageNotFoundException.MDB_PAGE_NOTFOUND ->
+          new LmdbNativeException.PageNotFoundException();
+      case LmdbNativeException.PanicException.MDB_PANIC -> new LmdbNativeException.PanicException();
+      case Env.ReadersFullException.MDB_READERS_FULL -> new Env.ReadersFullException();
+      case LmdbNativeException.TlsFullException.MDB_TLS_FULL ->
+          new LmdbNativeException.TlsFullException();
+      case TxFullException.MDB_TXN_FULL -> new TxFullException();
+      case Env.VersionMismatchException.MDB_VERSION_MISMATCH -> new Env.VersionMismatchException();
+      // LMDB's own codes are negative, and later LMDB releases add codes not mapped above
+      default ->
+          rc < 0
+              ? new LmdbNativeException(rc, Library.LIB.mdb_strerror(rc))
+              : new LmdbNativeException.ConstantDerivedException(rc, Library.LIB.mdb_strerror(rc));
+    };
   }
 }

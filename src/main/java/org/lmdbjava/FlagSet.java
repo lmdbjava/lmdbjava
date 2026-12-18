@@ -134,18 +134,14 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
    * @return True if both arguments implement {@link FlagSet} and contain the same flags.
    */
   static boolean equals(final FlagSet<?> flagSet, final Object other) {
-    if (other instanceof FlagSet) {
-      final FlagSet<?> flagSet2 = (FlagSet<?>) other;
-      if (flagSet == flagSet2) {
-        return true;
-      } else if (flagSet == null) {
-        return false;
-      } else {
-        return flagSet.mask() == flagSet2.mask()
-            && Objects.equals(flagSet.flags(), flagSet2.flags());
-      }
-    } else {
+    if (!(other instanceof FlagSet<?> flagSet2)) {
       return false;
     }
+    if (flagSet == flagSet2) {
+      return true;
+    }
+    return flagSet != null
+        && flagSet.mask() == flagSet2.mask()
+        && Objects.equals(flagSet.flags(), flagSet2.flags());
   }
 }

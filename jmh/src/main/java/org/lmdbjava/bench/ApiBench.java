@@ -81,7 +81,7 @@ public class ApiBench {
     public void setup() throws IOException {
       dir = Files.createTempDirectory("apibench");
       final Meta.Version v = Meta.version();
-      System.out.println("LMDB-VERSION " + v.major + "." + v.minor + "." + v.patch);
+      System.out.println("LMDB-VERSION " + v.major() + "." + v.minor() + "." + v.patch());
       env =
           Env.builder()
               .mapSize(256, ByteUnit.MEBIBYTES)

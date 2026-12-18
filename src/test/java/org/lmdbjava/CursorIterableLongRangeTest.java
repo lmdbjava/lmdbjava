@@ -402,10 +402,10 @@ final class CursorIterableLongRangeTest {
     assumeTrue(System.getProperty(SystemProperties.PREFIX_THRESHOLD) == null, "property unset");
     final Meta.Version v = Meta.version();
     assertThat(CursorIterable.ADDRESS_THRESHOLD)
-        .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
+        .as("LMDB %d.%d.%d", v.major(), v.minor(), v.patch())
         .isEqualTo(32);
     assertThat(CursorIterable.PREFIX_THRESHOLD)
-        .as("LMDB %d.%d.%d", v.major, v.minor, v.patch)
+        .as("LMDB %d.%d.%d", v.major(), v.minor(), v.patch())
         .isEqualTo(128);
   }
 
