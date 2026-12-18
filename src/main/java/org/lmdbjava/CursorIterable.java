@@ -138,7 +138,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private static int threshold(final String property, final int unset) {
     final int threshold = parseThreshold(property, System.getProperty(property), unset);
     final Meta.Version v = Meta.version();
-    return v.major == 0 && v.minor == 9 || v.major == 1 ? threshold : 0;
+    return v.major() == 0 && v.minor() == 9 || v.major() == 1 ? threshold : 0;
   }
 
   static int parseThreshold(final String property, final String value, final int unset) {

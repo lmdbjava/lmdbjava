@@ -67,7 +67,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | | New: `dbi.get(txn, key, into)` copies the value into your segment if it fits, and returns its size, or -1 if not found. Compare the size with `into.byteSize()` |
 | `cursor.key()`, `cursor.val()`, `kv.key()`, `kv.val()` | The same, returning read-only `MemorySegment`s |
 | `txn.key()`, `txn.val()` | Removed: use the segment `get` returns, or the cursor's `key()` and `val()` |
-| `Stat` and `EnvInfo` fields, such as `db.stat(txn).entries` | Records with the same names as methods, such as `db.stat(txn).entries()` |
+| `Stat`, `EnvInfo` and `Meta.Version` fields, such as `db.stat(txn).entries` and `Meta.version().major` | Records with the same names as methods, such as `db.stat(txn).entries()` and `Meta.version().major()` |
 | `Txn.EnvIsReadOnly`, `Txn.IncompatibleParent`, `Env.InvalidCopyDestination` | `Txn.EnvIsReadOnlyException`, `Txn.IncompatibleParentException`, `Env.InvalidCopyDestinationException` |
 | `dbi.reserve(...)`, `cursor.reserve(...)` returning a buffer to fill | The same, returning a writable `MemorySegment` |
 | `EntryConsumer<T>.accept(T key, T val)` | `EntryConsumer.accept(MemorySegment key, MemorySegment val)` |

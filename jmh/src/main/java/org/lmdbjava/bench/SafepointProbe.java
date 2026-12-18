@@ -57,7 +57,7 @@ public final class SafepointProbe {
     final int threads = Integer.parseInt(args[3]);
     final int seconds = Integer.parseInt(args[4]);
     final Meta.Version v = Meta.version();
-    System.out.println("LMDB-VERSION " + v.major + "." + v.minor + "." + v.patch);
+    System.out.println("LMDB-VERSION " + v.major() + "." + v.minor() + "." + v.patch());
     Files.createDirectories(dir);
     try (Env env =
         Env.builder()

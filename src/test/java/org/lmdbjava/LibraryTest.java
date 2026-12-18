@@ -19,7 +19,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /** Test {@link Library}. */
@@ -31,15 +33,15 @@ public final class LibraryTest {
   }
 
   @Test
-  void extractWithoutContextClassLoader() {
+  void extractWithoutContextClassLoader() throws IOException {
     assumeFalse(TargetName.IS_EXTERNAL);
     final Thread thread = Thread.currentThread();
     final ClassLoader context = thread.getContextClassLoader();
     thread.setContextClassLoader(null);
     try {
-      final File extracted = new File(Library.extract(TargetName.RESOLVED_FILENAME));
-      assertThat(extracted).isNotEmpty();
-      assertThat(extracted.delete()).isTrue();
+      final Path extracted = Library.extract(TargetName.RESOLVED_FILENAME);
+      assertThat(extracted).isNotEmptyFile();
+      assertThat(Files.deleteIfExists(extracted)).isTrue();
     } finally {
       thread.setContextClassLoader(context);
     }

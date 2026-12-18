@@ -61,7 +61,7 @@ final class WindowsMessages {
 
   /** Facts about the loaded LMDB, read on the first error rather than while it loads. */
   private static final class Loaded {
-    static final boolean LMDB_09 = Meta.version().major == 0;
+    static final boolean LMDB_09 = Meta.version().major() == 0;
     // MDB_LAST_ERRCODE is MDB_BAD_DBI in 0.9 and MDB_ADDR_BUSY in 1.0
     static final int LAST_LMDB_CODE = LMDB_09 ? -30_780 : -30_769;
   }

@@ -20,7 +20,7 @@ import static java.util.Locale.ENGLISH;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.stream.Stream;
 
 /**
@@ -159,7 +159,7 @@ final class TargetName {
   }
 
   private static boolean isMuslLibc() {
-    try (Stream<String> lines = Files.lines(Paths.get("/proc/self/maps"))) {
+    try (Stream<String> lines = Files.lines(Path.of("/proc/self/maps"))) {
       return lines.anyMatch(line -> line.contains("/ld-musl"));
     } catch (final IOException e) {
       return false;

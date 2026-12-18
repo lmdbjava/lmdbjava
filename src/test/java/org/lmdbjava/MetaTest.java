@@ -45,7 +45,7 @@ public final class MetaTest {
   void version() {
     final Version v = Meta.version();
     assertThat(v).isNotNull();
-    assertThat(v.major).isBetween(0, 1);
-    assertThat(v.minor).isEqualTo(v.major == 0 ? 9 : 0);
+    assertThat(v.major()).isBetween(0, 1);
+    assertThat(v.minor()).isEqualTo(v.major() == 0 ? 9 : 0);
   }
 }

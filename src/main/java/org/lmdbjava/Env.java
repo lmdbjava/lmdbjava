@@ -27,7 +27,9 @@ import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
 import java.lang.foreign.Arena;
+import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
+import java.lang.invoke.VarHandle;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,7 +45,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * An LMDB environment, holding one or more databases ({@link Dbi}s). It supports one write
@@ -75,7 +76,14 @@ public final class Env implements AutoCloseable {
 
   private static final int MAIN_DBI = 1;
   // LMDB 1.x stores the terminating NUL of each database name in the unnamed database
-  private static final boolean NAMES_END_WITH_NUL = Meta.version().major >= 1;
+  private static final boolean NAMES_END_WITH_NUL = Meta.version().major() >= 1;
+
+  private static final VarHandle ME_MAPADDR = envInfoHandle("me_mapaddr");
+  private static final VarHandle ME_MAPSIZE = envInfoHandle("me_mapsize");
+  private static final VarHandle ME_LAST_PGNO = envInfoHandle("me_last_pgno");
+  private static final VarHandle ME_LAST_TXNID = envInfoHandle("me_last_txnid");
+  private static final VarHandle ME_MAXREADERS = envInfoHandle("me_maxreaders");
+  private static final VarHandle ME_NUMREADERS = envInfoHandle("me_numreaders");
 
   private boolean closed;
   private final TxnCounter txnCounter = new TxnCounter();
@@ -317,9 +325,7 @@ public final class Env implements AutoCloseable {
    */
   public List<String> dbiNames(final Charset charset) {
     final List<byte[]> dbiNames = dbiNames();
-    return dbiNames.stream()
-        .map(nameBytes -> Dbi.nameAsString(nameBytes, charset))
-        .collect(Collectors.toList());
+    return dbiNames.stream().map(nameBytes -> Dbi.nameAsString(nameBytes, charset)).toList();
   }
 
   /**
@@ -378,6 +384,10 @@ public final class Env implements AutoCloseable {
     return maxKeySize;
   }
 
+  private static VarHandle envInfoHandle(final String field) {
+    return Library.MDB_ENVINFO.varHandle(MemoryLayout.PathElement.groupElement(field));
+  }
+
   /**
    * Return information about this environment.
    *
@@ -389,12 +399,12 @@ public final class Env implements AutoCloseable {
       final MemorySegment info = arena.allocate(Library.MDB_ENVINFO);
       checkRc(LIB.mdb_env_info(ptr, info));
       return new EnvInfo(
-          info.get(JAVA_LONG, 16),
-          info.get(JAVA_LONG, 24),
-          info.get(JAVA_LONG, 0),
-          info.get(JAVA_LONG, 8),
-          info.get(JAVA_INT, 32),
-          info.get(JAVA_INT, 36));
+          (long) ME_LAST_PGNO.get(info, 0L),
+          (long) ME_LAST_TXNID.get(info, 0L),
+          ((MemorySegment) ME_MAPADDR.get(info, 0L)).address(),
+          (long) ME_MAPSIZE.get(info, 0L),
+          (int) ME_MAXREADERS.get(info, 0L),
+          (int) ME_NUMREADERS.get(info, 0L));
     }
   }
 
