@@ -21,6 +21,8 @@ This is the log of changes made in each release of LMDBJava.
 * Improve `Dbi.openCursor()` performance by avoiding a heap copy ([#315](https://github.com/lmdbjava/lmdbjava/pull/315))
 * Improve `KeyRange` positioning past many duplicates of the start key ([#320](https://github.com/lmdbjava/lmdbjava/pull/320))
 * Improve long read-only prefix `KeyRange` scans ([#323](https://github.com/lmdbjava/lmdbjava/pull/323))
+* Improve long `KeyRange` scans with the `Unsafe` proxy ([#343](https://github.com/lmdbjava/lmdbjava/pull/343))
+* Improve `ByteBuffer` prefix and key comparisons ([#344](https://github.com/lmdbjava/lmdbjava/pull/344))
 * Fix JVM crash closing an `Env` with open transactions, which is now refused ([#279](https://github.com/lmdbjava/lmdbjava/issues/279))
 * Fix JVM crash or wrong writes using a `Txn` with another `Env` or `Dbi` ([ca65e02](https://github.com/lmdbjava/lmdbjava/commit/ca65e02f9270c330240b8da3551501ac22c4af01))
 * Fix JVM crash in `Cursor.seek()` with `MDB_GET_BOTH` or `MDB_GET_BOTH_RANGE` ([415e455](https://github.com/lmdbjava/lmdbjava/commit/415e455ef83cf58331c0aa020f80e8d361f29248))
