@@ -108,6 +108,8 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     checkReady();
+    // First, as it is all that can throw, so a refused abort leaves the slots to the retry
+    closeScope();
     final List<Integer> opened = takeNewSlots();
     end();
     LIB.mdb_txn_abort(ptr);
@@ -127,6 +129,7 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     if (state == READY || state == RESET) {
+      closeScope();
       final List<Integer> opened = takeNewSlots();
       end();
       LIB.mdb_txn_abort(ptr);
@@ -147,6 +150,7 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     checkReady();
+    closeScope();
     final Throwable comparatorFailure = Dbi.takeComparatorFailure();
     final List<Integer> opened = takeNewSlots();
     end();
@@ -182,6 +186,17 @@ public final class Txn implements AutoCloseable {
       }
     }
     env.addNewSlots(ptr, List.of(dbi));
+  }
+
+  /// A drop deleted and closed a slot, which this transaction or a parent may have opened.
+  void slotDropped(final int dbi) {
+    for (Txn txn = this; txn != null; txn = txn.parent) {
+      final List<Integer> opened = env.newSlots(txn.ptr);
+      if (opened != null) {
+        opened.remove(Integer.valueOf(dbi));
+      }
+    }
+    env.slotFreed(dbi);
   }
 
   private void adoptSlots(final List<Integer> dbis) {

@@ -296,7 +296,7 @@ public final class Dbi {
     checkRc(LIB.mdb_drop(txn.pointer(), ptr, del));
     // Deleting closes the handle, and LMDB never deletes the unnamed DB
     if (delete && name != null) {
-      env.slotFreed(ptr);
+      txn.slotDropped(ptr);
     }
   }
 
