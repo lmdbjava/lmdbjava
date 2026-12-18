@@ -122,6 +122,76 @@ public final class ByteBufferProxyTest {
     assertThat(AbstractByteBufferProxy.compareAsIntegerKeys(padded, larger)).isNegative();
   }
 
+  /**
+   * Checks the word, int, short and byte steps of the comparisons against a byte-by-byte reading,
+   * for every pair of lengths up to 19 bytes, with the first difference at each index, bytes on
+   * both sides of 0x80, either byte order on each side, and buffers that do not start at 0.
+   */
+  @Test
+  void comparisonsMatchByteByByte() {
+    final Random random = new Random(42);
+    final ByteOrder[] orders = {BIG_ENDIAN, LITTLE_ENDIAN};
+    for (int len1 = 0; len1 < 20; len1++) {
+      for (int len2 = 0; len2 < 20; len2++) {
+        for (int diff = 0; diff <= Math.min(len1, len2); diff++) {
+          final byte[] a = new byte[len1];
+          random.nextBytes(a);
+          final byte[] b = new byte[len2];
+          System.arraycopy(a, 0, b, 0, Math.min(len1, len2));
+          if (diff < Math.min(len1, len2)) {
+            b[diff] = (byte) (a[diff] ^ (random.nextBoolean() ? 0x80 : 0x01));
+          }
+          for (final ByteOrder order1 : orders) {
+            for (final ByteOrder order2 : orders) {
+              final ByteBuffer o1 = at(a, 3, order1);
+              final ByteBuffer o2 = at(b, 5, order2);
+              final String as = len1 + "/" + len2 + " diff " + diff + " " + order1 + "/" + order2;
+              assertThat(Integer.signum(AbstractByteBufferProxy.compareLexicographically(o1, o2)))
+                  .as(as)
+                  .isEqualTo(Integer.signum(compareBytes(a, b)));
+              final boolean prefixed = startsWith(a, b);
+              assertThat(PROXY_OPTIMAL.containsPrefix(o1, o2)).as(as).isEqualTo(prefixed);
+              assertThat(PROXY_SAFE.containsPrefix(o1, o2)).as(as).isEqualTo(prefixed);
+              assertThat(o1.position()).as(as).isEqualTo(3);
+              assertThat(o2.position()).as(as).isEqualTo(5);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** A direct buffer holding {@code bytes} from {@code offset}, positioned there. */
+  private static ByteBuffer at(final byte[] bytes, final int offset, final ByteOrder order) {
+    final ByteBuffer buffer = allocateDirect(offset + bytes.length).order(order);
+    buffer.position(offset);
+    buffer.put(bytes);
+    buffer.position(offset);
+    return buffer;
+  }
+
+  private static int compareBytes(final byte[] a, final byte[] b) {
+    for (int i = 0; i < Math.min(a.length, b.length); i++) {
+      final int c = Integer.compare(Byte.toUnsignedInt(a[i]), Byte.toUnsignedInt(b[i]));
+      if (c != 0) {
+        return c;
+      }
+    }
+    return Integer.compare(a.length, b.length);
+  }
+
+  private static boolean startsWith(final byte[] key, final byte[] prefix) {
+    if (key.length < prefix.length) {
+      return false;
+    }
+    for (int i = 0; i < prefix.length; i++) {
+      if (key[i] != prefix[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @Test
   void byteOrderResets() {
     final int retries = 100;

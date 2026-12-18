@@ -135,12 +135,34 @@ public final class ByteBufferProxy {
         }
       }
 
-      for (int i = minWords * Long.BYTES; i < minLength; i++) {
+      // Compare what is left of the shorter buffer an int, a short and a byte at a time, rather
+      // than byte by byte, read as big-endian as the words are
+      int i = minWords * Long.BYTES;
+      if (minLength - i >= Integer.BYTES) {
+        final int l = o1.getInt(start1 + i);
+        final int r = o2.getInt(start2 + i);
+        final int lw = reverse1 ? Integer.reverseBytes(l) : l;
+        final int rw = reverse2 ? Integer.reverseBytes(r) : r;
+        if (lw != rw) {
+          return Integer.compareUnsigned(lw, rw);
+        }
+        i += Integer.BYTES;
+      }
+      if (minLength - i >= Short.BYTES) {
+        final short l = o1.getShort(start1 + i);
+        final short r = o2.getShort(start2 + i);
+        final int lw = Short.toUnsignedInt(reverse1 ? Short.reverseBytes(l) : l);
+        final int rw = Short.toUnsignedInt(reverse2 ? Short.reverseBytes(r) : r);
+        if (lw != rw) {
+          return Integer.compare(lw, rw);
+        }
+        i += Short.BYTES;
+      }
+      if (i < minLength) {
         final int lw = Byte.toUnsignedInt(o1.get(start1 + i));
         final int rw = Byte.toUnsignedInt(o2.get(start2 + i));
-        final int result = Integer.compareUnsigned(lw, rw);
-        if (result != 0) {
-          return result;
+        if (lw != rw) {
+          return Integer.compare(lw, rw);
         }
       }
 
@@ -272,24 +294,31 @@ public final class ByteBufferProxy {
       }
       final int p1 = buffer.position();
       final int p2 = prefixBuffer.position();
-      // getLong reads in each buffer's own byte order, which may differ, so read both words as
-      // big-endian before comparing them.
-      final boolean reverse1 = buffer.order() == LITTLE_ENDIAN;
-      final boolean reverse2 = prefixBuffer.order() == LITTLE_ENDIAN;
-      final int words = length / Long.BYTES * Long.BYTES;
-      for (int i = 0; i < words; i += Long.BYTES) {
-        final long w1 = buffer.getLong(p1 + i);
-        final long w2 = prefixBuffer.getLong(p2 + i);
-        if ((reverse1 ? reverseBytes(w1) : w1) != (reverse2 ? reverseBytes(w2) : w2)) {
+      // Only equality matters here, so words read in the same byte order can be compared as read.
+      // Each get reads in its own buffer's order, so when the two differ one side is reversed.
+      final boolean swap = buffer.order() != prefixBuffer.order();
+      int i = 0;
+      for (; length - i >= Long.BYTES; i += Long.BYTES) {
+        final long w = prefixBuffer.getLong(p2 + i);
+        if (buffer.getLong(p1 + i) != (swap ? reverseBytes(w) : w)) {
           return false;
         }
       }
-      for (int i = words; i < length; i++) {
-        if (buffer.get(p1 + i) != prefixBuffer.get(p2 + i)) {
+      if (length - i >= Integer.BYTES) {
+        final int w = prefixBuffer.getInt(p2 + i);
+        if (buffer.getInt(p1 + i) != (swap ? Integer.reverseBytes(w) : w)) {
           return false;
         }
+        i += Integer.BYTES;
       }
-      return true;
+      if (length - i >= Short.BYTES) {
+        final short w = prefixBuffer.getShort(p2 + i);
+        if (buffer.getShort(p1 + i) != (swap ? Short.reverseBytes(w) : w)) {
+          return false;
+        }
+        i += Short.BYTES;
+      }
+      return i == length || buffer.get(p1 + i) == prefixBuffer.get(p2 + i);
     }
 
     @Override
