@@ -144,6 +144,16 @@ public abstract class BufferProxy<T> {
   protected abstract T out(T buffer, Pointer ptr);
 
   /**
+   * The data address held in an {@code MDB_val} struct.
+   *
+   * @param ptr the {@code MDB_val} struct (not null)
+   * @return the address of the data
+   */
+  long dataAddress(final Pointer ptr) {
+    return ptr.getAddress(STRUCT_FIELD_OFFSET_DATA);
+  }
+
+  /**
    * Create a new {@link KeyVal} to hold pointers for this buffer proxy.
    *
    * @return a non-null key value holder
