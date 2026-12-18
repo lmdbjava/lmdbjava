@@ -99,6 +99,52 @@ public final class CursorTest {
     }
   }
 
+  @Test
+  void refusedPutLeavesLmdbsEntry() {
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      c.put(heapKey(1), bb(10));
+      c.put(heapKey(2), bb(20));
+      assertThat(c.put(heapKey(1), heapKey(11), MDB_NOOVERWRITE)).isFalse();
+      final MemorySegment key = c.key();
+      final MemorySegment val = c.val();
+      assertThat(c.get(heapKey(2), GetOp.MDB_SET_RANGE)).isTrue();
+      assertThat(getInt(key)).isEqualTo(1);
+      assertThat(getInt(val)).isEqualTo(10);
+    }
+  }
+
+  @Test
+  void refusedDuplicatePutLeavesLmdbsEntry() {
+    final Dbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      c.put(heapKey(1), bb(10));
+      c.put(heapKey(2), bb(20));
+      assertThat(c.put(heapKey(1), heapKey(10), MDB_NODUPDATA)).isFalse();
+      final MemorySegment key = c.key();
+      final MemorySegment val = c.val();
+      assertThat(c.get(heapKey(2), GetOp.MDB_SET_RANGE)).isTrue();
+      assertThat(getInt(key)).isEqualTo(1);
+      assertThat(getInt(val)).isEqualTo(10);
+    }
+  }
+
+  @Test
+  void heapValNotAliasedByVal() {
+    final Dbi db =
+        env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE, MDB_DUPSORT).open();
+    try (Txn txn = env.txnWrite();
+        Cursor c = db.openCursor(txn)) {
+      assertThat(c.put(bb(1), heapKey(10))).isTrue();
+      final MemorySegment val = c.val();
+      assertThat(c.get(bb(1), heapKey(5), GetBothOp.MDB_GET_BOTH_RANGE)).isTrue();
+      assertThat(getInt(val)).isEqualTo(10);
+    }
+  }
+
   private static MemorySegment heapKey(final int value) {
     final MemorySegment key = MemorySegment.ofArray(new byte[Integer.BYTES]);
     key.set(INT_BE, 0, value);

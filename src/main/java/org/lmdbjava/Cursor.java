@@ -292,10 +292,14 @@ public final class Cursor implements AutoCloseable {
       if (!putFlagSet.isSet(MDB_NOOVERWRITE) && !putFlagSet.isSet(MDB_NODUPDATA)) {
         checkRc(rc);
       }
+      // The cursor is on the entry that refused the put
+      fromLmdb(key, val);
+      reachabilityFence(key);
+      reachabilityFence(val);
       return false;
     }
     checkRc(rc);
-    keyFromLmdb(key);
+    fromLmdb(key, val);
     reachabilityFence(key);
     reachabilityFence(val);
     return true;
@@ -444,11 +448,22 @@ public final class Cursor implements AutoCloseable {
   /// scratch copy, which the next heap key would overwrite or free.
   private void keyFromLmdb(final MemorySegment key) {
     if (!key.isNative()) {
-      checkRc(
-          LIB.mdb_cursor_get(
-              ptrCursor, ptrKeyAddress, ptrValAddress, SeekOp.MDB_GET_CURRENT.code()));
-      reachabilityFence(kv);
+      current();
     }
+  }
+
+  /// Points both `MDB_val`s at LMDB's stored entry after a put that left either on a heap segment's
+  /// scratch copy.
+  private void fromLmdb(final MemorySegment key, final MemorySegment val) {
+    if (!key.isNative() || !val.isNative()) {
+      current();
+    }
+  }
+
+  private void current() {
+    checkRc(
+        LIB.mdb_cursor_get(ptrCursor, ptrKeyAddress, ptrValAddress, SeekOp.MDB_GET_CURRENT.code()));
+    reachabilityFence(kv);
   }
 
   /// Reposition the key/value buffers based on the passed operation.
