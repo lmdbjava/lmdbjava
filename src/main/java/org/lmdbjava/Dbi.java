@@ -652,6 +652,10 @@ public final class Dbi<T> {
    *
    * <p>This flag must not be specified if the database was opened with MDB_DUPSORT
    *
+   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * PutFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
+   * PutFlags}.
+   *
    * @param txn transaction handle (not null; not committed; must be R-W)
    * @param key key to store in the database (not null)
    * @param size size of the value to be stored in the database
