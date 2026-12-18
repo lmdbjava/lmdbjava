@@ -370,8 +370,25 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
         while (found && stopAccepts(cmp.compareToStopKey())) {
           found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
         }
-        return found;
+        if (type.isStopKeyInclusive()) {
+          return found;
+        }
+        // Keys the comparator finds equal to an exclusive stop key may lie on the other side of
+        // where the search began, so step back over every one the stop test also rejects
+        boolean back = found ? c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP) : lastInOrder(c);
+        while (back && !stopAccepts(cmp.compareToStopKey())) {
+          back = c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP);
+        }
+        if (back) {
+          return c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+        }
+        return forward ? c.first() : c.last();
       }
+    }
+
+    /** Moves {@code c} to the last entry in iteration order. */
+    private boolean lastInOrder(final Cursor<T> c) {
+      return forward ? c.last() : c.first();
     }
 
     /**
@@ -417,9 +434,13 @@ public final class CursorIterable<T> implements Iterable<CursorIterable.KeyVal<T
       return own < 0 ? property : own;
     }
 
-    /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
+    /** Whether the range ends before the database does: it has a nonempty stop key or prefix. */
     private boolean hasEnd() {
-      return type.isStopKeyRequired() || prefixRange && !proxy.isEmpty(range.start());
+      if (type.isStopKeyRequired()) {
+        // LMDB cannot seek an empty key, and no key is empty
+        return !proxy.isEmpty(range.stop());
+      }
+      return prefixRange && !proxy.isEmpty(range.start());
     }
 
     /** Whether a key that compares to the stop key as {@code c} is within the range. */
