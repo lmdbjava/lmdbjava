@@ -392,7 +392,24 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       while (found && stopAccepts(cmp.compareToStopKey())) {
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
       }
-      return found;
+      if (type.isStopKeyInclusive()) {
+        return found;
+      }
+      // Keys the comparator finds equal to an exclusive stop key may lie on the other side of
+      // where the search began, so step back over every one the stop test also rejects
+      boolean back = found ? c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP) : lastInOrder(c);
+      while (back && !stopAccepts(cmp.compareToStopKey())) {
+        back = c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP);
+      }
+      if (back) {
+        return c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+      }
+      return forward ? c.first() : c.last();
+    }
+
+    /// Moves `c` to the last entry in iteration order.
+    private boolean lastInOrder(final Cursor c) {
+      return forward ? c.last() : c.first();
     }
 
     /// Moves `c` to the first entry, in iteration order, whose key does not start with the prefix.
@@ -436,7 +453,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
     /// Whether the range ends before the database does: it has a stop key or a nonempty prefix.
     private boolean hasEnd() {
-      return type.isStopKeyRequired() || prefixRange && range.start().byteSize() != 0;
+      if (type.isStopKeyRequired()) {
+        // LMDB cannot seek an empty key, and no key is empty
+        return range.stop().byteSize() != 0;
+      }
+      return prefixRange && range.start().byteSize() != 0;
     }
 
     /// Whether a key that compares to the stop key as `c` is within the range.

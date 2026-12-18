@@ -650,6 +650,56 @@ final class CursorIterableLongRangeTest {
     }
   }
 
+  @ParameterizedTest(name = "forward={0}, inclusive={1}")
+  @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+  void everyStopMatchesComparisonWhenTheComparatorGroupsKeys(
+      final boolean forward, final boolean inclusive) {
+    assumeAddressEnding();
+    // Compares only the high byte, so keys 2 to 254 and 256 to 400 form two groups
+    final Comparator<MemorySegment> highByte =
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    try (Env env = env()) {
+      final Dbi dbi = open(env, highByte);
+      try (Txn txn = env.txnRead()) {
+        for (final int stop : new int[] {1, 2, 100, 254, 255, 256, 257, 300, 400, 401, 512}) {
+          final KeyRange.RangeBuilder range =
+              KeyRange.builder().reverse(!forward).stop(key(stop), inclusive);
+          assertThat(numbers(dbi, txn, range.addressThreshold(1).build()))
+              .as("stop %d", stop)
+              .containsExactlyElementsOf(numbers(dbi, txn, range.addressThreshold(0).build()));
+        }
+      }
+    }
+  }
+
+  @ParameterizedTest(name = "forward={0}, inclusive={1}")
+  @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+  void emptyStopKeyMatchesComparison(final boolean forward, final boolean inclusive) {
+    assumeAddressEnding();
+    try (Env env = env()) {
+      final Dbi dbi = open(env, KeyComparators.lexicographic());
+      try (Txn txn = env.txnRead()) {
+        final KeyRange.RangeBuilder range =
+            KeyRange.builder()
+                .reverse(!forward)
+                .stop(MemorySegment.ofArray(new byte[0]), inclusive);
+        assertThat(numbers(dbi, txn, range.addressThreshold(1).build()))
+            .hasSize(forward ? 0 : MAX_KEY / 2)
+            .containsExactlyElementsOf(numbers(dbi, txn, range.addressThreshold(0).build()));
+      }
+    }
+  }
+
+  private static List<Integer> numbers(final Dbi dbi, final Txn txn, final KeyRange range) {
+    final List<Integer> keys = new ArrayList<>();
+    try (CursorIterable iterable = dbi.iterate(txn, range)) {
+      for (final CursorIterable.KeyVal kv : iterable) {
+        keys.add(number(kv.key()));
+      }
+    }
+    return keys;
+  }
+
   @ParameterizedTest(name = "dupsort={0}")
   @ValueSource(booleans = {false, true})
   void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
