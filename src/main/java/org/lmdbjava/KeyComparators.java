@@ -55,6 +55,10 @@ public final class KeyComparators {
 
   /// As [#compareLexicographically(MemorySegment, MemorySegment)], with the first key given as
   /// `size` bytes of `s1` from `offset`, so a key can be compared where it lies.
+  // TODO Consider using MemorySegment.mismatch(s1, offset, offset + size, o2, 0, o2.byteSize()),
+  // which is intrinsified to a vectorised mismatch and should beat this loop on longer keys. It
+  // carries more fixed call overhead though, so only adopt it if a JMH A/B shows it also wins on
+  // the short keys LMDB usually holds.
   static int compareLexicographically(
       final MemorySegment s1, final long offset, final long size, final MemorySegment o2) {
     final long length = Math.min(size, o2.byteSize());

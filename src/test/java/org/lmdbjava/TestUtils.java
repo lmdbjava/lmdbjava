@@ -42,7 +42,7 @@ final class TestUtils {
   public static final String DB_3 = "test-db-3";
   public static final String DB_4 = "test-db-2";
 
-  static final boolean LMDB_1 = Meta.version().major >= 1;
+  static final boolean LMDB_1 = Meta.version().major() >= 1;
 
   private TestUtils() {}
 

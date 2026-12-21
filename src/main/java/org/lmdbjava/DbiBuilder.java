@@ -272,19 +272,14 @@ public final class DbiBuilder {
 
     private ComparatorFactory getComparatorFactory(
         final DbiBuilder dbiBuilder, final ComparatorType comparatorType) {
-      switch (comparatorType) {
-        case DEFAULT:
-          return defaultComparatorFactory();
-        case CALLBACK:
-        case ITERATOR:
-          return flags ->
-              Objects.requireNonNull(
-                  stage2.comparatorFactory.create(flags), "comparatorFactory returned null");
-        case NATIVE:
-          return null;
-        default:
-          throw new IllegalStateException("Unexpected comparatorType " + comparatorType);
-      }
+      return switch (comparatorType) {
+        case DEFAULT -> defaultComparatorFactory();
+        case CALLBACK, ITERATOR ->
+            flags ->
+                Objects.requireNonNull(
+                    stage2.comparatorFactory.create(flags), "comparatorFactory returned null");
+        case NATIVE -> null;
+      };
     }
 
     private Dbi openDbi(final Txn txn, final DbiBuilder dbiBuilder) {

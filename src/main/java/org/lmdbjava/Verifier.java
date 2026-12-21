@@ -30,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.CRC32;
 
@@ -135,26 +136,23 @@ public final class Verifier implements Callable<Long> {
   /// @param unit units used to express the duration
   /// @return number of database rows successfully verified
   public long runFor(final long duration, final TimeUnit unit) {
-    final long deadline = System.currentTimeMillis() + unit.toMillis(duration);
-    final ExecutorService es = Executors.newSingleThreadExecutor();
-    final Future<Long> future = es.submit(this);
-    try {
-      while (System.currentTimeMillis() < deadline && !future.isDone()) {
-        Thread.sleep(unit.toMillis(1));
+    try (ExecutorService es = Executors.newSingleThreadExecutor()) {
+      final Future<Long> future = es.submit(this);
+      try {
+        return future.get(duration, unit);
+      } catch (final InterruptedException | TimeoutException ignored) {
+        // Fall through to stop the verifier and collect the count it reached
+      } catch (final ExecutionException ex) {
+        throw new IllegalStateException(ex);
+      } finally {
+        stop();
       }
-    } catch (final InterruptedException ignored) {
-    } finally {
-      stop();
+      try {
+        return future.get();
+      } catch (final InterruptedException | ExecutionException ex) {
+        throw new IllegalStateException(ex);
+      }
     }
-    final long result;
-    try {
-      result = future.get();
-    } catch (final InterruptedException | ExecutionException ex) {
-      throw new IllegalStateException(ex);
-    } finally {
-      es.shutdown();
-    }
-    return result;
   }
 
   private void createDbis() {

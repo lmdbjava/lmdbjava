@@ -89,10 +89,8 @@ final class TxnCounter {
     closed = true;
   }
 
-  // Java 19 replaced getId() with threadId(), so remove this once Java 19 is the minimum
-  @SuppressWarnings("deprecation")
   private int index() {
-    long id = Thread.currentThread().getId();
+    long id = Thread.currentThread().threadId();
     id = (id ^ (id >>> 30)) * 0xbf58476d1ce4e5b9L;
     id = (id ^ (id >>> 27)) * 0x94d049bb133111ebL;
     return (int) (id ^ (id >>> 31)) & mask;

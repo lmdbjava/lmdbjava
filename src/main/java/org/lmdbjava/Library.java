@@ -15,7 +15,6 @@
  */
 package org.lmdbjava;
 
-import static java.io.File.createTempFile;
 import static java.lang.System.getProperty;
 import static java.lang.Thread.currentThread;
 import static java.lang.foreign.ValueLayout.ADDRESS;
@@ -23,7 +22,6 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.util.Objects.requireNonNull;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -69,9 +67,15 @@ final class Library {
   /// A pointer to an `MDB_val`, as passed to a comparator.
   static final AddressLayout MDB_VAL_PTR = ADDRESS.withTargetLayout(MDB_VAL);
 
-  /// `MDB_envinfo`.
+  /// `MDB_envinfo`. Named so its fields are read by name rather than by computed offset.
   static final MemoryLayout MDB_ENVINFO =
-      MemoryLayout.structLayout(ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
+      MemoryLayout.structLayout(
+          ADDRESS.withName("me_mapaddr"),
+          JAVA_LONG.withName("me_mapsize"),
+          JAVA_LONG.withName("me_last_pgno"),
+          JAVA_LONG.withName("me_last_txnid"),
+          JAVA_INT.withName("me_maxreaders"),
+          JAVA_INT.withName("me_numreaders"));
 
   /// `MDB_stat`.
   static final MemoryLayout MDB_STAT =
@@ -154,7 +158,7 @@ final class Library {
   private static SymbolLookup lookup() {
     final String name = TargetName.RESOLVED_FILENAME;
     if (!TargetName.IS_EXTERNAL) {
-      return SymbolLookup.libraryLookup(Path.of(extract(name)), Arena.global());
+      return SymbolLookup.libraryLookup(extract(name), Arena.global());
     }
     final boolean bareName =
         name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('.') < 0;
@@ -176,26 +180,21 @@ final class Library {
     return LINKER.upcallStub(target, CMP_FUNC, arena);
   }
 
-  static String extract(final String name) {
+  static Path extract(final String name) {
     final String suffix = name.substring(name.lastIndexOf('.'));
-    final File file;
     try {
-      final File dir = new File(EXTRACT_DIR);
-      if (!dir.exists() || !dir.isDirectory()) {
+      final Path dir = Path.of(EXTRACT_DIR);
+      if (!Files.isDirectory(dir)) {
         throw new IllegalStateException("Invalid extraction directory " + dir);
       }
-      file = createTempFile("lmdbjava-native-library-", suffix, dir);
-      file.deleteOnExit();
+      final Path file = Files.createTempFile(dir, "lmdbjava-native-library-", suffix);
+      file.toFile().deleteOnExit();
       try (InputStream in = resource(name);
-          OutputStream out = Files.newOutputStream(file.toPath())) {
+          OutputStream out = Files.newOutputStream(file)) {
         requireNonNull(in, "Classpath resource not found");
-        int bytes;
-        final byte[] buffer = new byte[4_096];
-        while (-1 != (bytes = in.read(buffer))) {
-          out.write(buffer, 0, bytes);
-        }
+        in.transferTo(out);
       }
-      return file.getAbsolutePath();
+      return file.toAbsolutePath();
     } catch (final IOException e) {
       throw new LmdbException("Failed to extract " + name, e);
     }

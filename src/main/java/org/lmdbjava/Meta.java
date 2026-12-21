@@ -56,21 +56,9 @@ public final class Meta {
   }
 
   /// Immutable return value from [#version()].
-  public static final class Version {
-
-    /// LMDC native library major version number.
-    public final int major;
-
-    /// LMDC native library patch version number.
-    public final int minor;
-
-    /// LMDC native library patch version number.
-    public final int patch;
-
-    Version(final int major, final int minor, final int patch) {
-      this.major = major;
-      this.minor = minor;
-      this.patch = patch;
-    }
-  }
+  ///
+  /// @param major LMDB native library major version number
+  /// @param minor LMDB native library minor version number
+  /// @param patch LMDB native library patch version number
+  public record Version(int major, int minor, int patch) {}
 }
