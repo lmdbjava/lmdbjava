@@ -194,7 +194,7 @@ public final class Env<T> implements AutoCloseable {
    * @deprecated Instead use {@link Env#builder()} or {@link Env#builder(BufferProxy)}
    *     <p>Opens an environment with a single default database in 0664 mode using the {@link
    *     ByteBufferProxy#PROXY_OPTIMAL}.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     EnvFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     EnvFlags}.
    */
@@ -505,7 +505,7 @@ public final class Env<T> implements AutoCloseable {
    *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
    *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
    *     order.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -528,7 +528,7 @@ public final class Env<T> implements AutoCloseable {
    *     the database), or you fully understand the implications of them behaving differently.
    *     LMDB's comparator is unsigned lexicographical, unless {@link DbiFlags#MDB_INTEGERKEY} is
    *     used.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -551,7 +551,7 @@ public final class Env<T> implements AutoCloseable {
    *     start/stop keys as a minimum. If nativeCb is {@code true}, this comparator will also be
    *     called by LMDB to determine insertion/iteration order. Calling back to a java comparator
    *     may significantly impact performance.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -574,7 +574,7 @@ public final class Env<T> implements AutoCloseable {
    *     <p>The comparator is chosen from the flags LMDB stored for the database. LMDB compares the
    *     keys of an {@link DbiFlags#MDB_REVERSEKEY} database, as there is no Java comparator for its
    *     order.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -591,7 +591,7 @@ public final class Env<T> implements AutoCloseable {
    * @deprecated Instead use {@link Env#dbiBuilder()}
    *     <p>Convenience method that opens a {@link Dbi} with an associated {@link Comparator} that
    *     is not invoked from native code.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -612,7 +612,7 @@ public final class Env<T> implements AutoCloseable {
    *     may be invoked from native code if specified.
    *     <p>This method will automatically commit the private transaction before returning. This
    *     ensures the <code>Dbi</code> is available in the <code>Env</code>.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -660,7 +660,7 @@ public final class Env<T> implements AutoCloseable {
    *     the native LMDB database.
    *     <p>This method (and its overloaded convenience variants) must not be called from concurrent
    *     threads.
-   *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    *     DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
    *     DbiFlags}.
    */
@@ -1012,7 +1012,7 @@ public final class Env<T> implements AutoCloseable {
      * @return an environment ready for use
      * @deprecated Instead use {@link Builder#open(Path)}, {@link Builder#filePermissions(int)} and
      *     {@link Builder#flags(EnvFlags...)}.
-     *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+     *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
      *     EnvFlagSet} as a static variable then pass that in, rather than passing in multiple
      *     {@link EnvFlags}.
      */
@@ -1042,7 +1042,7 @@ public final class Env<T> implements AutoCloseable {
      * @param flags the flags for this new environment
      * @return an environment ready for use
      * @deprecated Instead use {@link Builder#open(Path)} and {@link Builder#flags(EnvFlags...)}.
-     *     <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+     *     <p>If this method is on the hot path, then it is recommended to create and hold a {@link
      *     EnvFlagSet} as a static variable then pass that in, rather than passing in multiple
      *     {@link EnvFlags}.
      */
@@ -1196,7 +1196,7 @@ public final class Env<T> implements AutoCloseable {
     /**
      * Sets the flags used to open this {@link Env}, replacing any set before.
      *
-     * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+     * <p>If this method is on the hot path, then it is recommended to create and hold a {@link
      * EnvFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
      * EnvFlags}.
      *

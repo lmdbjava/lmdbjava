@@ -45,7 +45,7 @@ public interface CopyFlagSet extends FlagSet<CopyFlags> {
   /**
    * Creates an immutable {@link CopyFlagSet} containing copyFlags.
    *
-   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    * CopyFlagSet} as a static variable and use that each time.
    *
    * @param copyFlags The flags to include in the {@link CopyFlagSet}.

@@ -44,7 +44,7 @@ public interface PutFlagSet extends FlagSet<PutFlags> {
   /**
    * Creates an immutable {@link PutFlagSet} containing putFlags.
    *
-   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    * PutFlagSet} as a static variable and use that each time.
    *
    * @param putFlags The flags to include in the {@link PutFlagSet}.

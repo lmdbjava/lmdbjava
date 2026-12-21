@@ -44,7 +44,7 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
   /**
    * Creates an immutable {@link TxnFlagSet} containing txnFlags.
    *
-   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * <p>If this method is on the hot path, then it is recommended to create and hold a {@link
    * TxnFlagSet} as a static variable and use that each time.
    *
    * @param txnFlags The flags to include in the {@link TxnFlagSet}.
