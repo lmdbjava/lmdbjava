@@ -56,7 +56,9 @@ final class CursorIterableDupsortTest {
     db =
         (unsigned
                 ? stage2.defaultComparator()
-                : stage2.iteratorComparator(ignored -> CursorIterableDupsortTest::compareSigned))
+                : stage2.iteratorComparator(
+                    ignored ->
+                        KeyComparator.fromComparator(CursorIterableDupsortTest::compareSigned)))
             .flags(MDB_CREATE, MDB_DUPSORT)
             .open();
     try (Txn txn = env.txnWrite()) {

@@ -15,8 +15,6 @@
  */
 package org.lmdbjava;
 
-import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -31,13 +29,6 @@ public final class DbiBuilder {
   DbiBuilder(final Env env, final boolean readOnly) {
     this.env = Objects.requireNonNull(env);
     this.readOnly = readOnly;
-  }
-
-  /// The comparators used by [Stage2#defaultComparator()]: the Java comparator for the database's
-  /// stored flags, or none for [DbiFlags#MDB_REVERSEKEY].
-  static ComparatorFactory defaultComparatorFactory() {
-    // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
-    return flags -> flags.isSet(MDB_REVERSEKEY) ? null : KeyComparators.forFlags(flags);
   }
 
   /// Create the [Dbi] with the passed name.
@@ -270,7 +261,7 @@ public final class DbiBuilder {
 
     private ComparatorFactory getComparatorFactory() {
       return switch (comparatorType) {
-        case DEFAULT -> defaultComparatorFactory();
+        case DEFAULT -> ComparatorFactories.defaultComparatorFactory();
         case CALLBACK, ITERATOR ->
             flags ->
                 Objects.requireNonNull(

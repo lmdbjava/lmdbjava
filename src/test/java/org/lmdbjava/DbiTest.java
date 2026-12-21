@@ -47,7 +47,6 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -184,25 +183,27 @@ public final class DbiTest {
 
   @Test
   void customComparator() {
-    final Comparator<MemorySegment> reverseOrder =
-        (o1, o2) -> {
-          final int lexical = KeyComparators.lexicographic().compare(o1, o2);
-          if (lexical == 0) {
-            return 0;
-          }
-          return lexical * -1;
-        };
+    final KeyComparator reverseOrder =
+        KeyComparator.fromComparator(
+            (o1, o2) -> {
+              final int lexical = KeyComparators.lexicographic().compare(o1, o2);
+              if (lexical == 0) {
+                return 0;
+              }
+              return lexical * -1;
+            });
     doCustomComparator(reverseOrder, TestUtils::bb);
   }
 
   @Test
   void customComparatorHeap() {
-    final Comparator<MemorySegment> reverseOrder = KeyComparators.lexicographic().reversed();
+    final KeyComparator reverseOrder =
+        KeyComparator.fromComparator(KeyComparators.lexicographic().reversed());
     doCustomComparator(reverseOrder, i -> MemorySegment.ofArray(ba(i)));
   }
 
   private void doCustomComparator(
-      final Comparator<MemorySegment> comparator, final IntFunction<MemorySegment> serializer) {
+      final KeyComparator comparator, final IntFunction<MemorySegment> serializer) {
     final Dbi db =
         env.dbiBuilder()
             .name(DB_1)
@@ -248,7 +249,7 @@ public final class DbiTest {
 
   private void doDbiWithComparatorThreadSafety(final IntFunction<MemorySegment> serializer) {
     final DbiFlagSet flags = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
-    final Comparator<MemorySegment> comparator = KeyComparators.lexicographic();
+    final KeyComparator comparator = KeyComparators.lexicographic();
     final Dbi db =
         env.dbiBuilder().name(DB_1).callbackComparator(ignored -> comparator).flags(flags).open();
 

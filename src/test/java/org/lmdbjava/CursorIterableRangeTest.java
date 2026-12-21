@@ -54,7 +54,9 @@ public final class CursorIterableRangeTest {
   void testSignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.callbackComparator(ignored -> TestUtils::compareSigned),
+        builder ->
+            builder.callbackComparator(
+                ignored -> KeyComparator.fromComparator(TestUtils::compareSigned)),
         createBasicDBPopulator(),
         DbiFlags.MDB_CREATE,
         keyType,
@@ -89,7 +91,9 @@ public final class CursorIterableRangeTest {
   void testSignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        builder -> builder.callbackComparator(ignored -> TestUtils::compareSigned),
+        builder ->
+            builder.callbackComparator(
+                ignored -> KeyComparator.fromComparator(TestUtils::compareSigned)),
         createMultiDBPopulator(2),
         FLAGSET_DUPSORT,
         keyType,
@@ -224,10 +228,12 @@ public final class CursorIterableRangeTest {
     comparatorFuncs.add(DbiBuilder.Stage2::nativeComparator);
     // Now test with the java callback comparator doing all the work
     comparatorFuncs.add(
-        byteBufferStage2 -> byteBufferStage2.callbackComparator(KeyComparators::forFlags));
+        byteBufferStage2 ->
+            byteBufferStage2.callbackComparator(ComparatorFactories.defaultComparatorFactory()));
     // Now test with the java comparator for iteration only
     comparatorFuncs.add(
-        byteBufferStage2 -> byteBufferStage2.iteratorComparator(KeyComparators::forFlags));
+        byteBufferStage2 ->
+            byteBufferStage2.iteratorComparator(ComparatorFactories.defaultComparatorFactory()));
 
     for (Function<DbiBuilder.Stage2, DbiBuilder.Stage3> comparatorFunc : comparatorFuncs) {
       testCSV(

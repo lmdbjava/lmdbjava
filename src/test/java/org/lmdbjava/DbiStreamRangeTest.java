@@ -17,18 +17,25 @@ package org.lmdbjava;
 
 import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.lmdbjava.DbiFlags.*;
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
+import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
-import static org.lmdbjava.TestUtils.*;
+import static org.lmdbjava.TestUtils.DB_1;
 import static org.lmdbjava.TestUtils.bb;
 
-import java.io.*;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
@@ -44,7 +51,7 @@ public final class DbiStreamRangeTest {
   void testSignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        TestUtils::compareSigned,
+        KeyComparator.fromComparator(TestUtils::compareSigned),
         true,
         createBasicDBPopulator(),
         EnumSet.of(MDB_CREATE),
@@ -59,7 +66,7 @@ public final class DbiStreamRangeTest {
   void testUnsignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparators::compareLexicographically,
+        LexicographicKeyComparator.INSTANCE,
         false,
         createBasicDBPopulator(),
         EnumSet.of(MDB_CREATE),
@@ -74,7 +81,7 @@ public final class DbiStreamRangeTest {
   void testSignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        TestUtils::compareSigned,
+        KeyComparator.fromComparator(TestUtils::compareSigned),
         true,
         createMultiDBPopulator(2),
         EnumSet.of(MDB_CREATE, MDB_DUPSORT),
@@ -89,7 +96,7 @@ public final class DbiStreamRangeTest {
   void testUnsignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparators::compareLexicographically,
+        LexicographicKeyComparator.INSTANCE,
         false,
         createMultiDBPopulator(2),
         EnumSet.of(MDB_CREATE, MDB_DUPSORT),
@@ -104,7 +111,7 @@ public final class DbiStreamRangeTest {
   void testIntegerKey(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparators::compareAsIntegerKeys,
+        IntegerKeyUnsignedComparator.INSTANCE,
         false,
         createIntegerDBPopulator(),
         EnumSet.of(MDB_CREATE, MDB_INTEGERKEY),
@@ -121,7 +128,7 @@ public final class DbiStreamRangeTest {
   void testLongKey(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparators::compareAsIntegerKeys,
+        IntegerKeyUnsignedComparator.INSTANCE,
         false,
         createLongDBPopulator(),
         EnumSet.of(MDB_CREATE, MDB_INTEGERKEY),
@@ -134,7 +141,7 @@ public final class DbiStreamRangeTest {
   }
 
   private void testCSV(
-      final Comparator<MemorySegment> comparator,
+      final KeyComparator comparator,
       final boolean nativeCb,
       final BiConsumer<Env, Dbi> dbPopulator,
       final EnumSet<DbiFlags> flags,
@@ -156,7 +163,7 @@ public final class DbiStreamRangeTest {
   }
 
   private void testCSV(
-      final Comparator<MemorySegment> comparator,
+      final KeyComparator comparator,
       final boolean nativeCb,
       final BiConsumer<Env, Dbi> dbPopulator,
       final EnumSet<DbiFlags> flags,

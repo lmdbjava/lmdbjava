@@ -36,7 +36,7 @@ final class Segments {
   // segment per entry. Only read here, for the length LMDB gives; never returned. It has no scope,
   // which loses nothing: with checks on it is read straight after a checked cursor move, and an
   // Env with open transactions cannot close.
-  private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
+  static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
 
   private Segments() {}
 
@@ -130,10 +130,11 @@ final class Segments {
   /// @param val the `MDB_val`
   /// @param other the key to compare with
   /// @return as specified by [java.util.Comparator#compare]
-  static int compareInPlace(final MemorySegment val, final MemorySegment other) {
+  static int compareInPlace(
+      final MemorySegment val, final MemorySegment other, final KeyComparator keyComparator) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
-    return KeyComparators.compareLexicographically(ALL, address, size, other);
+    return keyComparator.compareRaw(ALL, address, size, other);
   }
 
   /// Whether the key an `MDB_val` points at starts with a prefix, read where LMDB holds it.
@@ -141,18 +142,19 @@ final class Segments {
   /// @param val the `MDB_val`
   /// @param prefix the prefix
   /// @return true if the key starts with the prefix
-  static boolean startsWithInPlace(final MemorySegment val, final MemorySegment prefix) {
+  static boolean startsWithInPlace(
+      final MemorySegment val, final MemorySegment prefix, final KeyComparator comparator) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     final long length = prefix.byteSize();
-    return size >= length
-        && MemorySegment.mismatch(ALL, address, address + length, prefix, 0, length) == -1;
+
+    return size >= length && comparator.compareRaw(ALL, address, length, prefix) == 0;
   }
 
-  static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {
+  static boolean containsPrefix(
+      final MemorySegment key, final MemorySegment prefix, final KeyComparator comparator) {
     final long length = prefix.byteSize();
-    return key.byteSize() >= length
-        && MemorySegment.mismatch(key, 0, length, prefix, 0, length) == -1;
+    return key.byteSize() >= length && comparator.compareRaw(key, 0, length, prefix) == 0;
   }
 
   /// The smallest key greater than every key with the given prefix, or null if there is none.

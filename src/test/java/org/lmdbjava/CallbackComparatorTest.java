@@ -25,7 +25,6 @@ import static org.lmdbjava.TestUtils.getInt;
 
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -34,7 +33,7 @@ import org.lmdbjava.Dbi.ComparatorException;
 /// Test callback comparators outlive the [Dbi] that set them.
 public final class CallbackComparatorTest {
 
-  private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
+  private static final KeyComparator NATURAL = LexicographicKeyComparator.INSTANCE;
 
   @Test
   void callbackOutlivesItsDbi() {
@@ -46,7 +45,7 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       // Env keeps the upcall, and through it the Dbi, so it stays usable unreferenced
-      open(env, "reversed", NATURAL.reversed());
+      open(env, "reversed", TestUtils.reverse(NATURAL));
       final List<Dbi> natural = new ArrayList<>();
       for (int i = 0; i < 30; i++) {
         System.gc();
@@ -75,7 +74,7 @@ public final class CallbackComparatorTest {
                 .maxDbs(2)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi reversed = open(env, "reversed", NATURAL.reversed());
+      final Dbi reversed = open(env, "reversed", TestUtils.reverse(NATURAL));
       for (int i = 1; i <= 5; i++) {
         reversed.put(bb(i), bb(i));
       }
@@ -101,7 +100,7 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi reversed = open(env, "reversed", NATURAL.reversed());
+      final Dbi reversed = open(env, "reversed", TestUtils.reverse(NATURAL));
       try (Txn txn = env.txnWrite()) {
         reversed.drop(txn, true);
         txn.commit();
@@ -135,7 +134,7 @@ public final class CallbackComparatorTest {
       try (Txn txn = env.txnWrite()) {
         env.dbiBuilder()
             .name("reversed")
-            .callbackComparator(f -> NATURAL.reversed())
+            .callbackComparator(f -> TestUtils.reverse(NATURAL))
             .txn(txn)
             .flags(MDB_CREATE)
             .open();
@@ -161,7 +160,7 @@ public final class CallbackComparatorTest {
         try (Txn child = env.txn(parent)) {
           env.dbiBuilder()
               .name("reversed")
-              .callbackComparator(f -> NATURAL.reversed())
+              .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
               .txn(child)
               .flags(MDB_CREATE)
               .open();
@@ -186,7 +185,11 @@ public final class CallbackComparatorTest {
                 .open(tempDir.createTempFile())) {
       env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       try (Txn txn = env.txnWrite()) {
-        env.dbiBuilder().name("db").callbackComparator(f -> NATURAL.reversed()).txn(txn).open();
+        env.dbiBuilder()
+            .name("db")
+            .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
+            .txn(txn)
+            .open();
         // The slot was already open, so LMDB keeps it and the comparator just set
         txn.abort();
       }
@@ -228,7 +231,7 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
+      env.dbiBuilder().unnamed().callbackComparator(ignored -> TestUtils.reverse(NATURAL)).open();
       // Opening the unnamed database again makes LMDB reset its comparator
       final Dbi again = env.dbiBuilder().unnamed().defaultComparator().open();
       for (int i = 1; i <= 5; i++) {
@@ -262,16 +265,14 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi db =
-          open(
-              env,
-              "db",
-              (a, b) -> {
-                if (a.byteSize() != Integer.BYTES || b.byteSize() != Integer.BYTES) {
-                  throw new IllegalArgumentException("not an int");
-                }
-                return NATURAL.compare(a, b);
-              });
+      final KeyComparator keyComparator =
+          (o1, offset, size, o2) -> {
+            if (size != Integer.BYTES || o2.byteSize() != Integer.BYTES) {
+              throw new IllegalArgumentException("not an int");
+            }
+            return NATURAL.compareRaw(o1, offset, size, o2);
+          };
+      final Dbi db = open(env, "db", keyComparator);
       db.put(bb(1), bb(10));
       final Txn txn = env.txnWrite();
       db.put(txn, bb(2), bb(20));
@@ -297,14 +298,12 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final List<Boolean> readOnly = new ArrayList<>();
-      final Dbi db =
-          open(
-              env,
-              "db",
-              (a, b) -> {
-                readOnly.add(a.isReadOnly() && b.isReadOnly());
-                return NATURAL.compare(a, b);
-              });
+      final KeyComparator keyComparator =
+          (o1, offset, size, o2) -> {
+            readOnly.add(o1.isReadOnly() && o2.isReadOnly());
+            return NATURAL.compareRaw(o1, offset, size, o2);
+          };
+      final Dbi db = open(env, "db", keyComparator);
       for (int i = 0; i < 10; i++) {
         db.put(bb(i), bb(i));
       }
@@ -320,7 +319,11 @@ public final class CallbackComparatorTest {
                 .mapSize(4, ByteUnit.MEBIBYTES)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final Dbi db = env.dbiBuilder().unnamed().callbackComparator(f -> NATURAL.reversed()).open();
+      final Dbi db =
+          env.dbiBuilder()
+              .unnamed()
+              .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
+              .open();
       db.put(bb(0), bb(0));
       env.dbiNames();
       db.put(bb(1), bb(1));
@@ -342,10 +345,10 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
-      final Comparator<MemorySegment> counting =
-          (a, b) -> {
+      final KeyComparator counting =
+          (o1, offset, size, o2) -> {
             calls.incrementAndGet();
-            return NATURAL.compare(a, b);
+            return NATURAL.compareRaw(o1, offset, size, o2);
           };
       final Dbi unnamed = env.dbiBuilder().unnamed().callbackComparator(f -> counting).open();
       for (int i = 0; i < 20; i++) {
@@ -358,11 +361,10 @@ public final class CallbackComparatorTest {
     }
   }
 
-  private static Dbi open(
-      final Env env, final String name, final Comparator<MemorySegment> comparator) {
+  private static Dbi open(final Env env, final String name, final KeyComparator comparator) {
     return env.dbiBuilder()
         .name(name)
-        .callbackComparator(flags -> comparator)
+        .callbackComparator(ignored -> comparator)
         .flags(MDB_CREATE)
         .open();
   }

@@ -18,7 +18,6 @@ package org.lmdbjava;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
@@ -68,8 +67,7 @@ public final class ComparatorTest {
 
   @Test
   void reverseKeyHasNoJavaComparator() {
-    assertThatThrownBy(() -> KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY)))
-        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(ComparatorFactories.createDefault(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY))).isNull();
   }
 
   private static byte[] buffer(final int... bytes) {

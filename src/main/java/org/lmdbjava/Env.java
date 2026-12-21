@@ -39,7 +39,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -122,14 +121,13 @@ public final class Env implements AutoCloseable {
     return new Builder();
   }
 
-  void keepComparator(
-      final int dbi, final MemorySegment upcall, final Comparator<MemorySegment> order) {
+  void keepComparator(final int dbi, final MemorySegment upcall, final KeyComparator order) {
     comparators.put(dbi, new Callback(upcall, order));
   }
 
   /// The order of the callback comparator LMDB uses for a database, set by an earlier [Dbi], or
   /// null if it has none.
-  Comparator<MemorySegment> callbackOrder(final int dbi) {
+  KeyComparator callbackOrder(final int dbi) {
     final Callback callback = comparators.get(dbi);
     return callback == null ? null : callback.order();
   }
@@ -875,5 +873,5 @@ public final class Env implements AutoCloseable {
   }
 
   /// A callback comparator's upcall, kept reachable while LMDB may call it, and its order.
-  private record Callback(MemorySegment upcall, Comparator<MemorySegment> order) {}
+  private record Callback(MemorySegment upcall, KeyComparator order) {}
 }

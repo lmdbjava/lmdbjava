@@ -24,9 +24,9 @@ import static org.lmdbjava.ResultCodeMapper.checkRc;
 import static org.lmdbjava.SeekOp.MDB_NEXT_NODUP;
 import static org.lmdbjava.SeekOp.MDB_PREV_NODUP;
 import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_DATA;
+import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
 
 import java.lang.foreign.MemorySegment;
-import java.util.Comparator;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -78,7 +78,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private final KeyRange range;
   private final Txn txn;
   private final Dbi dbi;
-  private final Comparator<MemorySegment> comparator;
+  private final KeyComparator comparator;
 
   /// In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
   /// found once, by positioning this second cursor on the first entry the range's stop test
@@ -91,10 +91,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private Cursor stopCursor;
 
   CursorIterable(
-      final Txn txn,
-      final Dbi dbi,
-      final KeyRange range,
-      final Comparator<MemorySegment> comparator) {
+      final Txn txn, final Dbi dbi, final KeyRange range, final KeyComparator comparator) {
     if (THRESHOLD_ERROR != null) {
       throw new IllegalArgumentException(THRESHOLD_ERROR.getMessage(), THRESHOLD_ERROR);
     }
@@ -212,6 +209,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     // Read once, as a KeyVal's MDB_vals never move.
     private final long ptrKeyAddress = ptrKey.address();
     private final long ptrValAddress = ptrVal.address();
+    // We have to use a lexicographic comparator for prefix ranges.
+    private final KeyComparator lexicographicComparator =
+        Objects.requireNonNullElse(comparator, KeyComparators.DEFAULT_LEXICOGRAPHIC);
 
     @Override
     public boolean hasNext() {
@@ -434,7 +434,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       // set by a callback comparator a later Dbi set, which Dbi#iterate cannot detect, neither
       // holds. Duplicates
       // share a key address, so keys are stepped.
-      while (found && Segments.containsPrefix(c.key(), prefix)) {
+      while (found && Segments.containsPrefix(c.key(), prefix, lexicographicComparator)) {
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
       }
       return found;
@@ -494,7 +494,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean withinStopByComparison() {
       if (!type.isStopKeyRequired()) {
         // Prefix ranges have no stop key: they end at the first key without the prefix.
-        return !prefixRange || Segments.startsWithInPlace(entry.ptrKey, range.start());
+        return !prefixRange
+            || Segments.startsWithInPlace(entry.ptrKey, range.start(), lexicographicComparator);
       }
       return stopAccepts(rangeComparator.compareToStopKey());
     }
@@ -539,34 +540,32 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
 
   private static final class JavaRangeComparator implements RangeComparator {
 
-    private final Comparator<MemorySegment> comparator;
+    private final KeyComparator comparator;
     private final KeyVal entry;
-    // The default order is compared where LMDB holds the key, creating nothing per entry
-    private final boolean inPlace;
     private final MemorySegment start;
     private final MemorySegment stop;
 
-    JavaRangeComparator(
-        final KeyRange range, final Comparator<MemorySegment> comparator, final KeyVal entry) {
-      this.comparator = comparator;
+    JavaRangeComparator(final KeyRange range, final KeyComparator comparator, final KeyVal entry) {
+      this.comparator = Objects.requireNonNull(comparator);
       this.entry = entry;
-      this.inPlace = KeyComparators.isLexicographic(comparator);
       this.start = range.start();
       this.stop = range.stop();
     }
 
     @Override
     public int compareToStartKey() {
-      return inPlace
-          ? Segments.compareInPlace(entry.ptrKey, start)
-          : comparator.compare(entry.key(), start);
+      return compare(start);
     }
 
     @Override
     public int compareToStopKey() {
-      return inPlace
-          ? Segments.compareInPlace(entry.ptrKey, stop)
-          : comparator.compare(entry.key(), stop);
+      return compare(stop);
+    }
+
+    private int compare(final MemorySegment other) {
+      final long address = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
+      final long size = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
+      return comparator.compareRaw(Segments.ALL, address, size, other);
     }
   }
 

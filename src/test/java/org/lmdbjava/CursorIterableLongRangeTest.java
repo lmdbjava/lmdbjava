@@ -28,7 +28,6 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -561,7 +560,7 @@ final class CursorIterableLongRangeTest {
   }
 
   /// A database of the even keys 2 to 400 using `comparator` for range bounds.
-  private static Dbi open(final Env env, final Comparator<MemorySegment> comparator) {
+  private static Dbi open(final Env env, final KeyComparator comparator) {
     final Dbi dbi =
         env.dbiBuilder()
             .name("db")
@@ -584,17 +583,18 @@ final class CursorIterableLongRangeTest {
   @Test
   void comparesTheRestIfFindingTheStopFails() {
     assumeAddressEnding();
-    final Comparator<MemorySegment> natural = KeyComparators.lexicographic();
+    final KeyComparator natural = LexicographicKeyComparator.INSTANCE;
     final AtomicBoolean failAtStop = new AtomicBoolean();
     // Fails when asked about key 298, the stop key, which only the search for the stop entry
     // compares in this range: the iterator's own cursor never reaches it before the search.
-    final Comparator<MemorySegment> comparator =
-        (a, b) -> {
-          if (failAtStop.get() && number(a) == 298) {
-            throw new IllegalStateException("comparator failure");
-          }
-          return natural.compare(a, b);
-        };
+    final KeyComparator comparator =
+        KeyComparator.fromComparator(
+            (a, b) -> {
+              if (failAtStop.get() && number(a) == 298) {
+                throw new IllegalStateException("comparator failure");
+              }
+              return natural.compare(a, b);
+            });
     try (Env env = env()) {
       final Dbi dbi = open(env, comparator);
       try (Txn txn = env.txnRead();
@@ -625,8 +625,9 @@ final class CursorIterableLongRangeTest {
   void stopEntryMatchesComparisonWhenTheComparatorGroupsKeys() {
     assumeAddressEnding();
     // Compares only the high byte, so keys 256 to 400 all compare equal to a stop key of 256
-    final Comparator<MemorySegment> highByte =
-        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    final KeyComparator highByte =
+        KeyComparator.fromComparator(
+            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
     try (Env env = env()) {
       final Dbi dbi = open(env, highByte);
       try (Txn txn = env.txnRead()) {
@@ -656,8 +657,9 @@ final class CursorIterableLongRangeTest {
       final boolean forward, final boolean inclusive) {
     assumeAddressEnding();
     // Compares only the high byte, so keys 2 to 254 and 256 to 400 form two groups
-    final Comparator<MemorySegment> highByte =
-        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    final KeyComparator highByte =
+        KeyComparator.fromComparator(
+            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
     try (Env env = env()) {
       final Dbi dbi = open(env, highByte);
       try (Txn txn = env.txnRead()) {
@@ -704,8 +706,9 @@ final class CursorIterableLongRangeTest {
   @ValueSource(booleans = {false, true})
   void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
     // Compares only the high byte, so keys 2 to 254 all compare equal to a start key of 2
-    final Comparator<MemorySegment> highByte =
-        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
+    final KeyComparator highByte =
+        KeyComparator.fromComparator(
+            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
     try (Env env = env()) {
       final DbiBuilder.Stage3 compared =
           env.dbiBuilder().name("db").iteratorComparator(flags -> highByte);
