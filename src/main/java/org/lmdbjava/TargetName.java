@@ -66,6 +66,8 @@ public final class TargetName {
   private static final String EXTERNAL = getProperty(LMDB_NATIVE_LIB_PROP);
   private static final String OS = getProperty("os.name");
 
+  static final boolean IS_WINDOWS = check(OS, "Windows");
+
   static {
     IS_EXTERNAL = isExternal(EXTERNAL);
     RESOLVED_FILENAME = resolveFilename(EXTERNAL, EMBED, ARCH, OS);

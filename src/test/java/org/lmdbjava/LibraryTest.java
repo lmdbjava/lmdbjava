@@ -19,14 +19,39 @@ import static java.lang.Long.BYTES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.Library.nativePath;
+import static org.lmdbjava.Library.pathCharset;
 import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 
 import java.io.File;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Library.MDB_envinfo;
 
 /** Test {@link Library}. */
 public final class LibraryTest {
+
+  @Test
+  void pathsAreUtf8OnWindowsAndInTheFileNameEncodingElsewhere() {
+    assertThat(pathCharset(true, "ISO-8859-1")).isEqualTo(StandardCharsets.UTF_8);
+    assertThat(pathCharset(false, "ISO-8859-1")).isEqualTo(StandardCharsets.ISO_8859_1);
+    assertThat(pathCharset(false, null)).isEqualTo(Charset.defaultCharset());
+    assertThat(pathCharset(false, "no-such-charset")).isEqualTo(Charset.defaultCharset());
+  }
+
+  @Test
+  void nativePathIsAbsoluteAndNulTerminated() {
+    final Path path = Paths.get("env");
+    final Charset charset =
+        pathCharset(TargetName.IS_WINDOWS, System.getProperty("sun.jnu.encoding"));
+    final byte[] bytes = nativePath(path);
+    assertThat(bytes[bytes.length - 1]).isZero();
+    assertThat(new String(bytes, 0, bytes.length - 1, charset))
+        .isEqualTo(path.toAbsolutePath().toString());
+  }
 
   @Test
   void coverPrivateConstructors() {

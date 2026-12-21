@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.MDB_TXN_KEEP;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.Library.nativePath;
 import static org.lmdbjava.Library.outSlot;
 
 import java.io.IOException;
@@ -101,7 +102,7 @@ public final class LibraryBindingTest {
     assertThat(LIB.mdb_env_set_maxdbs(handle, 4)).isEqualTo(MDB_SUCCESS);
     assertThat(LIB.mdb_env_set_maxreaders(handle, MAX_READERS)).isEqualTo(MDB_SUCCESS);
     final int mask = EnvFlags.MDB_NOSUBDIR.mask() | flags;
-    assertThat(LIB.mdb_env_open(handle, file.toString(), mask, 0664)).isEqualTo(MDB_SUCCESS);
+    assertThat(LIB.mdb_env_open(handle, nativePath(file), mask, 0664)).isEqualTo(MDB_SUCCESS);
     return handle;
   }
 
@@ -212,8 +213,8 @@ public final class LibraryBindingTest {
     m.put("mdb_del", "int(long,int,Pointer,Pointer)");
     m.put("mdb_drop", "int(long,int,int)");
     m.put("mdb_env_close", "void(long)");
-    m.put("mdb_env_copy", "int(long,String)");
-    m.put("mdb_env_copy2", "int(long,String,int)");
+    m.put("mdb_env_copy", "int(long,byte[])");
+    m.put("mdb_env_copy2", "int(long,byte[],int)");
     m.put("mdb_env_copyfd", "int(long,long)");
     m.put("mdb_env_copyfd2", "int(long,long,int)");
     m.put("mdb_env_create", "int(Pointer)");
@@ -224,7 +225,7 @@ public final class LibraryBindingTest {
     m.put("mdb_env_get_path", "int(long,Pointer)");
     m.put("mdb_env_get_userctx", "long(long)");
     m.put("mdb_env_info", "int(long,MDB_envinfo)");
-    m.put("mdb_env_open", "int(long,String,int,int)");
+    m.put("mdb_env_open", "int(long,byte[],int,int)");
     m.put("mdb_env_set_assert", "int(long,AssertCallback)");
     m.put("mdb_env_set_flags", "int(long,int,int)");
     m.put("mdb_env_set_mapsize", "int(long,long)");
@@ -499,8 +500,8 @@ public final class LibraryBindingTest {
     writeOne("copied");
     final Path plain = dir.resolve("plain.mdb");
     final Path compact = dir.resolve("compact.mdb");
-    assertThat(LIB.mdb_env_copy(env, plain.toString())).isEqualTo(MDB_SUCCESS);
-    assertThat(LIB.mdb_env_copy2(env, compact.toString(), CopyFlags.MDB_CP_COMPACT.mask()))
+    assertThat(LIB.mdb_env_copy(env, nativePath(plain))).isEqualTo(MDB_SUCCESS);
+    assertThat(LIB.mdb_env_copy2(env, nativePath(compact), CopyFlags.MDB_CP_COMPACT.mask()))
         .isEqualTo(MDB_SUCCESS);
     assertThat(readOne(plain)).isEqualTo("copied");
     assertThat(readOne(compact)).isEqualTo("copied");

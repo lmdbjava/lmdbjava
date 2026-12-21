@@ -18,6 +18,7 @@ package org.lmdbjava;
 import static java.io.File.createTempFile;
 import static java.lang.System.getProperty;
 import static java.lang.Thread.currentThread;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static jnr.ffi.LibraryLoader.create;
 import static jnr.ffi.Runtime.getRuntime;
@@ -26,7 +27,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import jnr.ffi.Memory;
 import jnr.ffi.Pointer;
 import jnr.ffi.Struct;
@@ -71,6 +75,9 @@ final class Library {
   /** Bytes in an out slot: enough for any value LMDB writes through an out parameter. */
   static final int OUT_SLOT_SIZE = 8;
 
+  private static final Charset PATH_CHARSET =
+      pathCharset(TargetName.IS_WINDOWS, getProperty("sun.jnu.encoding"));
+
   static {
     final String libToLoad;
 
@@ -94,6 +101,29 @@ final class Library {
    */
   static Pointer outSlot() {
     return Memory.allocate(RUNTIME, OUT_SLOT_SIZE);
+  }
+
+  /**
+   * The absolute path as LMDB expects it: NUL-terminated, in UTF-8 on Windows, where LMDB converts
+   * it to UTF-16 itself, and elsewhere in the encoding Java uses for file names.
+   */
+  static byte[] nativePath(final Path path) {
+    final byte[] bytes = path.toAbsolutePath().toString().getBytes(PATH_CHARSET);
+    return Arrays.copyOf(bytes, bytes.length + 1);
+  }
+
+  static Charset pathCharset(final boolean windows, final String fileNameEncoding) {
+    if (windows) {
+      return UTF_8;
+    }
+    if (fileNameEncoding == null) {
+      return Charset.defaultCharset();
+    }
+    try {
+      return Charset.forName(fileNameEncoding);
+    } catch (final IllegalArgumentException e) {
+      return Charset.defaultCharset();
+    }
   }
 
   static String extract(final String name) {
@@ -287,10 +317,10 @@ final class Library {
     void mdb_env_close(@intptr_t long env);
 
     @IgnoreError
-    int mdb_env_copy(@intptr_t long env, @In @Encoding("UTF-8") String path);
+    int mdb_env_copy(@intptr_t long env, @In byte[] path);
 
     @IgnoreError
-    int mdb_env_copy2(@intptr_t long env, @In @Encoding("UTF-8") String path, int flags);
+    int mdb_env_copy2(@intptr_t long env, @In byte[] path, int flags);
 
     @IgnoreError
     int mdb_env_copyfd(@intptr_t long env, @intptr_t long fd);
@@ -324,8 +354,7 @@ final class Library {
     int mdb_env_info(@intptr_t long env, @Out MDB_envinfo info);
 
     @IgnoreError
-    int mdb_env_open(
-        @intptr_t long env, @In @Encoding("UTF-8") String path, int flags, @mode_t int mode);
+    int mdb_env_open(@intptr_t long env, @In byte[] path, int flags, @mode_t int mode);
 
     @IgnoreError
     int mdb_env_set_assert(@intptr_t long env, AssertCallback func);

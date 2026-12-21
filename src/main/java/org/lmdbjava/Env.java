@@ -22,6 +22,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
 import static org.lmdbjava.Library.RUNTIME;
+import static org.lmdbjava.Library.nativePath;
 import static org.lmdbjava.Library.outSlot;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
@@ -323,7 +324,7 @@ public final class Env<T> implements AutoCloseable {
     requireNonNull(path);
     requireNonNull(flags);
     validatePath(path);
-    checkRc(LIB.mdb_env_copy2(ptr, path.toAbsolutePath().toString(), flags.mask()));
+    checkRc(LIB.mdb_env_copy2(ptr, nativePath(path), flags.mask()));
   }
 
   /**
@@ -1074,7 +1075,7 @@ public final class Env<T> implements AutoCloseable {
         final EnvFlagSet flags = flagSetBuilder.build();
         final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
-        checkRc(LIB.mdb_env_open(ptr, path.toAbsolutePath().toString(), flags.mask(), mode));
+        checkRc(LIB.mdb_env_open(ptr, nativePath(path), flags.mask(), mode));
         return new Env<>(proxy, ptr, readOnly, noSubDir, path, flags);
       } catch (final RuntimeException | Error e) {
         LIB.mdb_env_close(ptr);
