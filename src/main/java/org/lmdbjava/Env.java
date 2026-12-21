@@ -24,6 +24,7 @@ import static java.util.Objects.requireNonNull;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.EnvFlags.MDB_RDONLY_ENV;
 import static org.lmdbjava.Library.LIB;
+import static org.lmdbjava.Library.nativePath;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
 import java.io.Serial;
@@ -252,8 +253,7 @@ public final class Env implements AutoCloseable {
     requireNonNull(flags);
     validatePath(path);
     try (Arena arena = Arena.ofConfined()) {
-      final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
-      checkRc(LIB.mdb_env_copy2(ptr, nativePath, flags.mask()));
+      checkRc(LIB.mdb_env_copy2(ptr, nativePath(arena, path), flags.mask()));
     }
   }
 
@@ -700,8 +700,7 @@ public final class Env implements AutoCloseable {
         final boolean readOnly = flags.isSet(MDB_RDONLY_ENV);
         final boolean noSubDir = flags.isSet(MDB_NOSUBDIR);
         try (Arena arena = Arena.ofConfined()) {
-          final MemorySegment nativePath = arena.allocateFrom(path.toAbsolutePath().toString());
-          checkRc(LIB.mdb_env_open(ptr, nativePath, flags.mask(), mode));
+          checkRc(LIB.mdb_env_open(ptr, nativePath(arena, path), flags.mask(), mode));
         }
         final Env env = new Env(ptr, readOnly, noSubDir, path, flags);
         // Only now, so a failed open, such as on a missing directory, can be retried

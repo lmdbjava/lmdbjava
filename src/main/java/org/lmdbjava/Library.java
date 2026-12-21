@@ -20,6 +20,7 @@ import static java.lang.Thread.currentThread;
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 import java.io.IOException;
@@ -33,6 +34,7 @@ import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -85,6 +87,8 @@ final class Library {
   static final FunctionDescriptor CMP_FUNC =
       FunctionDescriptor.of(JAVA_INT, MDB_VAL_PTR, MDB_VAL_PTR);
 
+  private static final Charset PATH_CHARSET =
+      pathCharset(WindowsMessages.IS_WINDOWS, getProperty("sun.jnu.encoding"));
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup LOOKUP = lookup();
 
@@ -174,6 +178,26 @@ final class Library {
 
   private static MethodHandle handle(final String name, final MemoryLayout... args) {
     return LINKER.downcallHandle(LOOKUP.find(name).orElseThrow(), FunctionDescriptor.ofVoid(args));
+  }
+
+  /// The absolute path as LMDB expects it: in UTF-8 on Windows, where LMDB converts it to UTF-16
+  /// itself, and elsewhere in the encoding Java uses for file names.
+  static MemorySegment nativePath(final Arena arena, final Path path) {
+    return arena.allocateFrom(path.toAbsolutePath().toString(), PATH_CHARSET);
+  }
+
+  static Charset pathCharset(final boolean windows, final String fileNameEncoding) {
+    if (windows) {
+      return UTF_8;
+    }
+    if (fileNameEncoding == null) {
+      return Charset.defaultCharset();
+    }
+    try {
+      return Charset.forName(fileNameEncoding);
+    } catch (final IllegalArgumentException e) {
+      return Charset.defaultCharset();
+    }
   }
 
   static MemorySegment upcall(final MethodHandle target, final Arena arena) {
