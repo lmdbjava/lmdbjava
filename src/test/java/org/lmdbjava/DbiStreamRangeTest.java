@@ -36,7 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.lmdbjava.CursorIterable.KeyVal;
 
-/** Test {@link Dbi#stream(Txn, KeyRange)} against the {@code CursorIterableRangeTest} cases. */
+/// Test [Dbi#stream(Txn, KeyRange)] against the `CursorIterableRangeTest` cases.
 public final class DbiStreamRangeTest {
 
   @ParameterizedTest(name = "{index} => {0}: ({1}, {2})")

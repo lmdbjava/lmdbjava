@@ -26,7 +26,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests heap keys and values, which are copied into reused native scratch buffers. */
+/// Tests heap keys and values, which are copied into reused native scratch buffers.
 final class HeapSegmentTest {
 
   private TempDir tempDir;

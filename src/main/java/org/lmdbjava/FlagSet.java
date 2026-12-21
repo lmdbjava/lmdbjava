@@ -21,28 +21,22 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * A set of flags, each with a bit mask value. Flags can be combined in a set such that the set has
- * a combined bit mask value.
- *
- * @param <T> The type of flag in the set, must extend {@link MaskedFlag}.
- */
+/// A set of flags, each with a bit mask value. Flags can be combined in a set such that the set has
+/// a combined bit mask value.
+///
+/// @param <T> The type of flag in the set, must extend [MaskedFlag].
 public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
 
-  /**
-   * The combined mask for this flagSet.
-   *
-   * @return The combined mask for this flagSet.
-   */
+  /// The combined mask for this flagSet.
+  ///
+  /// @return The combined mask for this flagSet.
   int mask();
 
-  /**
-   * Combines this {@link FlagSet} with another and returns the combined mask value.
-   *
-   * @param other The other {@link FlagSet} to combine with this.
-   * @return The result of combining the mask of this {@link FlagSet} with the mask of the other
-   *     {@link FlagSet}.
-   */
+  /// Combines this [FlagSet] with another and returns the combined mask value.
+  ///
+  /// @param other The other [FlagSet] to combine with this.
+  /// @return The result of combining the mask of this [FlagSet] with the mask of the other
+  ///   [FlagSet].
   default int maskWith(final FlagSet<T> other) {
     if (other != null) {
       return MaskedFlag.combine(mask(), other.mask());
@@ -51,34 +45,26 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     }
   }
 
-  /**
-   * Get the set of flags in this {@link FlagSet}.
-   *
-   * @return The set of flags in this {@link FlagSet}.
-   */
+  /// Get the set of flags in this [FlagSet].
+  ///
+  /// @return The set of flags in this [FlagSet].
   Set<T> flags();
 
-  /**
-   * Tests if flag is non-null and included in this {@link FlagSet}.
-   *
-   * @param flag The flag to test.
-   * @return True if flag is non-null and included in this {@link FlagSet}.
-   */
+  /// Tests if flag is non-null and included in this [FlagSet].
+  ///
+  /// @param flag The flag to test.
+  /// @return True if flag is non-null and included in this [FlagSet].
   boolean isSet(T flag);
 
-  /**
-   * The number of flags in this set.
-   *
-   * @return The number of flags in this set.
-   */
+  /// The number of flags in this set.
+  ///
+  /// @return The number of flags in this set.
   int size();
 
-  /**
-   * Tests if at least one of flags are included in this {@link FlagSet}
-   *
-   * @param flags The flags to test.
-   * @return True if at least one of flags are included in this {@link FlagSet}
-   */
+  /// Tests if at least one of flags are included in this [FlagSet]
+  ///
+  /// @param flags The flags to test.
+  /// @return True if at least one of flags are included in this [FlagSet]
   default boolean areAnySet(final FlagSet<T> flags) {
     if (flags == null) {
       return false;
@@ -92,30 +78,24 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     return false;
   }
 
-  /**
-   * Tests if this {@link FlagSet} is empty.
-   *
-   * @return True if this {@link FlagSet} is empty.
-   */
+  /// Tests if this [FlagSet] is empty.
+  ///
+  /// @return True if this [FlagSet] is empty.
   boolean isEmpty();
 
-  /**
-   * Gets an {@link Iterator} (in no particular order) for the flags in this {@link FlagSet}.
-   *
-   * @return The {@link Iterator} (in no particular order) for the flags in this {@link FlagSet}.
-   */
+  /// Gets an [Iterator] (in no particular order) for the flags in this [FlagSet].
+  ///
+  /// @return The [Iterator] (in no particular order) for the flags in this [FlagSet].
   @Override
   default Iterator<T> iterator() {
     return flags().iterator();
   }
 
-  /**
-   * Convert this {@link FlagSet} to a string for use in toString methods.
-   *
-   * @param flagSet The {@link FlagSet} to convert to a string.
-   * @param <T> The type of the flags in the {@link FlagSet}.
-   * @return The {@link String} representation of the flagSet.
-   */
+  /// Convert this [FlagSet] to a string for use in toString methods.
+  ///
+  /// @param flagSet The [FlagSet] to convert to a string.
+  /// @param <T> The type of the flags in the [FlagSet].
+  /// @return The [String] representation of the flagSet.
   static <T extends MaskedFlag> String asString(final FlagSet<T> flagSet) {
     Objects.requireNonNull(flagSet);
     final String flagsStr =
@@ -126,13 +106,11 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     return "FlagSet{" + "flags=[" + flagsStr + "], mask=" + flagSet.mask() + '}';
   }
 
-  /**
-   * Compares a {@link FlagSet} to another object
-   *
-   * @param flagSet The {@link FlagSet} to compare.
-   * @param other THe object to compare against the {@link FlagSet}.
-   * @return True if both arguments implement {@link FlagSet} and contain the same flags.
-   */
+  /// Compares a [FlagSet] to another object
+  ///
+  /// @param flagSet The [FlagSet] to compare.
+  /// @param other THe object to compare against the [FlagSet].
+  /// @return True if both arguments implement [FlagSet] and contain the same flags.
   static boolean equals(final FlagSet<?> flagSet, final Object other) {
     if (other instanceof FlagSet) {
       final FlagSet<?> flagSet2 = (FlagSet<?>) other;

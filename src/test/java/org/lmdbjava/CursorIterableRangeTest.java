@@ -39,7 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.lmdbjava.CursorIterable.KeyVal;
 
-/** Test {@link CursorIterable}. */
+/// Test [CursorIterable].
 public final class CursorIterableRangeTest {
 
   private static final DbiFlagSet FLAGSET_DUPSORT =

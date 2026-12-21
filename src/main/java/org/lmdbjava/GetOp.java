@@ -15,18 +15,18 @@
  */
 package org.lmdbjava;
 
-/**
- * Flags for use when performing a {@link Cursor#get(MemorySegment, GetOp)}.
- *
- * <p>Unlike most other LMDB enums, this enum is not bit masked.
- */
+import java.lang.foreign.MemorySegment;
+
+/// Flags for use when performing a [Cursor#get(MemorySegment, GetOp)].
+///
+/// Unlike most other LMDB enums, this enum is not bit masked.
 public enum GetOp {
 
-  /** Position at specified key. */
+  /// Position at specified key.
   MDB_SET(15),
-  /** Position at specified key, return key + data. */
+  /// Position at specified key, return key + data.
   MDB_SET_KEY(16),
-  /** Position at first key greater than or equal to specified key. */
+  /// Position at first key greater than or equal to specified key.
   MDB_SET_RANGE(17);
 
   private final int code;

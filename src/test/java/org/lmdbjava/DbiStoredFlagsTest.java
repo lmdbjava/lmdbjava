@@ -34,7 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Test the default comparator follows the flags stored in the database. */
+/// Test the default comparator follows the flags stored in the database.
 public final class DbiStoredFlagsTest {
 
   private TempDir tempDir;

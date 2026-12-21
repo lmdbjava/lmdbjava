@@ -42,16 +42,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * Applies random operations to a database and to a sorted map that models it, and checks every read
- * against the model. Keys and values cross the API only through {@link #in(byte[])}, which gives
- * heap and native segments at random, and {@link #out(MemorySegment)}.
- */
+/// Applies random operations to a database and to a sorted map that models it, and checks every
+/// read against the model. Keys and values cross the API only through [#in(byte[])], which gives
+/// heap and native segments at random, and [#out(MemorySegment)].
 final class DbiModelTest {
 
   private static final Comparator<byte[]> ORDER = DbiModelTest::compareUnsigned;
 
-  /** Bytes chosen for signedness, the 0xFF carry and short keys that are prefixes of others. */
+  /// Bytes chosen for signedness, the 0xFF carry and short keys that are prefixes of others.
   private static final byte[] ALPHABET = {0x00, 0x01, 0x7F, (byte) 0x80, (byte) 0xFF};
 
   private static final int TRANSACTIONS = 60;
@@ -212,7 +210,7 @@ final class DbiModelTest {
     }
   }
 
-  /** Reserves space for a value larger than a page and writes it in place. */
+  /// Reserves space for a value larger than a page and writes it in place.
   private void reserveLarge(final Txn txn, final byte[] key) {
     final byte[] large = new byte[LARGE_VALUE];
     random.nextBytes(large);
@@ -221,7 +219,7 @@ final class DbiModelTest {
     modelPut(key, large);
   }
 
-  /** Seeks to the first key at or after {@code key} and steps in both directions. */
+  /// Seeks to the first key at or after `key` and steps in both directions.
   private void walk(final Txn txn, final byte[] key, final String at) {
     final List<byte[][]> all = modelEntries();
     int index = 0;
@@ -248,7 +246,7 @@ final class DbiModelTest {
     }
   }
 
-  /** Overwrites the value at a cursor positioned on an existing key of a plain database. */
+  /// Overwrites the value at a cursor positioned on an existing key of a plain database.
   private void replaceAtCursor(final Txn txn, final byte[] key, final byte[] val, final String at) {
     final Map.Entry<byte[], NavigableSet<byte[]>> entry = model.ceilingEntry(key);
     if (entry == null) {
@@ -266,7 +264,7 @@ final class DbiModelTest {
     }
   }
 
-  /** Iterates a random range and compares it with the model's entries in that range. */
+  /// Iterates a random range and compares it with the model's entries in that range.
   private void checkRange(final Txn txn, final String at) {
     final KeyRangeType type = KeyRangeType.values()[random.nextInt(KeyRangeType.values().length)];
     final byte[] start = key();
@@ -310,7 +308,7 @@ final class DbiModelTest {
     return true;
   }
 
-  /** Reads each key the database returns back in as the key of a lookup, without copying it. */
+  /// Reads each key the database returns back in as the key of a lookup, without copying it.
   private void checkReturnedKeysAsInput(final Txn txn) {
     try (CursorIterable iterable = dbi.iterate(txn)) {
       for (final CursorIterable.KeyVal kv : iterable) {
@@ -361,7 +359,7 @@ final class DbiModelTest {
     return result;
   }
 
-  /** One to four bytes from {@link #ALPHABET}, so keys often repeat or prefix each other. */
+  /// One to four bytes from [#ALPHABET], so keys often repeat or prefix each other.
   private byte[] key() {
     final byte[] key = new byte[1 + random.nextInt(4)];
     for (int i = 0; i < key.length; i++) {
@@ -370,7 +368,7 @@ final class DbiModelTest {
     return key;
   }
 
-  /** Up to three bytes, empty only in a plain database. */
+  /// Up to three bytes, empty only in a plain database.
   private byte[] val() {
     final byte[] val = new byte[(dupsort ? 1 : 0) + random.nextInt(dupsort ? 3 : 4)];
     for (int i = 0; i < val.length; i++) {
@@ -379,7 +377,7 @@ final class DbiModelTest {
     return val;
   }
 
-  /** A list of key and value pairs that compares by content, for readable assertion failures. */
+  /// A list of key and value pairs that compares by content, for readable assertion failures.
   private static final class ByteArrays extends ArrayList<byte[][]> {
 
     private static final long serialVersionUID = 1L;

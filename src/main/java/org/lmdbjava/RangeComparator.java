@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,18 +15,14 @@
  */
 package org.lmdbjava;
 
-/** For comparing a cursor's current key against a {@link KeyRange}'s start/stop key. */
+/// For comparing a cursor's current key against a [KeyRange]'s start/stop key.
 interface RangeComparator {
 
-  /**
-   * Compare the cursor's current key to the range start key. Equivalent to compareTo(currentKey,
-   * startKey)
-   */
+  /// Compare the cursor's current key to the range start key. Equivalent to compareTo(currentKey,
+  /// startKey)
   int compareToStartKey();
 
-  /**
-   * Compare the cursor's current key to the range stop key. Equivalent to compareTo(currentKey,
-   * stopKey)
-   */
+  /// Compare the cursor's current key to the range stop key. Equivalent to compareTo(currentKey,
+  /// stopKey)
   int compareToStopKey();
 }

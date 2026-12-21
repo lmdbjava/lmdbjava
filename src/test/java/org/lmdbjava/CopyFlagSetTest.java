@@ -1,5 +1,5 @@
 /*
- * Copyright © 2016-2025 The LmdbJava Open Source Project
+ * Copyright © 2016-2026 The LmdbJava Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -75,14 +75,11 @@ class CopyFlagSetTest extends AbstractFlagSetTest<CopyFlags, CopyFlagSet> {
     return CopyFlagSetImpl::new;
   }
 
-  /**
-   * {@link FlagSet#isSet(MaskedFlag)} on the flag enum is tested in {@link AbstractFlagSetTest} but
-   * the coverage check doesn't seem to notice it.
-   */
+  /// [FlagSet#isSet(MaskedFlag)] on the flag enum is tested in [AbstractFlagSetTest] but the
+  /// coverage check doesn't seem to notice it.
   @Test
   void testIsSet() {
     assertThat(CopyFlags.MDB_CP_COMPACT.isSet(CopyFlags.MDB_CP_COMPACT)).isTrue();
-    //noinspection ConstantValue
     assertThat(CopyFlags.MDB_CP_COMPACT.isSet(null)).isFalse();
   }
 }

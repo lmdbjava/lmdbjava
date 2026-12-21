@@ -80,10 +80,8 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.junit.jupiter.params.support.ParameterDeclarations;
 import org.lmdbjava.CursorIterable.KeyVal;
 
-/**
- * Test {@link CursorIterable} using {@link DbiFlags#MDB_INTEGERKEY} to ensure that comparators work
- * with native order integer keys.
- */
+/// Test [CursorIterable] using [DbiFlags#MDB_INTEGERKEY] to ensure that comparators work with
+/// native order integer keys.
 @ParameterizedClass(name = "{index}: dbi: {0}")
 @ArgumentsSource(CursorIterableIntegerKeyTest.MyArgumentProvider.class)
 public final class CursorIterableIntegerKeyTest {

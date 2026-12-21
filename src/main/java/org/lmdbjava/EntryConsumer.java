@@ -18,27 +18,23 @@ package org.lmdbjava;
 import java.lang.foreign.MemorySegment;
 import java.util.function.BiConsumer;
 
-/**
- * Receives each entry of a {@link Dbi} iteration, such as {@link Dbi#forEach(Txn, EntryConsumer)},
- * as a key and a value.
- *
- * <p>The key and value buffers are reused for every entry and point into LMDB-owned memory, so they
- * are only valid during the call to {@link #accept(MemorySegment, MemorySegment)}. Copy them if
- * they are needed afterwards.
- *
- * <p>The key and value are new segments for each entry. They cost nothing while the JIT inlines the
- * consumer, but once one call site sees several consumers they are allocated per entry; {@link
- * Dbi#forEach(Txn, KeyRange, java.util.function.Consumer)} avoids this.
- */
+/// Receives each entry of a [Dbi] iteration, such as [Dbi#forEach(Txn, EntryConsumer)], as a key
+/// and a value.
+///
+/// The key and value buffers are reused for every entry and point into LMDB-owned memory, so they
+/// are only valid during the call to [#accept(MemorySegment, MemorySegment)]. Copy them if they are
+/// needed afterwards.
+///
+/// The key and value are new segments for each entry. They cost nothing while the JIT inlines the
+/// consumer, but once one call site sees several consumers they are allocated per entry;
+/// [Dbi#forEach(Txn, KeyRange, java.util.function.Consumer)] avoids this.
 @FunctionalInterface
 public interface EntryConsumer extends BiConsumer<MemorySegment, MemorySegment> {
 
-  /**
-   * Receives one entry.
-   *
-   * @param key the entry's key, valid only during this call
-   * @param val the entry's value, valid only during this call
-   */
+  /// Receives one entry.
+  ///
+  /// @param key the entry's key, valid only during this call
+  /// @param val the entry's value, valid only during this call
   @Override
   void accept(MemorySegment key, MemorySegment val);
 }

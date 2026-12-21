@@ -25,7 +25,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayDeque;
 
-/** The {@code MDB_val} key and value structures a transaction or cursor passes to LMDB. */
+/// The `MDB_val` key and value structures a transaction or cursor passes to LMDB.
 final class KeyVal implements AutoCloseable {
 
   private static final int POOL_SIZE = 16;
@@ -92,12 +92,10 @@ final class KeyVal implements AutoCloseable {
     return Segments.out(ptrKey, scope);
   }
 
-  /**
-   * Points the key {@code MDB_val} at a key, copying a heap key into this instance's scratch
-   * buffer. The caller keeps this instance reachable until LMDB has finished with the key.
-   *
-   * @param key the key
-   */
+  /// Points the key `MDB_val` at a key, copying a heap key into this instance's scratch buffer. The
+  /// caller keeps this instance reachable until LMDB has finished with the key.
+  ///
+  /// @param key the key
   void keyIn(final MemorySegment key) {
     // The field is written only for a heap key, so callers with native keys skip its GC barrier.
     if (key.isNative()) {
@@ -107,14 +105,12 @@ final class KeyVal implements AutoCloseable {
     }
   }
 
-  /**
-   * Points both {@code MDB_val}s, copying heap segments into this instance's scratch buffers. A
-   * segment an earlier call returned can lie in a scratch buffer, so a native argument there is
-   * copied aside before the other argument's copy overwrites it.
-   *
-   * @param key the key
-   * @param val the value
-   */
+  /// Points both `MDB_val`s, copying heap segments into this instance's scratch buffers. A segment
+  /// an earlier call returned can lie in a scratch buffer, so a native argument there is copied
+  /// aside before the other argument's copy overwrites it.
+  ///
+  /// @param key the key
+  /// @param val the value
   void in(final MemorySegment key, final MemorySegment val) {
     if (!key.isNative() && val.isNative() && Segments.startsIn(val, keyScratch)) {
       valScratch = Segments.copyIn(val, ptrVal, valScratch);
@@ -128,7 +124,7 @@ final class KeyVal implements AutoCloseable {
     }
   }
 
-  /** Receives a handle LMDB creates, so the {@code MDB_val}s callers read stay untouched. */
+  /// Receives a handle LMDB creates, so the `MDB_val`s callers read stay untouched.
   MemorySegment pointerHandle() {
     return ptrHandle;
   }
@@ -137,7 +133,7 @@ final class KeyVal implements AutoCloseable {
     return ptrKey;
   }
 
-  /** The address LMDB last returned for the key's data. */
+  /// The address LMDB last returned for the key's data.
   long keyAddress() {
     return ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
   }
@@ -170,15 +166,13 @@ final class KeyVal implements AutoCloseable {
     Segments.reserve(size, ptrVal);
   }
 
-  /**
-   * Prepares the key and the two value {@code MDB_val}s for an {@code MDB_MULTIPLE} put: the first
-   * gives the data and the size of one element, the second the number of elements.
-   *
-   * @param key the key (required)
-   * @param val the elements, back to back (required)
-   * @param elements number of elements
-   * @return the pair of {@code MDB_val}s
-   */
+  /// Prepares the key and the two value `MDB_val`s for an `MDB_MULTIPLE` put: the first gives the
+  /// data and the size of one element, the second the number of elements.
+  ///
+  /// @param key the key (required)
+  /// @param val the elements, back to back (required)
+  /// @param elements number of elements
+  /// @return the pair of `MDB_val`s
   MemorySegment inMulti(final MemorySegment key, final MemorySegment val, final int elements) {
     in(key, val);
     ptrArray.set(JAVA_LONG, MDB_VAL_STRUCT_SIZE + STRUCT_FIELD_OFFSET_SIZE, elements);

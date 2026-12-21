@@ -41,10 +41,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Tests {@link KeyRange#prefix(Object)} and {@link KeyRange#prefixBackward(Object)} iteration. */
+/// Tests [KeyRange#prefix(MemorySegment)] and [KeyRange#prefixBackward(MemorySegment)] iteration.
 final class CursorIterablePrefixTest {
 
-  /** Bytes chosen to exercise signedness and the 0xFF carry in the prefix successor. */
+  /// Bytes chosen to exercise signedness and the 0xFF carry in the prefix successor.
   private static final int[] ALPHABET = {0x00, 0x01, 0x7F, 0x80, 0xFF};
 
   private static final Comparator<byte[]> UNSIGNED = CursorIterablePrefixTest::compareUnsigned;
@@ -61,7 +61,7 @@ final class CursorIterablePrefixTest {
     tempDir.cleanup();
   }
 
-  /** Creates one kind of segment from byte arrays. */
+  /// Creates one kind of segment from byte arrays.
   private record Buffers(String name, Function<byte[], MemorySegment> wrap) {
 
     @Override
@@ -90,7 +90,7 @@ final class CursorIterablePrefixTest {
     return key.length >= prefix.length && Arrays.equals(Arrays.copyOf(key, prefix.length), prefix);
   }
 
-  /** Every sequence of {@link #ALPHABET} bytes with a length from {@code min} to {@code max}. */
+  /// Every sequence of [#ALPHABET] bytes with a length from `min` to `max`.
   private static List<byte[]> sequences(final int min, final int max) {
     final List<byte[]> result = new ArrayList<>();
     List<byte[]> level = Collections.singletonList(new byte[0]);

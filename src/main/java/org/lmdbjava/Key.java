@@ -20,7 +20,7 @@ import static org.lmdbjava.Segments.MDB_VAL_STRUCT_SIZE;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
-/** An {@code MDB_val} holding a key for {@code mdb_cmp}. */
+/// An `MDB_val` holding a key for `mdb_cmp`.
 final class Key {
 
   // The memory ptrKey points at, held for as long as this Key.

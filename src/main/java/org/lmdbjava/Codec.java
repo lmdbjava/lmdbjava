@@ -27,78 +27,67 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SegmentAllocator;
 import java.lang.foreign.ValueLayout;
+import java.nio.charset.Charset;
 
-/**
- * Layouts and string encodings that match what LmdbJava and most other LMDB code store.
- *
- * <p>LMDB stores bytes; how numbers and strings become bytes is up to the caller, and data written
- * by other code reads back correctly only if it is decoded the way it was encoded. Two defaults of
- * the Foreign Function and Memory API differ from what such code usually did:
- *
- * <ul>
- *   <li>{@link ValueLayout#JAVA_LONG} and its kin are in the CPU's byte order (little-endian on x86
- *       and ARM) and require aligned addresses, which LMDB's keys and values do not have. A direct
- *       {@link java.nio.ByteBuffer} is big-endian. The layouts here are big-endian and unaligned,
- *       and big-endian unsigned numbers also sort correctly under LMDB's default comparator.
- *   <li>{@link SegmentAllocator#allocateFrom(String)}, {@link MemorySegment#setString} and {@link
- *       MemorySegment#getString} are for C strings: they add, or look for, a terminating zero byte.
- *       A key written with them is one byte longer than the same string written by {@link
- *       String#getBytes}, so it does not find it. The methods here write and read exactly the
- *       string's UTF-8 bytes.
- * </ul>
- *
- * <p>Use the layouts with {@link MemorySegment#get} and {@link MemorySegment#set}, including on the
- * segments {@link Dbi#get} and {@link Cursor#key()} return. For a native-order key in a database
- * opened with {@link DbiFlags#MDB_INTEGERKEY}, use {@link ValueLayout#JAVA_LONG_UNALIGNED} or
- * {@link ValueLayout#JAVA_INT_UNALIGNED} instead.
- */
+/// Layouts and string encodings that match what LmdbJava and most other LMDB code store.
+///
+/// LMDB stores bytes; how numbers and strings become bytes is up to the caller, and data written by
+/// other code reads back correctly only if it is decoded the way it was encoded. Two defaults of
+/// the Foreign Function and Memory API differ from what such code usually did:
+///
+/// - [ValueLayout#JAVA_LONG] and its kin are in the CPU's byte order (little-endian on x86 and ARM)
+///   and require aligned addresses, which LMDB's keys and values do not have. A direct
+///   [java.nio.ByteBuffer] is big-endian. The layouts here are big-endian and unaligned, and
+///   big-endian unsigned numbers also sort correctly under LMDB's default comparator.
+/// - [SegmentAllocator#allocateFrom(String)], [MemorySegment#setString] and
+///   [MemorySegment#getString] are for C strings: they add, or look for, a terminating zero byte. A
+///   key written with them is one byte longer than the same string written by
+///   [String#getBytes(Charset)], so it does not find it. The methods here write and read exactly
+///   the string's UTF-8 bytes.
+///
+/// Use the layouts with [MemorySegment#get] and [MemorySegment#set], including on the segments
+/// [Dbi#get] and [Cursor#key()] return. For a native-order key in a database opened with
+/// [DbiFlags#MDB_INTEGERKEY], use [ValueLayout#JAVA_LONG_UNALIGNED] or
+/// [ValueLayout#JAVA_INT_UNALIGNED] instead.
 public final class Codec {
 
-  /** A big-endian <code>short</code> at any address. */
+  /// A big-endian `short` at any address.
   public static final ValueLayout.OfShort BE_SHORT = JAVA_SHORT_UNALIGNED.withOrder(BIG_ENDIAN);
 
-  /** A big-endian <code>int</code> at any address. */
+  /// A big-endian `int` at any address.
   public static final ValueLayout.OfInt BE_INT = JAVA_INT_UNALIGNED.withOrder(BIG_ENDIAN);
 
-  /** A big-endian <code>long</code> at any address. */
+  /// A big-endian `long` at any address.
   public static final ValueLayout.OfLong BE_LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
-  /**
-   * A big-endian <code>float</code> at any address, as a direct {@link java.nio.ByteBuffer} stores
-   * it. Its bytes do not sort as the numbers do when some are negative.
-   */
+  /// A big-endian `float` at any address, as a direct [java.nio.ByteBuffer] stores it. Its bytes do
+  /// not sort as the numbers do when some are negative.
   public static final ValueLayout.OfFloat BE_FLOAT = JAVA_FLOAT_UNALIGNED.withOrder(BIG_ENDIAN);
 
-  /**
-   * A big-endian <code>double</code> at any address, as a direct {@link java.nio.ByteBuffer} stores
-   * it. Its bytes do not sort as the numbers do when some are negative.
-   */
+  /// A big-endian `double` at any address, as a direct [java.nio.ByteBuffer] stores it. Its bytes
+  /// do not sort as the numbers do when some are negative.
   public static final ValueLayout.OfDouble BE_DOUBLE = JAVA_DOUBLE_UNALIGNED.withOrder(BIG_ENDIAN);
 
   private Codec() {}
 
-  /**
-   * Allocates a segment holding exactly a string's UTF-8 bytes, with no terminating zero byte.
-   *
-   * <p>This allocates on each call. For keys in a hot path, write into a buffer you reuse with
-   * {@link #writeUtf8(MemorySegment, long, String)}.
-   *
-   * @param allocator where to allocate, such as an {@link java.lang.foreign.Arena}
-   * @param s the string
-   * @return a segment of {@link #utf8Length(String)} bytes
-   */
+  /// Allocates a segment holding exactly a string's UTF-8 bytes, with no terminating zero byte.
+  ///
+  /// This allocates on each call. For keys in a hot path, write into a buffer you reuse with
+  /// [#writeUtf8(MemorySegment, long, String)].
+  ///
+  /// @param allocator where to allocate, such as an [java.lang.foreign.Arena]
+  /// @param s the string
+  /// @return a segment of [#utf8Length(String)] bytes
   public static MemorySegment utf8(final SegmentAllocator allocator, final String s) {
     return allocator.allocateFrom(JAVA_BYTE, s.getBytes(UTF_8));
   }
 
-  /**
-   * Returns the number of bytes in a string's UTF-8 encoding, as {@link String#getBytes} with UTF-8
-   * would produce, without encoding it.
-   *
-   * @param s the string
-   * @return its UTF-8 length in bytes
-   * @throws IllegalArgumentException if it is more than {@link Integer#MAX_VALUE} bytes
-   */
+  /// Returns the number of bytes in a string's UTF-8 encoding, as [String#getBytes(Charset)] with
+  /// UTF-8 would produce, without encoding it.
+  ///
+  /// @param s the string
+  /// @return its UTF-8 length in bytes
+  /// @throws IllegalArgumentException if it is more than [Integer#MAX_VALUE] bytes
   public static int utf8Length(final String s) {
     final int n = s.length();
     long bytes = n;
@@ -124,18 +113,15 @@ public final class Codec {
     return (int) bytes;
   }
 
-  /**
-   * Writes a string's UTF-8 bytes into a segment, with no terminating zero byte, without
-   * allocating. Pass <code>dst.asSlice(offset, length)</code> to LMDB as the key, where <code>
-   * length</code> is what this returns. An unpaired surrogate is written as <code>'?'</code>, as
-   * {@link String#getBytes} does.
-   *
-   * @param dst the destination, such as a key buffer kept for the thread
-   * @param offset where to write in <code>dst</code>
-   * @param s the string
-   * @return the number of bytes written
-   * @throws IndexOutOfBoundsException if <code>dst</code> has no room for them, before writing any
-   */
+  /// Writes a string's UTF-8 bytes into a segment, with no terminating zero byte, without
+  /// allocating. Pass `dst.asSlice(offset, length)` to LMDB as the key, where `length` is what this
+  /// returns. An unpaired surrogate is written as `'?'`, as [String#getBytes(Charset)] does.
+  ///
+  /// @param dst the destination, such as a key buffer kept for the thread
+  /// @param offset where to write in `dst`
+  /// @param s the string
+  /// @return the number of bytes written
+  /// @throws IndexOutOfBoundsException if `dst` has no room for them, before writing any
   public static int writeUtf8(final MemorySegment dst, final long offset, final String s) {
     final int length = utf8Length(s);
     // One bounds check for the whole string, so nothing is written if it does not fit
@@ -168,13 +154,11 @@ public final class Codec {
     return length;
   }
 
-  /**
-   * Decodes a whole segment as UTF-8, taking every byte as part of the string: a zero byte does not
-   * end it, unlike {@link MemorySegment#getString}. Pass it a key or value LMDB returned.
-   *
-   * @param segment the bytes
-   * @return the string
-   */
+  /// Decodes a whole segment as UTF-8, taking every byte as part of the string: a zero byte does
+  /// not end it, unlike [MemorySegment#getString]. Pass it a key or value LMDB returned.
+  ///
+  /// @param segment the bytes
+  /// @return the string
   public static String utf8(final MemorySegment segment) {
     return new String(segment.toArray(JAVA_BYTE), UTF_8);
   }
