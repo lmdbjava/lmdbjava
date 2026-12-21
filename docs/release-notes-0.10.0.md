@@ -29,7 +29,7 @@ LMDB has always required every transaction to be closed before its environment. 
 
 ## Accessor names
 
-Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()`, `MaskedFlag.getMask()` and `LmdbNativeException.getResultCode()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()`, `mask()` and `resultCode()`. `GetOp.getCode()` and `SeekOp.getCode()` are deprecated without a replacement, as LMDB's codes are internal. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference.
+Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()`, `MaskedFlag.getMask()` and `LmdbNativeException.getResultCode()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()`, `mask()` and `resultCode()`. `GetOp.getCode()` and `SeekOp.getCode()` are deprecated without a replacement, as LMDB's codes are internal. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference. Its `Stream` and `boolean` overloads have been removed: pass the flags, or a `Collection` of them, to `combine(...)` instead.
 
 ## Opening a `Dbi`
 
@@ -113,6 +113,10 @@ If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB st
 The public static comparison helpers have been renamed. `ByteArrayProxy.compareArrays`, `ByteBufferProxy.AbstractByteBufferProxy.compareBuff` and `DirectBufferProxy.compareBuff` are now `compareLexicographically`, and each proxy also has a `compareAsIntegerKeys` for `MDB_INTEGERKEY` databases. `ByteArrayProxy.compareArraysSigned` has been removed.
 
 Custom `BufferProxy` implementations must implement `getComparator(DbiFlagSet)`, which replaces `getSignedComparator()` and `getUnsignedComparator()`. They must also implement `containsPrefix` and `prefixSuccessor`, which support the new prefix key ranges. `MaskedFlag.isPropagatedToLmdb()` has also been removed.
+
+## Closing cursors
+
+A read-only `Cursor` must now be closed before its `Txn` commits or aborts, as LMDB 1.x reads the freed transaction if it is closed afterwards (ITS#10791). `Cursor.close()` then throws `LmdbException`, with LMDB 0.9 too, so code behaves the same on both. Closing it while the transaction is reset is still allowed.
 
 ## New capabilities
 
