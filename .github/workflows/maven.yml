@@ -2,10 +2,10 @@ name: Maven Build and Deployment
 
 on:
   push:
-    branches: [ master, "0.9", ffm-candidate ]
+    branches: [ master, "0.9" ]
     tags: [ 'lmdbjava-*' ]
   pull_request:
-    branches: [ master, ffm-candidate ]
+    branches: [ master ]
 
 jobs:
   build:
@@ -182,10 +182,7 @@ jobs:
   deploy:
     name: Deploy to Central Portal
     needs: [build, compatibility-checks, lmdb-09-checks, musl-checks]
-    # Not from ffm-candidate, whose snapshots would replace master's of the same version
-    if: >
-      github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava' &&
-      github.ref != 'refs/heads/ffm-candidate'
+    if: github.event_name == 'push' && github.repository == 'lmdbjava/lmdbjava'
     runs-on: ubuntu-latest
 
     steps:

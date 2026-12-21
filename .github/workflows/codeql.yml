@@ -2,9 +2,9 @@ name: "CodeQL"
 
 on:
   push:
-    branches: [ "master", "ffm-candidate" ]
+    branches: [ "master" ]
   pull_request:
-    branches: [ "master", "ffm-candidate" ]
+    branches: [ "master" ]
   schedule:
     - cron: "12 1 * * 0"
 
