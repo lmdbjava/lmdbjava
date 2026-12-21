@@ -433,7 +433,7 @@ public final class Env<T> implements AutoCloseable {
    */
   @Deprecated
   public List<byte[]> getDbiNames() {
-    return dbiNames();
+    return new ArrayList<>(dbiNames());
   }
 
   /**

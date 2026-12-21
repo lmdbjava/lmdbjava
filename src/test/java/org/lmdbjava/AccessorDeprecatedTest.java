@@ -44,6 +44,8 @@ public final class AccessorDeprecatedTest {
           env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE).open();
       assertThat(env.getMaxKeySize()).isEqualTo(env.maxKeySize());
       assertThat(env.getDbiNames()).containsExactlyElementsOf(env.dbiNames());
+      // 0.9.4 returned a modifiable list
+      assertThat(env.getDbiNames().add(new byte[0])).isTrue();
       assertThat(db.getName()).isEqualTo(db.name());
       assertThat(MDB_NOSUBDIR.getMask()).isEqualTo(MDB_NOSUBDIR.mask());
       try (Txn<ByteBuffer> txn = env.txnWrite()) {
