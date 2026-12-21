@@ -227,6 +227,10 @@ public final class DbiBuilder<T> {
      * <p>An existing database keeps the flags it was created with, so these flags only take effect
      * when the database is created.
      *
+     * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+     * DbiFlagSet} as a static variable then pass that in, rather than passing in multiple {@link
+     * DbiFlags}.
+     *
      * @param dbiFlags the flags to open the database with. A null array clears them, and null items
      *     are ignored.
      * @return this builder instance.

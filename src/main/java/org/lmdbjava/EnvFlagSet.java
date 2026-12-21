@@ -44,6 +44,9 @@ public interface EnvFlagSet extends FlagSet<EnvFlags> {
   /**
    * Creates an immutable {@link EnvFlagSet} containing envFlags.
    *
+   * <p>If this method is on the hot path, then it is recomended to create and hold a {@link
+   * EnvFlagSet} as a static variable and use that each time.
+   *
    * @param envFlags The flags to include in the {@link EnvFlagSet}.
    * @return An immutable {@link EnvFlagSet} containing envFlags.
    */
