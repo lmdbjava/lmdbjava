@@ -19,6 +19,7 @@ import static java.lang.Long.BYTES;
 import static java.lang.Long.MIN_VALUE;
 import static java.nio.ByteBuffer.allocateDirect;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ByteBufferProxy.PROXY_OPTIMAL;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
@@ -35,6 +36,7 @@ import static org.lmdbjava.SeekOp.MDB_GET_BOTH;
 import static org.lmdbjava.SeekOp.MDB_LAST;
 import static org.lmdbjava.SeekOp.MDB_NEXT;
 import static org.lmdbjava.TestUtils.DB_1;
+import static org.lmdbjava.TestUtils.LMDB_1;
 import static org.lmdbjava.TestUtils.bb;
 
 import java.nio.ByteBuffer;
@@ -88,6 +90,17 @@ public final class CursorTest {
     assertThatThrownBy(cursor::close)
         .isExactlyInstanceOf(LmdbException.class)
         .hasMessageContaining("before its Txn commits or aborts");
+  }
+
+  @Test
+  void refusedCloseFreesTheCursorOnLmdb09() {
+    final Cursor<ByteBuffer> cursor = positionedReadOnlyCursor();
+    assertThatThrownBy(cursor::close).isExactlyInstanceOf(LmdbException.class);
+    if (LMDB_1) {
+      assertThatThrownBy(cursor::close).isExactlyInstanceOf(LmdbException.class);
+    } else {
+      assertThatCode(cursor::close).doesNotThrowAnyException();
+    }
   }
 
   private Cursor<ByteBuffer> positionedReadOnlyCursor() {

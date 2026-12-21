@@ -49,6 +49,9 @@ import jnr.ffi.Pointer;
  */
 public final class Cursor<T> implements AutoCloseable {
 
+  // LMDB 0.9 does not track read-only cursors in their transaction, so frees them after it ends
+  private static final boolean FREE_AFTER_TXN = Meta.version().major < 1;
+
   private boolean closed;
   private final KeyVal<T> kv;
   private final long ptrCursor;
@@ -69,7 +72,8 @@ public final class Cursor<T> implements AutoCloseable {
    * <p>The cursor handle will be freed and must not be used again after this call. Its {@link Env}
    * must still be open, and its transaction must still be live if it is a write-transaction. A
    * read-only cursor must be closed before its transaction commits or aborts, though it may be
-   * closed while the transaction is reset (ITS#10791).
+   * closed while the transaction is reset (ITS#10791). Closing it later throws, and with LMDB 1.x
+   * the cursor handle is then not freed.
    */
   @Override
   public void close() {
@@ -84,9 +88,16 @@ public final class Cursor<T> implements AutoCloseable {
       }
     } else if (txn.getState() == DONE || txn.getState() == RELEASED) {
       // LMDB frees a read-only transaction when it commits or aborts, and LMDB 1.x then reads it
+      if (FREE_AFTER_TXN) {
+        free();
+      }
       throw new LmdbException(
           "A read-only Cursor must be closed before its Txn commits or aborts (ITS#10791)");
     }
+    free();
+  }
+
+  private void free() {
     LIB.mdb_cursor_close(ptrCursor);
     closed = true;
     kv.close();
