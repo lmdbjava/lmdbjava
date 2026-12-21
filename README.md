@@ -53,14 +53,13 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 Each LmdbJava release embeds the LMDB version shown below. Where the table shows support
 for the other LMDB version, select it with a release of
 [`org.lmdbjava:native`](https://central.sonatype.com/artifact/org.lmdbjava/native/versions)
-for that version, or by setting the `lmdbjava.library.path` system property to an LMDB
-library. LMDB 1.x uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and
+for that version, or by setting the `lmdbjava.library.path` system property
+(`lmdbjava.native.lib` in 0.10.0) to an LMDB library. LMDB 1.x uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and
 cannot open LMDB 0.9 databases, so migrate them first with LMDB's own
 [command line tools](https://github.com/lmdbjava/native#command-line-tools).
 
 | LmdbJava | Embedded LMDB | Runs on LMDB 0.9 | Runs on LMDB 1.x | Minimum Java |
 |----------|---------------|------------------|------------------|--------------|
-| 1.0.0    | 1.0.4         | Yes              | Yes              | 25           |
 | 0.10.0   | 0.9.38        | Yes              | Yes              | 8            |
 | 0.9.4    | 0.9.38        | Yes              | No               | 8            |
 | 0.9.3    | 0.9.33        | Yes              | No               | 8            |
