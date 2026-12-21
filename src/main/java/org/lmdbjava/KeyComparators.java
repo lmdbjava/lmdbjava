@@ -83,6 +83,26 @@ public final class KeyComparators {
   }
 
   /**
+   * As {@link #compareLexicographically(MemorySegment, long, long, MemorySegment)}, but finds the
+   * first differing byte with {@link MemorySegment#mismatch(MemorySegment, long, long,
+   * MemorySegment, long, long)}, which is intrinsified to a vectorised comparison. A JMH A/B (see
+   * {@code jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java}) decides whether this
+   * candidate replaces the word-at-a-time loop above.
+   */
+  static int compareLexicographicallyWithMismatch(
+      final MemorySegment s1, final long offset, final long size, final MemorySegment o2) {
+    final long o2Size = o2.byteSize();
+    final long length = Math.min(size, o2Size);
+    final long mismatch = MemorySegment.mismatch(s1, offset, offset + length, o2, 0, length);
+    if (mismatch == -1) {
+      return Long.compare(size, o2Size);
+    }
+    return Integer.compare(
+        Byte.toUnsignedInt(s1.get(JAVA_BYTE, offset + mismatch)),
+        Byte.toUnsignedInt(o2.get(JAVA_BYTE, mismatch)));
+  }
+
+  /**
    * Compares 4 or 8 byte unsigned integer keys in native byte order, as used by {@link
    * DbiFlags#MDB_INTEGERKEY}.
    *

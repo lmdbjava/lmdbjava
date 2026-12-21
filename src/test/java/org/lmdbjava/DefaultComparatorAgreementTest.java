@@ -114,6 +114,13 @@ final class DefaultComparatorAgreementTest {
           assertThat(Segments.startsWithInPlace(mdbVal(a), b))
               .as("%s starts with %s", hex(a), hex(b))
               .isEqualTo(Segments.containsPrefix(a, b));
+          // The MemorySegment.mismatch candidate, benchmarked against the above in jmh's
+          // CompareLexicographicallyBench, must agree too.
+          assertThat(
+                  Integer.signum(
+                      KeyComparators.compareLexicographicallyWithMismatch(a, 0, a.byteSize(), b)))
+              .as("mismatch-based %s vs %s", hex(a), hex(b))
+              .isEqualTo(Integer.signum(lmdb));
         }
       }
     }
