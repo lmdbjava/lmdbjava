@@ -805,14 +805,27 @@ public final class Env implements AutoCloseable {
     }
   }
 
-  /// File is not a valid LMDB file.
+  /// File is not a valid LMDB file, or is in the file format of another LMDB major version.
   public static final class FileInvalidException extends LmdbNativeException {
 
     static final int MDB_INVALID = -30_793;
     @Serial private static final long serialVersionUID = 1L;
 
     FileInvalidException() {
-      super(MDB_INVALID, "File is not a valid LMDB file");
+      super(MDB_INVALID, message(Meta.version().major()));
+    }
+
+    static String message(final int major) {
+      final String invalid = "File is not a valid LMDB file";
+      if (major >= 1) {
+        return invalid
+            + ". If LMDB 0.9 wrote it, LMDB 1.x cannot open it: use a 0.9 release of"
+            + " org.lmdbjava:native or set lmdbjava.library.path to an LMDB 0.9 library, or"
+            + " migrate it with LMDB 0.9's mdb_dump and LMDB 1.x's mdb_load";
+      }
+      return invalid
+          + ". If LMDB 1.x wrote it, LMDB 0.9 cannot open it: use a 1.x release of"
+          + " org.lmdbjava:native";
     }
   }
 

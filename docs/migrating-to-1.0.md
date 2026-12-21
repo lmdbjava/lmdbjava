@@ -109,6 +109,8 @@ For keys of several lengths, keep one buffer of `env.maxKeySize()` bytes and pas
 
 `segment.asByteBuffer()` is big-endian, like any new `ByteBuffer`, and read-only for a segment LmdbJava returned.
 
+With `MDB_NOTLS`, a read-only transaction's keys and values belong to a shared arena that can be closed. The JDK refuses the native address of a `ByteBuffer` view over such a segment, so a library that reads a buffer through its address fails on these views, with `UnsupportedOperationException`. Examples are zero-allocation-hashing's `hashBytes(ByteBuffer)` and Kryo's unsafe input. Pass the `MemorySegment` to libraries that accept one, or copy the value first.
+
 ### Reading
 
 `Dbi.get` returns the value as a segment bounded to its size and read-only: reading past its end, or writing to it, throws rather than crashing the JVM. It is LMDB's own memory, so it is valid until the transaction ends, or in a write transaction until the next write, as the buffer was in 0.10.0. Copy what must outlive that:

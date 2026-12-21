@@ -50,6 +50,7 @@ import org.lmdbjava.Env.AlreadyClosedException;
 import org.lmdbjava.Env.AlreadyOpenException;
 import org.lmdbjava.Env.Builder;
 import org.lmdbjava.Env.EnvInUseException;
+import org.lmdbjava.Env.FileInvalidException;
 import org.lmdbjava.Env.InvalidCopyDestinationException;
 import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.Txn.BadReaderLockException;
@@ -77,6 +78,18 @@ public final class EnvTest {
       final EnvInfo info = env.info();
       assertThat(info.mapSize()).isEqualTo(ByteUnit.MEBIBYTES.toBytes(1));
     }
+  }
+
+  @Test
+  void invalidFileNamesTheOtherFileFormat() throws IOException {
+    final Path file = tempDir.createTempFile();
+    final byte[] notLmdb = new byte[16_384];
+    Arrays.fill(notLmdb, (byte) 0x55);
+    Files.write(file, notLmdb);
+    assertThatThrownBy(() -> Env.builder().flags(MDB_NOSUBDIR).open(file).close())
+        .isInstanceOf(FileInvalidException.class)
+        .hasMessageContaining(LMDB_1 ? "LMDB 1.x cannot open it" : "LMDB 0.9 cannot open it")
+        .hasMessageContaining(LMDB_1 ? "mdb_load" : "1.x release of org.lmdbjava:native");
   }
 
   @Test
