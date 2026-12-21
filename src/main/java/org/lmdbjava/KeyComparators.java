@@ -82,13 +82,11 @@ public final class KeyComparators {
     return Long.compare(size, o2.byteSize());
   }
 
-  /**
-   * As {@link #compareLexicographically(MemorySegment, long, long, MemorySegment)}, but finds the
-   * first differing byte with {@link MemorySegment#mismatch(MemorySegment, long, long,
-   * MemorySegment, long, long)}, which is intrinsified to a vectorised comparison. A JMH A/B (see
-   * {@code jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java}) decides whether this
-   * candidate replaces the word-at-a-time loop above.
-   */
+  /// As [#compareLexicographically(MemorySegment, long, long, MemorySegment)], but finds the
+  /// first differing byte with [MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long, long)],
+  /// which is intrinsified to a vectorised comparison. A JMH A/B (see
+  /// `jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java`) decides whether this
+  /// candidate replaces the word-at-a-time loop above.
   static int compareLexicographicallyWithMismatch(
       final MemorySegment s1, final long offset, final long size, final MemorySegment o2) {
     final long o2Size = o2.byteSize();
