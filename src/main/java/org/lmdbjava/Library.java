@@ -15,15 +15,14 @@
  */
 package org.lmdbjava;
 
-import static java.io.File.createTempFile;
 import static java.lang.System.getProperty;
 import static java.lang.Thread.currentThread;
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -35,58 +34,61 @@ import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Foreign Function and Memory API binding to LMDB.
- *
- * <p>Functions on the hot path take their pointers as {@code JAVA_LONG} addresses rather than
- * {@link MemorySegment}s bound to {@code ADDRESS}, which is not idiomatic. For an {@code ADDRESS}
- * argument the linker checks that the segment is native and keeps its arena alive until the call
- * returns, on every call and whether or not checks are disabled. Here that protects nothing that
- * needs it:
- *
- * <ul>
- *   <li>Transaction and cursor handles are LMDB's own memory, which Java never reads.
- *   <li>{@code MDB_val}s and out-parameters are LmdbJava's own memory from automatic arenas, freed
- *       only once unreachable, so a {@code reachabilityFence} on their owner after the call keeps
- *       them alive instead.
- *   <li>LMDB reads keys and values through the address held in an {@code MDB_val}, which the linker
- *       never sees, so they have always relied on those fences.
- * </ul>
- *
- * <p>The checks also cost more than their own time: in cursor loops they push callers past C2's
- * inlining limits, so iterator methods stay out of line and their results are allocated. A pointer
- * and a {@code long} are passed the same way on every 64-bit platform LmdbJava supports. The
- * environment handle and the other pointers of cold functions keep {@code ADDRESS}.
- */
+/// Foreign Function and Memory API binding to LMDB.
+///
+/// Functions on the hot path take their pointers as `JAVA_LONG` addresses rather than
+/// [MemorySegment]s bound to `ADDRESS`, which is not idiomatic. For an `ADDRESS` argument the
+/// linker checks that the segment is native and keeps its arena alive until the call returns, on
+/// every call and whether or not checks are disabled. Here that protects nothing that needs it:
+///
+/// - Transaction and cursor handles are LMDB's own memory, which Java never reads.
+/// - `MDB_val`s and out-parameters are LmdbJava's own memory from automatic arenas, freed only once
+///   unreachable, so a `reachabilityFence` on their owner after the call keeps them alive instead.
+/// - LMDB reads keys and values through the address held in an `MDB_val`, which the linker never
+///   sees, so they have always relied on those fences.
+///
+/// The checks also cost more than their own time: in cursor loops they push callers past C2's
+/// inlining limits, so iterator methods stay out of line and their results are allocated. A pointer
+/// and a `long` are passed the same way on every 64-bit platform LmdbJava supports. The environment
+/// handle and the other pointers of cold functions keep `ADDRESS`.
 final class Library {
 
-  /** Indicates the directory where the LMDB system library will be extracted. */
+  /// Indicates the directory where the LMDB system library will be extracted.
   static final String EXTRACT_DIR =
       getProperty(SystemProperties.LIBRARY_EXTRACT_DIR, getProperty("java.io.tmpdir"));
 
   static final Lmdb LIB = new Lmdb();
 
-  /** {@code MDB_val}: a {@code size_t} size followed by a data pointer. */
+  /// `MDB_val`: a `size_t` size followed by a data pointer.
   static final MemoryLayout MDB_VAL = MemoryLayout.structLayout(JAVA_LONG, ADDRESS);
 
-  /** A pointer to an {@code MDB_val}, as passed to a comparator. */
+  /// A pointer to an `MDB_val`, as passed to a comparator.
   static final AddressLayout MDB_VAL_PTR = ADDRESS.withTargetLayout(MDB_VAL);
 
-  /** {@code MDB_envinfo}. */
+  /// `MDB_envinfo`. Named so its fields are read by name rather than by computed offset.
   static final MemoryLayout MDB_ENVINFO =
-      MemoryLayout.structLayout(ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT);
+      MemoryLayout.structLayout(
+          ADDRESS.withName("me_mapaddr"),
+          JAVA_LONG.withName("me_mapsize"),
+          JAVA_LONG.withName("me_last_pgno"),
+          JAVA_LONG.withName("me_last_txnid"),
+          JAVA_INT.withName("me_maxreaders"),
+          JAVA_INT.withName("me_numreaders"));
 
-  /** {@code MDB_stat}. */
+  /// `MDB_stat`.
   static final MemoryLayout MDB_STAT =
       MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG);
 
-  /** {@code int (*MDB_cmp_func)(const MDB_val *a, const MDB_val *b)}. */
+  /// `int (*MDB_cmp_func)(const MDB_val *a, const MDB_val *b)`.
   static final FunctionDescriptor CMP_FUNC =
       FunctionDescriptor.of(JAVA_INT, MDB_VAL_PTR, MDB_VAL_PTR);
 
+  private static final Charset PATH_CHARSET =
+      pathCharset(WindowsMessages.IS_WINDOWS, getProperty("sun.jnu.encoding"));
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup LOOKUP = lookup();
 
@@ -160,7 +162,7 @@ final class Library {
   private static SymbolLookup lookup() {
     final String name = TargetName.RESOLVED_FILENAME;
     if (!TargetName.IS_EXTERNAL) {
-      return SymbolLookup.libraryLookup(Path.of(extract(name)), Arena.global());
+      return SymbolLookup.libraryLookup(extract(name), Arena.global());
     }
     final boolean bareName =
         name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('.') < 0;
@@ -178,30 +180,45 @@ final class Library {
     return LINKER.downcallHandle(LOOKUP.find(name).orElseThrow(), FunctionDescriptor.ofVoid(args));
   }
 
+  /// The absolute path as LMDB expects it: in UTF-8 on Windows, where LMDB converts it to UTF-16
+  /// itself, and elsewhere in the encoding Java uses for file names.
+  static MemorySegment nativePath(final Arena arena, final Path path) {
+    return arena.allocateFrom(path.toAbsolutePath().toString(), PATH_CHARSET);
+  }
+
+  static Charset pathCharset(final boolean windows, final String fileNameEncoding) {
+    if (windows) {
+      return UTF_8;
+    }
+    if (fileNameEncoding == null) {
+      return Charset.defaultCharset();
+    }
+    try {
+      return Charset.forName(fileNameEncoding);
+    } catch (final IllegalArgumentException e) {
+      return Charset.defaultCharset();
+    }
+  }
+
   static MemorySegment upcall(final MethodHandle target, final Arena arena) {
     return LINKER.upcallStub(target, CMP_FUNC, arena);
   }
 
-  static String extract(final String name) {
+  static Path extract(final String name) {
     final String suffix = name.substring(name.lastIndexOf('.'));
-    final File file;
     try {
-      final File dir = new File(EXTRACT_DIR);
-      if (!dir.exists() || !dir.isDirectory()) {
+      final Path dir = Path.of(EXTRACT_DIR);
+      if (!Files.isDirectory(dir)) {
         throw new IllegalStateException("Invalid extraction directory " + dir);
       }
-      file = createTempFile("lmdbjava-native-library-", suffix, dir);
-      file.deleteOnExit();
+      final Path file = Files.createTempFile(dir, "lmdbjava-native-library-", suffix);
+      file.toFile().deleteOnExit();
       try (InputStream in = resource(name);
-          OutputStream out = Files.newOutputStream(file.toPath())) {
+          OutputStream out = Files.newOutputStream(file)) {
         requireNonNull(in, "Classpath resource not found");
-        int bytes;
-        final byte[] buffer = new byte[4_096];
-        while (-1 != (bytes = in.read(buffer))) {
-          out.write(buffer, 0, bytes);
-        }
+        in.transferTo(out);
       }
-      return file.getAbsolutePath();
+      return file.toAbsolutePath();
     } catch (final IOException e) {
       throw new LmdbException("Failed to extract " + name, e);
     }
@@ -223,7 +240,7 @@ final class Library {
     return new LmdbException("Native call failed", t);
   }
 
-  /** The LMDB C functions, with {@code MDB_dbi} passed as an {@code int}. */
+  /// The LMDB C functions, with `MDB_dbi` passed as an `int`.
   static final class Lmdb {
 
     private Lmdb() {}

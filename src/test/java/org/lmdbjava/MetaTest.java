@@ -23,7 +23,7 @@ import static org.lmdbjava.TestUtils.invokePrivateConstructor;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Meta.Version;
 
-/** Test {@link Meta}. */
+/// Test [Meta].
 public final class MetaTest {
 
   @Test
@@ -45,7 +45,7 @@ public final class MetaTest {
   void version() {
     final Version v = Meta.version();
     assertThat(v).isNotNull();
-    assertThat(v.major).isBetween(0, 1);
-    assertThat(v.minor).isEqualTo(v.major == 0 ? 9 : 0);
+    assertThat(v.major()).isBetween(0, 1);
+    assertThat(v.minor()).isEqualTo(v.major() == 0 ? 9 : 0);
   }
 }

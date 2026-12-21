@@ -31,12 +31,10 @@ import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 
-/**
- * {@link Iterable} that creates a single {@link Iterator} that will iterate over a {@link Cursor}
- * as specified by a {@link KeyRange}.
- *
- * <p>An instance will create and close its own cursor.
- */
+/// [Iterable] that creates a single [Iterator] that will iterate over a [Cursor] as specified by a
+/// [KeyRange].
+///
+/// An instance will create and close its own cursor.
 public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, AutoCloseable {
 
   private static final int FIRST = SeekOp.MDB_FIRST.code();
@@ -47,19 +45,15 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private static final int PREV_NODUP = MDB_PREV_NODUP.code();
   private static final int SET_RANGE = GetOp.MDB_SET_RANGE.code();
 
-  /**
-   * Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
-   * always compare. See {@link SystemProperties#RANGE_THRESHOLD}.
-   */
+  /// Entries compared with the stop key before the rest of a range is ended by key address, or 0 to
+  /// always compare. See [SystemProperties#RANGE_THRESHOLD].
   static final int ADDRESS_THRESHOLD;
 
-  /**
-   * As {@link #ADDRESS_THRESHOLD}, for entries of a prefix range tested for the prefix. See {@link
-   * SystemProperties#PREFIX_THRESHOLD}.
-   */
+  /// As [#ADDRESS_THRESHOLD], for entries of a prefix range tested for the prefix. See
+  /// [SystemProperties#PREFIX_THRESHOLD].
   static final int PREFIX_THRESHOLD;
 
-  /** Why either threshold property was rejected, or null if both were valid. */
+  /// Why either threshold property was rejected, or null if both were valid.
   private static final IllegalArgumentException THRESHOLD_ERROR;
 
   static {
@@ -86,16 +80,14 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private final Dbi dbi;
   private final Comparator<MemorySegment> comparator;
 
-  /**
-   * In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
-   * found once, by positioning this second cursor on the first entry the range's stop test rejects,
-   * and each entry is then recognised by its key's address. The cursor must stay open and
-   * positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
-   * pages come from a reference-counted cache, and a page keeps its address only while a cursor
-   * holds it. Null until the range's threshold (its own, or {@link #ADDRESS_THRESHOLD} or {@link
-   * #PREFIX_THRESHOLD}) is reached, and for good if the search for that entry fails or the iterable
-   * is closed.
-   */
+  /// In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
+  /// found once, by positioning this second cursor on the first entry the range's stop test
+  /// rejects, and each entry is then recognised by its key's address. The cursor must stay open and
+  /// positioned there until this iterable is closed: with LMDB 1.x encryption or MDB_REMAP_CHUNKS,
+  /// pages come from a reference-counted cache, and a page keeps its address only while a cursor
+  /// holds it. Null until the range's threshold (its own, or [#ADDRESS_THRESHOLD] or
+  /// [#PREFIX_THRESHOLD]) is reached, and for good if the search for that entry fails or the
+  /// iterable is closed.
   private Cursor stopCursor;
 
   CursorIterable(
@@ -130,15 +122,13 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     return new LmdbRangeComparator(txn, dbi, c, range);
   }
 
-  /**
-   * Reads a threshold property. Ending a range by key address relies on a read-only transaction
-   * keeping its keys at fixed addresses, which LMDB 0.9.x and 1.x do, so it is off with any other
-   * native library version until that has been verified.
-   */
+  /// Reads a threshold property. Ending a range by key address relies on a read-only transaction
+  /// keeping its keys at fixed addresses, which LMDB 0.9.x and 1.x do, so it is off with any other
+  /// native library version until that has been verified.
   private static int threshold(final String property, final int unset) {
     final int threshold = parseThreshold(property, System.getProperty(property), unset);
     final Meta.Version v = Meta.version();
-    return v.major == 0 && v.minor == 9 || v.major == 1 ? threshold : 0;
+    return v.major() == 0 && v.minor() == 9 || v.major() == 1 ? threshold : 0;
   }
 
   static int parseThreshold(final String property, final String value, final int unset) {
@@ -183,16 +173,14 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  /**
-   * Obtain an iterator.
-   *
-   * <p>As iteration of the returned iterator will cause movement of the underlying LMDB cursor, an
-   * {@link IllegalStateException} is thrown if an attempt is made to obtain the iterator more than
-   * once. For advanced cursor control (such as being able to iterate over the same data multiple
-   * times etc) please instead refer to {@link Dbi#openCursor(org.lmdbjava.Txn)}.
-   *
-   * @return an iterator
-   */
+  /// Obtain an iterator.
+  ///
+  /// As iteration of the returned iterator will cause movement of the underlying LMDB cursor, an
+  /// [IllegalStateException] is thrown if an attempt is made to obtain the iterator more than once.
+  /// For advanced cursor control (such as being able to iterate over the same data multiple times
+  /// etc) please instead refer to [Dbi#openCursor(org.lmdbjava.Txn)].
+  ///
+  /// @return an iterator
   @Override
   public Iterator<KeyVal> iterator() {
     if (iteratorReturned) {
@@ -249,12 +237,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return entry;
     }
 
-    /**
-     * Deletes the entry last returned by {@link #next()}.
-     *
-     * @throws IllegalStateException if {@link #next()} has not been called since the last remove,
-     *     or {@link #hasNext()} has since moved the cursor past that entry
-     */
+    /// Deletes the entry last returned by [#next()].
+    ///
+    /// @throws IllegalStateException if [#next()] has not been called since the last remove, or
+    ///   [#hasNext()] has since moved the cursor past that entry
     @Override
     public void remove() {
       if (!removable) {
@@ -312,10 +298,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return forward ? positionForward() : positionBackward();
     }
 
-    /**
-     * Moves to the first key with the prefix in iteration order, or to a key without it if there is
-     * none, which {@link #withinStop()} then rejects.
-     */
+    /// Moves to the first key with the prefix in iteration order, or to a key without it if there
+    /// is none, which [#withinStop()] then rejects.
     private boolean positionPrefix() {
       final MemorySegment prefix = range.start();
       if (prefix.byteSize() == 0) {
@@ -373,12 +357,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return true;
     }
 
-    /**
-     * Find the key address of the first entry, in iteration order, that the range's stop test
-     * rejects, or 0 if there is none, and keep the second cursor that found it positioned there as
-     * {@link #stopCursor}. If the search fails its cursor is closed and {@link #stopCursor} stays
-     * null, so the rest of the range is compared with the stop key as before.
-     */
+    /// Find the key address of the first entry, in iteration order, that the range's stop test
+    /// rejects, or 0 if there is none, and keep the second cursor that found it positioned there as
+    /// [#stopCursor]. If the search fails its cursor is closed and [#stopCursor] stays null, so the
+    /// rest of the range is compared with the stop key as before.
     private long findStopAddress() {
       final Cursor c = dbi.openCursor(txn);
       final long address;
@@ -393,11 +375,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return address;
     }
 
-    /**
-     * Moves {@code c} to the first entry, in iteration order, that the stop key rejects.
-     *
-     * @return false if there is none
-     */
+    /// Moves `c` to the first entry, in iteration order, that the stop key rejects.
+    ///
+    /// @return false if there is none
     private boolean seekStop(final Cursor c) {
       final RangeComparator cmp = rangeComparator(c, new KeyVal(txn, c));
       // Start at the first key >= stop, or the last key going backward if there is none, then
@@ -412,15 +392,29 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       while (found && stopAccepts(cmp.compareToStopKey())) {
         found = c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
       }
-      return found;
+      if (type.isStopKeyInclusive()) {
+        return found;
+      }
+      // Keys the comparator finds equal to an exclusive stop key may lie on the other side of
+      // where the search began, so step back over every one the stop test also rejects
+      boolean back = found ? c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP) : lastInOrder(c);
+      while (back && !stopAccepts(cmp.compareToStopKey())) {
+        back = c.seek(forward ? MDB_PREV_NODUP : MDB_NEXT_NODUP);
+      }
+      if (back) {
+        return c.seek(forward ? MDB_NEXT_NODUP : MDB_PREV_NODUP);
+      }
+      return forward ? c.first() : c.last();
     }
 
-    /**
-     * Moves {@code c} to the first entry, in iteration order, whose key does not start with the
-     * prefix.
-     *
-     * @return false if there is none
-     */
+    /// Moves `c` to the last entry in iteration order.
+    private boolean lastInOrder(final Cursor c) {
+      return forward ? c.last() : c.first();
+    }
+
+    /// Moves `c` to the first entry, in iteration order, whose key does not start with the prefix.
+    ///
+    /// @return false if there is none
     private boolean seekPrefixStop(final Cursor c) {
       final MemorySegment prefix = range.start();
       boolean found;
@@ -446,10 +440,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return found;
     }
 
-    /**
-     * The range's own threshold, or the property's, or 0 if the stop is never found by address:
-     * when the property is 0, the transaction can write or the range has no end.
-     */
+    /// The range's own threshold, or the property's, or 0 if the stop is never found by address:
+    /// when the property is 0, the transaction can write or the range has no end.
     private int initialComparisons() {
       final int property = prefixRange ? PREFIX_THRESHOLD : ADDRESS_THRESHOLD;
       if (property == 0 || !txn.isReadOnly() || !hasEnd()) {
@@ -459,12 +451,16 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return own < 0 ? property : own;
     }
 
-    /** Whether the range ends before the database does: it has a stop key or a nonempty prefix. */
+    /// Whether the range ends before the database does: it has a stop key or a nonempty prefix.
     private boolean hasEnd() {
-      return type.isStopKeyRequired() || prefixRange && range.start().byteSize() != 0;
+      if (type.isStopKeyRequired()) {
+        // LMDB cannot seek an empty key, and no key is empty
+        return range.stop().byteSize() != 0;
+      }
+      return prefixRange && range.start().byteSize() != 0;
     }
 
-    /** Whether a key that compares to the stop key as {@code c} is within the range. */
+    /// Whether a key that compares to the stop key as `c` is within the range.
     private boolean stopAccepts(final int c) {
       if (forward) {
         return type.isStopKeyInclusive() ? c <= 0 : c < 0;
@@ -472,7 +468,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return type.isStopKeyInclusive() ? c >= 0 : c > 0;
     }
 
-    /** Short ranges are compared throughout; long ones switch to comparing addresses. */
+    /// Short ranges are compared throughout; long ones switch to comparing addresses.
     private boolean withinStop() {
       if (stopCursor != null) {
         // Map addresses are never 0, so with no entry past the stop key every entry is within it
@@ -485,7 +481,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return within;
     }
 
-    /** Kept out of {@link #withinStop()} so that stays small enough to inline. */
+    /// Kept out of [#withinStop()] so that stays small enough to inline.
     private void countComparison() {
       if (--comparisonsLeft == 0) {
         // The current entry is within the range. Mark it pending first, so that if the search
@@ -504,10 +500,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  /**
-   * The entry an iteration is on. The iterator returns the same instance each time, so its key and
-   * value are only those of the current entry until the next call to {@code next()}.
-   */
+  /// The entry an iteration is on. The iterator returns the same instance each time, so its key and
+  /// value are only those of the current entry until the next call to `next()`.
   public static final class KeyVal {
 
     private final Cursor cursor;
@@ -522,11 +516,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       this.txn = txn;
     }
 
-    /**
-     * The key.
-     *
-     * @return key
-     */
+    /// The key.
+    ///
+    /// @return key
     public MemorySegment key() {
       if (SHOULD_CHECK) {
         cursor.checkNotClosed();
@@ -534,11 +526,9 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
       return Segments.out(ptrKey, txn.scope());
     }
 
-    /**
-     * The value.
-     *
-     * @return value
-     */
+    /// The value.
+    ///
+    /// @return value
     public MemorySegment val() {
       if (SHOULD_CHECK) {
         cursor.checkNotClosed();
@@ -580,10 +570,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
-  /**
-   * Calls down to mdb_cmp to make use of the comparator that LMDB uses for insertion order. Has a
-   * very slight overhead as compared to {@link JavaRangeComparator}.
-   */
+  /// Calls down to mdb_cmp to make use of the comparator that LMDB uses for insertion order. Has a
+  /// very slight overhead as compared to [JavaRangeComparator].
   private static class LmdbRangeComparator implements RangeComparator {
 
     private final long txnPointer;

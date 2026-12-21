@@ -67,7 +67,7 @@ import org.lmdbjava.Env.MapFullException;
 import org.lmdbjava.LmdbNativeException.ConstantDerivedException;
 import org.lmdbjava.Txn.NotReadyException;
 
-/** Test {@link Dbi}. */
+/// Test [Dbi].
 public final class DbiTest {
 
   private TempDir tempDir;

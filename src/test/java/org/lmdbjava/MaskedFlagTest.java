@@ -24,7 +24,7 @@ import static org.lmdbjava.MaskedFlag.isSet;
 
 import org.junit.jupiter.api.Test;
 
-/** Test {@link MaskedFlag}. */
+/// Test [MaskedFlag].
 public final class MaskedFlagTest {
 
   @Test

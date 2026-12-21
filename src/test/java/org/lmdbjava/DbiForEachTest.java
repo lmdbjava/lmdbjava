@@ -32,7 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link Dbi#forEach(Txn, EntryConsumer)} and its overloads. */
+/// Tests for [Dbi#forEach(Txn, EntryConsumer)] and its overloads.
 final class DbiForEachTest {
 
   private TempDir tempDir;

@@ -19,10 +19,10 @@ import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Set;
 
-/** Flags for use when performing a {@link Env#copy(Path, CopyFlagSet)}. */
+/// Flags for use when performing a [Env#copy(Path, CopyFlagSet)].
 public enum CopyFlags implements MaskedFlag, CopyFlagSet {
 
-  /** Compacting copy: Omit free space from copy, and renumber all pages sequentially. */
+  /// Compacting copy: Omit free space from copy, and renumber all pages sequentially.
   MDB_CP_COMPACT(0x01);
 
   private final int mask;

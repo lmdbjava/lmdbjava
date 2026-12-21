@@ -33,13 +33,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Tests for {@link KeyRange#builder()}. */
+/// Tests for [KeyRange#builder()].
 final class KeyRangeBuilderTest {
 
   private static final MemorySegment LOW = bb(2);
   private static final MemorySegment HIGH = bb(8);
 
-  /** Each builder range and the static factory range it must equal. */
+  /// Each builder range and the static factory range it must equal.
   static Stream<Arguments> equivalents() {
     return Stream.of(
         Arguments.of("all", KeyRange.builder().build(), KeyRange.all()),

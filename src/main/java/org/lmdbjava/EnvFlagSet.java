@@ -18,45 +18,37 @@ package org.lmdbjava;
 import java.util.Collection;
 import java.util.Objects;
 
-/** An immutable set of flags for use when opening the {@link Env}. */
+/// An immutable set of flags for use when opening the [Env].
 public interface EnvFlagSet extends FlagSet<EnvFlags> {
 
-  /**
-   * Gets the immutable empty {@link EnvFlagSet} instance.
-   *
-   * @return The immutable empty {@link EnvFlagSet} instance.
-   */
+  /// Gets the immutable empty [EnvFlagSet] instance.
+  ///
+  /// @return The immutable empty [EnvFlagSet] instance.
   static EnvFlagSet empty() {
     return EnvFlagSetImpl.EMPTY;
   }
 
-  /**
-   * Creates an immutable {@link EnvFlagSet} containing envFlag.
-   *
-   * @param envFlag The flag to include in the {@link EnvFlagSet}
-   * @return An immutable {@link EnvFlagSet} containing just envFlag.
-   */
+  /// Creates an immutable [EnvFlagSet] containing envFlag.
+  ///
+  /// @param envFlag The flag to include in the [EnvFlagSet]
+  /// @return An immutable [EnvFlagSet] containing just envFlag.
   static EnvFlagSet of(final EnvFlags envFlag) {
     Objects.requireNonNull(envFlag);
     return envFlag;
   }
 
-  /**
-   * Creates an immutable {@link EnvFlagSet} containing envFlags.
-   *
-   * @param envFlags The flags to include in the {@link EnvFlagSet}.
-   * @return An immutable {@link EnvFlagSet} containing envFlags.
-   */
+  /// Creates an immutable [EnvFlagSet] containing envFlags.
+  ///
+  /// @param envFlags The flags to include in the [EnvFlagSet].
+  /// @return An immutable [EnvFlagSet] containing envFlags.
   static EnvFlagSet of(final EnvFlags... envFlags) {
     return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }
 
-  /**
-   * Creates an immutable {@link EnvFlagSet} containing envFlags.
-   *
-   * @param envFlags The flags to include in the {@link EnvFlagSet}.
-   * @return An immutable {@link EnvFlagSet} containing envFlags.
-   */
+  /// Creates an immutable [EnvFlagSet] containing envFlags.
+  ///
+  /// @param envFlags The flags to include in the [EnvFlagSet].
+  /// @return An immutable [EnvFlagSet] containing envFlags.
   static EnvFlagSet of(final Collection<EnvFlags> envFlags) {
     return EnvFlagSetImpl.builder().setFlags(envFlags).build();
   }

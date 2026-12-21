@@ -18,35 +18,29 @@ package org.lmdbjava;
 import java.util.Collection;
 import java.util.Objects;
 
-/** An immutable set of flags for use when creating a {@link Txn}. */
+/// An immutable set of flags for use when creating a [Txn].
 public interface TxnFlagSet extends FlagSet<TxnFlags> {
 
-  /**
-   * Gets the immutable empty {@link TxnFlagSet} instance.
-   *
-   * @return The immutable empty {@link TxnFlagSet} instance.
-   */
+  /// Gets the immutable empty [TxnFlagSet] instance.
+  ///
+  /// @return The immutable empty [TxnFlagSet] instance.
   static TxnFlagSet empty() {
     return TxnFlagSetImpl.EMPTY;
   }
 
-  /**
-   * Creates an immutable {@link TxnFlagSet} containing txnFlag.
-   *
-   * @param txnFlag The flag to include in the {@link TxnFlagSet}
-   * @return An immutable {@link TxnFlagSet} containing just txnFlag.
-   */
+  /// Creates an immutable [TxnFlagSet] containing txnFlag.
+  ///
+  /// @param txnFlag The flag to include in the [TxnFlagSet]
+  /// @return An immutable [TxnFlagSet] containing just txnFlag.
   static TxnFlagSet of(final TxnFlags txnFlag) {
     Objects.requireNonNull(txnFlag);
     return txnFlag;
   }
 
-  /**
-   * Creates an immutable {@link TxnFlagSet} containing txnFlags.
-   *
-   * @param txnFlags The flags to include in the {@link TxnFlagSet}.
-   * @return An immutable {@link TxnFlagSet} containing txnFlags.
-   */
+  /// Creates an immutable [TxnFlagSet] containing txnFlags.
+  ///
+  /// @param txnFlags The flags to include in the [TxnFlagSet].
+  /// @return An immutable [TxnFlagSet] containing txnFlags.
   static TxnFlagSet of(final TxnFlags... txnFlags) {
     if (txnFlags != null && txnFlags.length == 1 && txnFlags[0] != null) {
       return txnFlags[0];
@@ -54,12 +48,10 @@ public interface TxnFlagSet extends FlagSet<TxnFlags> {
     return TxnFlagSetImpl.builder().setFlags(txnFlags).build();
   }
 
-  /**
-   * Creates an immutable {@link TxnFlagSet} containing txnFlags.
-   *
-   * @param txnFlags The flags to include in the {@link TxnFlagSet}.
-   * @return An immutable {@link TxnFlagSet} containing txnFlags.
-   */
+  /// Creates an immutable [TxnFlagSet] containing txnFlags.
+  ///
+  /// @param txnFlags The flags to include in the [TxnFlagSet].
+  /// @return An immutable [TxnFlagSet] containing txnFlags.
   static TxnFlagSet of(final Collection<TxnFlags> txnFlags) {
     return TxnFlagSetImpl.builder().setFlags(txnFlags).build();
   }

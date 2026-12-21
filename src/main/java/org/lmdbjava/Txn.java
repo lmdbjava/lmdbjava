@@ -32,15 +32,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * LMDB transaction.
- *
- * <p>Unless {@link SystemProperties#CHECKS} is {@code none}, the segments a transaction returns
- * cannot be read once it ends. Unless the {@link Env} uses {@link EnvFlags#MDB_NOLOCK}, they also
- * cannot be read on another thread, and the transaction cannot be ended on another thread, for a
- * write transaction, and for a read-only one unless the {@link Env} uses {@link
- * EnvFlags#MDB_NOTLS}. Either throws {@link WrongThreadException} and leaves the transaction open.
- */
+/// LMDB transaction.
+///
+/// Unless [SystemProperties#CHECKS] is `none`, the segments a transaction returns cannot be read
+/// once it ends. Unless the [Env] uses [EnvFlags#MDB_NOLOCK], they also cannot be read on another
+/// thread, and the transaction cannot be ended on another thread, for a write transaction, and for
+/// a read-only one unless the [Env] uses [EnvFlags#MDB_NOTLS]. Either throws [WrongThreadException]
+/// and leaves the transaction open.
 public final class Txn implements AutoCloseable {
 
   private final KeyVal keyVal;
@@ -101,17 +99,17 @@ public final class Txn implements AutoCloseable {
     state = READY;
   }
 
-  /**
-   * Aborts this transaction.
-   *
-   * <p>LMDB's {@code mdb_txn_abort} first aborts and frees any open child transaction, so that
-   * child and its own descendants are then done and closing them makes no further native call.
-   */
+  /// Aborts this transaction.
+  ///
+  /// LMDB's `mdb_txn_abort` first aborts and frees any open child transaction, so that child and
+  /// its own descendants are then done and closing them makes no further native call.
   public void abort() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
     checkReady();
+    // First, as it is all that can throw, so a refused abort leaves the slots to the retry
+    closeScope();
     final List<Integer> opened = takeNewSlots();
     end();
     LIB.mdb_txn_abort(ptr);
@@ -120,10 +118,8 @@ public final class Txn implements AutoCloseable {
     throwComparatorFailure(Dbi.takeComparatorFailure());
   }
 
-  /**
-   * Closes this transaction by aborting if not already committed. As with {@link #abort()}, any
-   * open child transaction is then done.
-   */
+  /// Closes this transaction by aborting if not already committed. As with [#abort()], any open
+  /// child transaction is then done.
   @Override
   public void close() {
     if (state == RELEASED) {
@@ -133,6 +129,7 @@ public final class Txn implements AutoCloseable {
       env.checkNotClosed();
     }
     if (state == READY || state == RESET) {
+      closeScope();
       final List<Integer> opened = takeNewSlots();
       end();
       LIB.mdb_txn_abort(ptr);
@@ -144,17 +141,16 @@ public final class Txn implements AutoCloseable {
     throwComparatorFailure(Dbi.takeComparatorFailure());
   }
 
-  /**
-   * Commits this transaction.
-   *
-   * <p>LMDB's {@code mdb_txn_commit} first commits and frees any open child transaction, so that
-   * child and its own descendants are then done and closing them makes no further native call.
-   */
+  /// Commits this transaction.
+  ///
+  /// LMDB's `mdb_txn_commit` first commits and frees any open child transaction, so that child and
+  /// its own descendants are then done and closing them makes no further native call.
   public void commit() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
     }
     checkReady();
+    closeScope();
     final Throwable comparatorFailure = Dbi.takeComparatorFailure();
     final List<Integer> opened = takeNewSlots();
     end();
@@ -192,11 +188,22 @@ public final class Txn implements AutoCloseable {
     env.addNewSlots(ptr, List.of(dbi));
   }
 
+  /// A drop deleted and closed a slot, which this transaction or a parent may have opened.
+  void slotDropped(final int dbi) {
+    for (Txn txn = this; txn != null; txn = txn.parent) {
+      final List<Integer> opened = env.newSlots(txn.ptr);
+      if (opened != null) {
+        opened.remove(Integer.valueOf(dbi));
+      }
+    }
+    env.slotFreed(dbi);
+  }
+
   private void adoptSlots(final List<Integer> dbis) {
     env.addNewSlots(ptr, dbis);
   }
 
-  /** The slots this transaction and any open child opened, which end with it. */
+  /// The slots this transaction and any open child opened, which end with it.
   private List<Integer> takeNewSlots() {
     if (!env.hasNewSlots()) {
       return null;
@@ -226,11 +233,9 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /**
-   * Return the transaction's ID.
-   *
-   * @return A transaction ID, valid if input is an active transaction
-   */
+  /// Return the transaction's ID.
+  ///
+  /// @return A transaction ID, valid if input is an active transaction
   public long id() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
@@ -239,25 +244,21 @@ public final class Txn implements AutoCloseable {
     return LIB.mdb_txn_id(ptr);
   }
 
-  /**
-   * Obtains this transaction's parent.
-   *
-   * @return the parent transaction (may be null)
-   */
+  /// Obtains this transaction's parent.
+  ///
+  /// @return the parent transaction (may be null)
   public Txn parent() {
     return parent;
   }
 
-  /**
-   * Whether this transaction is read-only.
-   *
-   * @return if read-only
-   */
+  /// Whether this transaction is read-only.
+  ///
+  /// @return if read-only
   public boolean isReadOnly() {
     return readOnly;
   }
 
-  /** The key of the last {@link Dbi#get}. */
+  /// The key of the last [Dbi#get].
   MemorySegment key() {
     if (SHOULD_CHECK) {
       checkReady();
@@ -265,15 +266,12 @@ public final class Txn implements AutoCloseable {
     return keyVal.key(scope);
   }
 
-  /**
-   * Renews a read-only transaction previously released by {@link #reset()}.
-   *
-   * <p>Renewal acquires a new reader lock, so it fails if, for example, the reader lock table is
-   * full ({@link Env.ReadersFullException}) or this thread's reader lock is now held by another
-   * read transaction ({@link BadReaderLockException}). LMDB's {@code mdb_txn_renew} leaves the
-   * handle reset when it fails, so this transaction also remains reset and may be renewed again or
-   * closed.
-   */
+  /// Renews a read-only transaction previously released by [#reset()].
+  ///
+  /// Renewal acquires a new reader lock, so it fails if, for example, the reader lock table is full
+  /// ([Env.ReadersFullException]) or this thread's reader lock is now held by another read
+  /// transaction ([BadReaderLockException]). LMDB's `mdb_txn_renew` leaves the handle reset when it
+  /// fails, so this transaction also remains reset and may be renewed again or closed.
   public void renew() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
@@ -286,21 +284,19 @@ public final class Txn implements AutoCloseable {
     state = READY;
   }
 
-  /**
-   * Aborts this read-only transaction and resets the transaction handle, so it can be reused upon
-   * calling {@link #renew()}.
-   *
-   * <p>Only a ready transaction can be reset. LMDB frees a committed or aborted transaction, and
-   * the next transaction may reuse its memory, so {@code mdb_txn_reset} on it would end that
-   * unrelated transaction.
-   *
-   * <p>A cursor opened in this transaction must be renewed with {@link Cursor#renew(Txn)} before
-   * any other use once the transaction is renewed. Until then its key and value are empty, and with
-   * checks on, moving it throws {@link Cursor.RenewRequiredException}.
-   *
-   * @throws ResetException if this transaction has already been reset
-   * @throws NotReadyException if this transaction has been committed, aborted or closed
-   */
+  /// Aborts this read-only transaction and resets the transaction handle, so it can be reused upon
+  /// calling [#renew()].
+  ///
+  /// Only a ready transaction can be reset. LMDB frees a committed or aborted transaction, and the
+  /// next transaction may reuse its memory, so `mdb_txn_reset` on it would end that unrelated
+  /// transaction.
+  ///
+  /// A cursor opened in this transaction must be renewed with [Cursor#renew(Txn)] before any other
+  /// use once the transaction is renewed. Until then its key and value are empty, and with checks
+  /// on, moving it throws [Cursor.RenewRequiredException].
+  ///
+  /// @throws ResetException if this transaction has already been reset
+  /// @throws NotReadyException if this transaction has been committed, aborted or closed
   public void reset() {
     if (SHOULD_CHECK) {
       env.checkNotClosed();
@@ -320,7 +316,7 @@ public final class Txn implements AutoCloseable {
     slotsFreed(opened);
   }
 
-  /** The value of the last {@link Dbi#get}, which {@link Dbi#get} returns. */
+  /// The value of the last [Dbi#get], which [Dbi#get] returns.
   MemorySegment val() {
     if (SHOULD_CHECK) {
       checkReady();
@@ -425,11 +421,9 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /**
-   * Return the state of the transaction.
-   *
-   * @return the state
-   */
+  /// Return the state of the transaction.
+  ///
+  /// @return the state
   State getState() {
     return state;
   }
@@ -468,7 +462,7 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /** Transaction must abort, has a child, or is invalid. */
+  /// Transaction must abort, has a child, or is invalid.
   public static final class BadException extends LmdbNativeException {
 
     static final int MDB_BAD_TXN = -30_782;
@@ -479,7 +473,7 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /** Invalid reuse of reader locktable slot. */
+  /// Invalid reuse of reader locktable slot.
   public static final class BadReaderLockException extends LmdbNativeException {
 
     static final int MDB_BAD_RSLOT = -30_783;
@@ -490,84 +484,84 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /** The proposed R-W transaction is incompatible with a R-O Env. */
+  /// The proposed R-W transaction is incompatible with a R-O Env.
   public static final class EnvIsReadOnlyException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public EnvIsReadOnlyException() {
       super("Read-write Txn incompatible with read-only Env");
     }
   }
 
-  /** The proposed transaction is incompatible with its parent transaction. */
+  /// The proposed transaction is incompatible with its parent transaction.
   public static final class IncompatibleParentException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public IncompatibleParentException() {
       super("Transaction incompatible with its parent transaction");
     }
   }
 
-  /** Transaction is not in a READY state. */
+  /// Transaction is not in a READY state.
   public static final class NotReadyException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public NotReadyException() {
       super("Transaction is not in ready state");
     }
   }
 
-  /** The current transaction has not been reset. */
+  /// The current transaction has not been reset.
   public static final class NotResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public NotResetException() {
       super("Transaction has not been reset");
     }
   }
 
-  /** The current transaction is not a read-only transaction. */
+  /// The current transaction is not a read-only transaction.
   public static final class ReadOnlyRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public ReadOnlyRequiredException() {
       super("Not a read-only transaction");
     }
   }
 
-  /** The current transaction is not a read-write transaction. */
+  /// The current transaction is not a read-write transaction.
   public static final class ReadWriteRequiredException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public ReadWriteRequiredException() {
       super("Not a read-write transaction");
     }
   }
 
-  /** The current transaction has already been reset. */
+  /// The current transaction has already been reset.
   public static final class ResetException extends LmdbException {
 
     private static final long serialVersionUID = 1L;
 
-    /** Creates a new instance. */
+    /// Creates a new instance.
     public ResetException() {
       super("Transaction has already been reset");
     }
   }
 
-  /** Transaction has too many dirty pages. */
+  /// Transaction has too many dirty pages.
   public static final class TxFullException extends LmdbNativeException {
 
     static final int MDB_TXN_FULL = -30_788;
@@ -578,7 +572,7 @@ public final class Txn implements AutoCloseable {
     }
   }
 
-  /** Transaction states. */
+  /// Transaction states.
   enum State {
     READY,
     DONE,

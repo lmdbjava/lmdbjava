@@ -67,7 +67,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | | New: `dbi.get(txn, key, into)` copies the value into your segment if it fits, and returns its size, or -1 if not found. Compare the size with `into.byteSize()` |
 | `cursor.key()`, `cursor.val()`, `kv.key()`, `kv.val()` | The same, returning read-only `MemorySegment`s |
 | `txn.key()`, `txn.val()` | Removed: use the segment `get` returns, or the cursor's `key()` and `val()` |
-| `Stat` and `EnvInfo` fields, such as `db.stat(txn).entries` | Records with the same names as methods, such as `db.stat(txn).entries()` |
+| `Stat`, `EnvInfo` and `Meta.Version` fields, such as `db.stat(txn).entries` and `Meta.version().major` | Records with the same names as methods, such as `db.stat(txn).entries()` and `Meta.version().major()` |
 | `Txn.EnvIsReadOnly`, `Txn.IncompatibleParent`, `Env.InvalidCopyDestination` | `Txn.EnvIsReadOnlyException`, `Txn.IncompatibleParentException`, `Env.InvalidCopyDestinationException` |
 | `dbi.reserve(...)`, `cursor.reserve(...)` returning a buffer to fill | The same, returning a writable `MemorySegment` |
 | `EntryConsumer<T>.accept(T key, T val)` | `EntryConsumer.accept(MemorySegment key, MemorySegment val)` |
@@ -108,6 +108,8 @@ key.set(BE_LONG, 0, id);
 For keys of several lengths, keep one buffer of `env.maxKeySize()` bytes and pass a slice: `db.get(txn, buffer.asSlice(0, length))`.
 
 `segment.asByteBuffer()` is big-endian, like any new `ByteBuffer`, and read-only for a segment LmdbJava returned.
+
+With `MDB_NOTLS`, a read-only transaction's keys and values belong to a shared arena that can be closed. The JDK refuses the native address of a `ByteBuffer` view over such a segment, so a library that reads a buffer through its address fails on these views, with `UnsupportedOperationException`. Examples are zero-allocation-hashing's `hashBytes(ByteBuffer)` and Kryo's unsafe input. Pass the `MemorySegment` to libraries that accept one, or copy the value first.
 
 ### Reading
 

@@ -29,7 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lmdbjava.Txn.NotReadyException;
 
-/** Tests a segment returned by a transaction cannot be read once the transaction ends. */
+/// Tests a segment returned by a transaction cannot be read once the transaction ends.
 final class SegmentLifetimeTest {
 
   private TempDir tempDir;

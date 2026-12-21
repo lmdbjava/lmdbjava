@@ -17,16 +17,14 @@ package org.lmdbjava;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Counts an {@link Env}'s live transactions so it is not closed beneath them.
- *
- * <p>Transactions are counted in a fixed number of stripes chosen by thread, so memory stays
- * bounded however many threads use the {@link Env}, including virtual threads. Each stripe is
- * padded to its own cache line, as threads on different stripes would otherwise contend. A
- * transaction releases the stripe it acquired, so it may be closed on any thread. Opening one
- * increments its stripe before reading {@code closing}, and {@link #close()} sets {@code closing}
- * before summing, so either the transaction sees {@code closing} or the sum sees the transaction.
- */
+/// Counts an [Env]'s live transactions so it is not closed beneath them.
+///
+/// Transactions are counted in a fixed number of stripes chosen by thread, so memory stays bounded
+/// however many threads use the [Env], including virtual threads. Each stripe is padded to its own
+/// cache line, as threads on different stripes would otherwise contend. A transaction releases the
+/// stripe it acquired, so it may be closed on any thread. Opening one increments its stripe before
+/// reading `closing`, and [#close()] sets `closing` before summing, so either the transaction sees
+/// `closing` or the sum sees the transaction.
 final class TxnCounter {
 
   private static final int MAX_STRIPES = 256;
@@ -46,7 +44,7 @@ final class TxnCounter {
     mask = count - 1;
   }
 
-  /** At least four stripes per processor, rounded up to a power of two and then bounded. */
+  /// At least four stripes per processor, rounded up to a power of two and then bounded.
   static int stripeCount(final int processors) {
     final int wanted = processors * 4;
     final int roundedUp = Integer.highestOneBit(wanted * 2 - 1);
@@ -91,10 +89,8 @@ final class TxnCounter {
     closed = true;
   }
 
-  // Java 19 replaced getId() with threadId(), so remove this once Java 19 is the minimum
-  @SuppressWarnings("deprecation")
   private int index() {
-    long id = Thread.currentThread().getId();
+    long id = Thread.currentThread().threadId();
     id = (id ^ (id >>> 30)) * 0xbf58476d1ce4e5b9L;
     id = (id ^ (id >>> 27)) * 0x94d049bb133111ebL;
     return (int) (id ^ (id >>> 31)) & mask;

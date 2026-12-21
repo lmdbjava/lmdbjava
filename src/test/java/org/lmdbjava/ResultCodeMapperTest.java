@@ -49,7 +49,7 @@ import org.lmdbjava.Txn.BadException;
 import org.lmdbjava.Txn.BadReaderLockException;
 import org.lmdbjava.Txn.TxFullException;
 
-/** Test {@link ResultCodeMapper} and {@link LmdbException}. */
+/// Test [ResultCodeMapper] and [LmdbException].
 public final class ResultCodeMapperTest {
 
   private static final Set<LmdbNativeException> EXCEPTIONS = new HashSet<>();
@@ -106,7 +106,7 @@ public final class ResultCodeMapperTest {
       checkRc(2);
       fail("Should have raised exception");
     } catch (final ConstantDerivedException ex) {
-      if (WindowsMessages.IS_WINDOWS && Meta.version().major > 0) {
+      if (WindowsMessages.IS_WINDOWS && Meta.version().major() > 0) {
         // FormatMessageW follows the user's language
         assertThat(ex.getMessage()).isNotBlank().doesNotContain("Windows error 2 ");
       } else {
