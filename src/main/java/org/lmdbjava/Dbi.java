@@ -44,7 +44,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
-import org.lmdbjava.DbiBuilder.ComparatorFactory;
 
 /** LMDB Database. */
 public final class Dbi {
