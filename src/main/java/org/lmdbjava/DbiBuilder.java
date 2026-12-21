@@ -32,7 +32,6 @@ public final class DbiBuilder<T> {
   private final Env<T> env;
   private final BufferProxy<T> proxy;
   private final boolean readOnly;
-  private byte[] name;
 
   DbiBuilder(final Env<T> env, final BufferProxy<T> proxy, final boolean readOnly) {
     this.env = Objects.requireNonNull(env);
@@ -72,8 +71,7 @@ public final class DbiBuilder<T> {
    */
   public Stage2<T> name(final byte[] name) {
     // Null name is allowed so no null check
-    this.name = name;
-    return new Stage2<>(this);
+    return new Stage2<>(this, name);
   }
 
   /**
@@ -100,12 +98,11 @@ public final class DbiBuilder<T> {
   public static final class Stage2<T> {
 
     private final DbiBuilder<T> dbiBuilder;
+    private final byte[] name;
 
-    private ComparatorFactory<T> comparatorFactory;
-    private ComparatorType comparatorType;
-
-    private Stage2(final DbiBuilder<T> dbiBuilder) {
+    private Stage2(final DbiBuilder<T> dbiBuilder, final byte[] name) {
       this.dbiBuilder = dbiBuilder;
+      this.name = name;
     }
 
     /**
@@ -128,8 +125,7 @@ public final class DbiBuilder<T> {
      * @return The next builder stage.
      */
     public Stage3<T> defaultComparator() {
-      this.comparatorType = ComparatorType.DEFAULT;
-      return new Stage3<>(this);
+      return new Stage3<>(this, ComparatorType.DEFAULT, null);
     }
 
     /**
@@ -148,8 +144,7 @@ public final class DbiBuilder<T> {
      * @return The next builder stage.
      */
     public Stage3<T> nativeComparator() {
-      this.comparatorType = ComparatorType.NATIVE;
-      return new Stage3<>(this);
+      return new Stage3<>(this, ComparatorType.NATIVE, null);
     }
 
     /**
@@ -172,9 +167,7 @@ public final class DbiBuilder<T> {
      * @return The next builder stage.
      */
     public Stage3<T> callbackComparator(final ComparatorFactory<T> comparatorFactory) {
-      this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
-      this.comparatorType = ComparatorType.CALLBACK;
-      return new Stage3<>(this);
+      return new Stage3<>(this, ComparatorType.CALLBACK, Objects.requireNonNull(comparatorFactory));
     }
 
     /**
@@ -199,9 +192,7 @@ public final class DbiBuilder<T> {
      * @return The next builder stage.
      */
     public Stage3<T> iteratorComparator(final ComparatorFactory<T> comparatorFactory) {
-      this.comparatorFactory = Objects.requireNonNull(comparatorFactory);
-      this.comparatorType = ComparatorType.ITERATOR;
-      return new Stage3<>(this);
+      return new Stage3<>(this, ComparatorType.ITERATOR, Objects.requireNonNull(comparatorFactory));
     }
   }
 
@@ -212,13 +203,22 @@ public final class DbiBuilder<T> {
    */
   public static final class Stage3<T> {
 
-    private final Stage2<T> stage2;
+    private final DbiBuilder<T> dbiBuilder;
+    private final byte[] name;
+    private final ComparatorType comparatorType;
+    private final ComparatorFactory<T> comparatorFactory;
     private final AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> flagSetBuilder =
         DbiFlagSetImpl.builder();
     private Txn<T> txn = null;
 
-    private Stage3(Stage2<T> stage2) {
-      this.stage2 = stage2;
+    private Stage3(
+        final Stage2<T> stage2,
+        final ComparatorType comparatorType,
+        final ComparatorFactory<T> comparatorFactory) {
+      this.dbiBuilder = stage2.dbiBuilder;
+      this.name = stage2.name;
+      this.comparatorType = comparatorType;
+      this.comparatorFactory = comparatorFactory;
     }
 
     /**
@@ -291,12 +291,11 @@ public final class DbiBuilder<T> {
      * @return A newly constructed and opened {@link Dbi}.
      */
     public Dbi<T> open() {
-      final DbiBuilder<T> dbiBuilder = stage2.dbiBuilder;
       if (txn != null) {
-        return openDbi(txn, dbiBuilder);
+        return openDbi(txn);
       } else {
-        try (final Txn<T> localTxn = getTxn(dbiBuilder)) {
-          final Dbi<T> dbi = openDbi(localTxn, dbiBuilder);
+        try (final Txn<T> localTxn = getTxn()) {
+          final Dbi<T> dbi = openDbi(localTxn);
           // even RO Txns require a commit to retain Dbi in Env
           localTxn.commit();
           return dbi;
@@ -304,12 +303,11 @@ public final class DbiBuilder<T> {
       }
     }
 
-    private Txn<T> getTxn(final DbiBuilder<T> dbiBuilder) {
+    private Txn<T> getTxn() {
       return dbiBuilder.readOnly ? dbiBuilder.env.txnRead() : dbiBuilder.env.txnWrite();
     }
 
-    private ComparatorFactory<T> getComparatorFactory(
-        final DbiBuilder<T> dbiBuilder, final ComparatorType comparatorType) {
+    private ComparatorFactory<T> getComparatorFactory() {
       switch (comparatorType) {
         case DEFAULT:
           return defaultComparatorFactory(dbiBuilder.proxy);
@@ -317,7 +315,7 @@ public final class DbiBuilder<T> {
         case ITERATOR:
           return flags ->
               Objects.requireNonNull(
-                  stage2.comparatorFactory.create(flags), "comparatorFactory returned null");
+                  comparatorFactory.create(flags), "comparatorFactory returned null");
         case NATIVE:
           return null;
         default:
@@ -325,13 +323,12 @@ public final class DbiBuilder<T> {
       }
     }
 
-    private Dbi<T> openDbi(final Txn<T> txn, final DbiBuilder<T> dbiBuilder) {
-      final ComparatorType comparatorType = stage2.comparatorType;
+    private Dbi<T> openDbi(final Txn<T> txn) {
       return new Dbi<>(
           dbiBuilder.env,
           txn,
-          dbiBuilder.name,
-          getComparatorFactory(dbiBuilder, comparatorType),
+          name,
+          getComparatorFactory(),
           comparatorType == ComparatorType.CALLBACK,
           dbiBuilder.proxy,
           flagSetBuilder.build());

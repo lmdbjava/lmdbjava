@@ -150,6 +150,44 @@ class DbiBuilderTest {
   }
 
   @Test
+  public void heldStageKeepsItsName() {
+    final DbiBuilder<ByteBuffer> builder = env.dbiBuilder();
+    final DbiBuilder.Stage3<ByteBuffer> one =
+        builder.name("one").defaultComparator().flags(DbiFlags.MDB_CREATE);
+    final DbiBuilder.Stage3<ByteBuffer> two =
+        builder.name("two").defaultComparator().flags(DbiFlags.MDB_CREATE);
+    assertThat(one.open().nameAsString()).isEqualTo("one");
+    assertThat(two.open().nameAsString()).isEqualTo("two");
+  }
+
+  @Test
+  public void heldStageKeepsItsComparator() {
+    final DbiBuilder.Stage2<ByteBuffer> stage2 = env.dbiBuilder().name("foo");
+    final DbiBuilder.Stage3<ByteBuffer> lmdbOrder = stage2.defaultComparator();
+    final Comparator<ByteBuffer> reverse = ByteBufferProxy.PROXY_OPTIMAL.getComparator().reversed();
+    stage2.callbackComparator(ignored -> reverse);
+    final Dbi<ByteBuffer> dbi = lmdbOrder.flags(DbiFlags.MDB_CREATE).open();
+
+    TestUtils.doWithWriteTxn(
+        env,
+        txn -> {
+          dbi.put(txn, bb("a"), bb("val_1"));
+          dbi.put(txn, bb("b"), bb("val_2"));
+          txn.commit();
+        });
+
+    final List<String> keys = new ArrayList<>();
+    TestUtils.doWithReadTxn(
+        env,
+        txn -> {
+          try (CursorIterable<ByteBuffer> cursorIterable = dbi.iterate(txn)) {
+            cursorIterable.iterator().forEachRemaining(keyVal -> keys.add(getString(keyVal.key())));
+          }
+        });
+    assertThat(keys).containsExactly("a", "b");
+  }
+
+  @Test
   public void flags() {
     final Dbi<ByteBuffer> dbi =
         env.dbiBuilder()
