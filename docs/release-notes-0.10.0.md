@@ -29,7 +29,7 @@ LMDB has always required every transaction to be closed before its environment. 
 
 ## Accessor names
 
-Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()`, `MaskedFlag.getMask()` and `LmdbNativeException.getResultCode()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()`, `mask()` and `resultCode()`. `GetOp.getCode()` and `SeekOp.getCode()` are deprecated without a replacement, as LMDB's codes are internal. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference.
+Accessors drop `get`, as records do. `Env.getMaxKeySize()`, `Env.getDbiNames()`, `Dbi.getName()`, `Txn.getId()`, `Txn.getParent()`, `KeyRange.getStart()`, `KeyRange.getStop()`, `MaskedFlag.getMask()` and `LmdbNativeException.getResultCode()` are deprecated in favour of `maxKeySize()`, `dbiNames()`, `name()`, `id()`, `parent()`, `start()`, `stop()`, `mask()` and `resultCode()`. `GetOp.getCode()` and `SeekOp.getCode()` are deprecated without a replacement, as LMDB's codes are internal. Boolean queries keep `isX`. The static `MaskedFlag.mask(...)` helper is now `MaskedFlag.combine(...)`, so `mask` names only the per-flag accessor and `MaskedFlag::mask` works as a method reference. Its `Stream` and `boolean` overloads have been removed: pass the flags, or a `Collection` of them, to `combine(...)` instead.
 
 ## Opening a `Dbi`
 
@@ -51,7 +51,7 @@ final Dbi<ByteBuffer> db = env.dbiBuilder()
     .open();
 ```
 
-Use `unnamed()` instead of `name` for the unnamed database. To open a `Dbi` within an existing transaction, call `setTxn(txn)` before `open()`, then commit that transaction as before.
+Use `unnamed()` instead of `name` for the unnamed database. To open a `Dbi` within an existing transaction, call `txn(txn)` before `open()`, then commit that transaction as before.
 
 The builder requires a choice of comparator. Use `defaultComparator()` unless you previously supplied your own comparator, in which case see [Comparators](#comparators) below.
 
@@ -59,7 +59,7 @@ The builder requires a choice of comparator. Use `defaultComparator()` unless yo
 
 Methods taking flags as varargs, such as `Dbi.put(Txn, T, T, PutFlags...)`, are deprecated in favour of overloads taking a flag set (`EnvFlagSet`, `DbiFlagSet`, `TxnFlagSet`, `PutFlagSet` or `CopyFlagSet`). A flag set computes the mask LMDB needs once, rather than on every call.
 
-Each flag enum is itself a flag set, so code passing no flags or a single flag needs no change. For several flags, create a flag set and ideally hold it in a `static final` field for reuse. Each flag set type also has a builder.
+Each flag enum is itself a flag set, so code passing no flags or a single flag needs no change. For several flags, create a flag set with `of(...)` and ideally hold it in a `static final` field for reuse.
 
 ```java
 private static final PutFlagSet APPEND_NEW_DUP = PutFlagSet.of(MDB_APPENDDUP, MDB_NODUPDATA);
@@ -113,6 +113,10 @@ If you called `openDbi` with `nativeCb` set to `true` but no comparator, LMDB st
 The public static comparison helpers have been renamed. `ByteArrayProxy.compareArrays`, `ByteBufferProxy.AbstractByteBufferProxy.compareBuff` and `DirectBufferProxy.compareBuff` are now `compareLexicographically`, and each proxy also has a `compareAsIntegerKeys` for `MDB_INTEGERKEY` databases. `ByteArrayProxy.compareArraysSigned` has been removed.
 
 Custom `BufferProxy` implementations must implement `getComparator(DbiFlagSet)`, which replaces `getSignedComparator()` and `getUnsignedComparator()`. They must also implement `containsPrefix` and `prefixSuccessor`, which support the new prefix key ranges. `MaskedFlag.isPropagatedToLmdb()` has also been removed.
+
+## Closing cursors
+
+A read-only `Cursor` must now be closed before its `Txn` commits or aborts, as LMDB 1.x reads the freed transaction if it is closed afterwards (ITS#10791). `Cursor.close()` then throws `LmdbException`, with LMDB 0.9 too, so code behaves the same on both. Closing it while the transaction is reset is still allowed.
 
 ## New capabilities
 
@@ -174,7 +178,7 @@ Or set the `lmdbjava.native.lib` system property to the path of an LMDB 1.x libr
 
 LMDB 1.x behaves differently in two ways that can affect existing code:
 
-* It cannot drop the unnamed database while a named database is open, and `Dbi.drop()` then throws an `LmdbNativeException`
+* It cannot drop the unnamed database while a named database is open, and `Dbi.drop` then throws an `LmdbNativeException`
 * It reports a larger maximum key size, which depends on the page size
 
 #### Migrating data

@@ -1,6 +1,6 @@
 This is the log of changes made in each release of LMDBJava.
 
-### 0.10.0 (Currently unreleased)
+### 0.10.0 (21 Dec 2026)
 * Read the [Release Notes 0.10.0](release-notes-0.10.0.md) before upgrading
 * Compare keys unsigned by default and remove `DbiFlags.MDB_UNSIGNEDKEY` ([#249](https://github.com/lmdbjava/lmdbjava/issues/249))
 * Add support for running on LMDB 1.x, selected as shown in the [README](../README.md#versions) ([#295](https://github.com/lmdbjava/lmdbjava/issues/295))
@@ -12,6 +12,7 @@ This is the log of changes made in each release of LMDBJava.
 * Add `Dbi.stream()` ([#304](https://github.com/lmdbjava/lmdbjava/pull/304))
 * Add a `KeyRange` builder ([#305](https://github.com/lmdbjava/lmdbjava/pull/305))
 * Add prefix key ranges with `KeyRange.prefix()` ([#307](https://github.com/lmdbjava/lmdbjava/pull/307))
+* Give builders and accessors plain names, and deprecate the 0.9 names and bounded `KeyRange` factories ([#332](https://github.com/lmdbjava/lmdbjava/issues/332), [#333](https://github.com/lmdbjava/lmdbjava/issues/333))
 * Improve `CursorIterable` performance by about 25% ([#270](https://github.com/lmdbjava/lmdbjava/pull/270))
 * Improve performance by reusing native memory in `Txn` and `Cursor` ([020bc96](https://github.com/lmdbjava/lmdbjava/commit/020bc969753a7f103612b0b66fed9efc583dae84))
 * Improve `CursorIterable` performance by letting `next()` inline ([#310](https://github.com/lmdbjava/lmdbjava/pull/310))
@@ -20,6 +21,9 @@ This is the log of changes made in each release of LMDBJava.
 * Improve `Dbi.openCursor()` performance by avoiding a heap copy ([#315](https://github.com/lmdbjava/lmdbjava/pull/315))
 * Improve `KeyRange` positioning past many duplicates of the start key ([#320](https://github.com/lmdbjava/lmdbjava/pull/320))
 * Improve long read-only prefix `KeyRange` scans ([#323](https://github.com/lmdbjava/lmdbjava/pull/323))
+* Improve long `KeyRange` scans with the `Unsafe` proxy ([#343](https://github.com/lmdbjava/lmdbjava/pull/343))
+* Improve `ByteBuffer` prefix and key comparisons ([#344](https://github.com/lmdbjava/lmdbjava/pull/344))
+* Pass paths to LMDB in the encoding Java uses for file names ([292e6a2](https://github.com/lmdbjava/lmdbjava/commit/292e6a2329bd89a40d22fb1c35161e90acbb1665))
 * Fix JVM crash closing an `Env` with open transactions, which is now refused ([#279](https://github.com/lmdbjava/lmdbjava/issues/279))
 * Fix JVM crash or wrong writes using a `Txn` with another `Env` or `Dbi` ([ca65e02](https://github.com/lmdbjava/lmdbjava/commit/ca65e02f9270c330240b8da3551501ac22c4af01))
 * Fix JVM crash in `Cursor.seek()` with `MDB_GET_BOTH` or `MDB_GET_BOTH_RANGE` ([415e455](https://github.com/lmdbjava/lmdbjava/commit/415e455ef83cf58331c0aa020f80e8d361f29248))
