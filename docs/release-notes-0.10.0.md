@@ -178,7 +178,7 @@ Or set the `lmdbjava.native.lib` system property to the path of an LMDB 1.x libr
 
 LMDB 1.x behaves differently in two ways that can affect existing code:
 
-* It cannot drop the unnamed database while a named database is open, and `Dbi.drop()` then throws an `LmdbNativeException`
+* It cannot drop the unnamed database while a named database is open, and `Dbi.drop` then throws an `LmdbNativeException`
 * It reports a larger maximum key size, which depends on the page size
 
 #### Migrating data
