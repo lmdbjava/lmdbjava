@@ -84,6 +84,11 @@ public final class DbiBuilder<T> {
    * database name being the key. Use of the unnamed database is intended for simple applications
    * with only one database.
    *
+   * <p>LMDB resets the unnamed database's comparator whenever it is opened. If it was opened with
+   * {@link Stage2#callbackComparator(ComparatorFactory)}, reopening it without one makes every
+   * later write use LMDB's order, including writes through the first {@link Dbi}, so reopen it with
+   * the same comparator.
+   *
    * @return The next builder stage.
    */
   public Stage2<T> unnamed() {
