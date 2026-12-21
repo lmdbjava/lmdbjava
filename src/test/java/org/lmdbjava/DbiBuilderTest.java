@@ -152,6 +152,44 @@ class DbiBuilderTest {
   }
 
   @Test
+  public void heldStageKeepsItsName() {
+    final DbiBuilder builder = env.dbiBuilder();
+    final DbiBuilder.Stage3 one =
+        builder.name("one").defaultComparator().flags(DbiFlags.MDB_CREATE);
+    final DbiBuilder.Stage3 two =
+        builder.name("two").defaultComparator().flags(DbiFlags.MDB_CREATE);
+    assertThat(one.open().nameAsString()).isEqualTo("one");
+    assertThat(two.open().nameAsString()).isEqualTo("two");
+  }
+
+  @Test
+  public void heldStageKeepsItsComparator() {
+    final DbiBuilder.Stage2 stage2 = env.dbiBuilder().name("foo");
+    final DbiBuilder.Stage3 lmdbOrder = stage2.defaultComparator();
+    final Comparator<MemorySegment> reverse = KeyComparators.lexicographic().reversed();
+    stage2.callbackComparator(ignored -> reverse);
+    final Dbi dbi = lmdbOrder.flags(DbiFlags.MDB_CREATE).open();
+
+    TestUtils.doWithWriteTxn(
+        env,
+        txn -> {
+          dbi.put(txn, bb("a"), bb("val_1"));
+          dbi.put(txn, bb("b"), bb("val_2"));
+          txn.commit();
+        });
+
+    final List<String> keys = new ArrayList<>();
+    TestUtils.doWithReadTxn(
+        env,
+        txn -> {
+          try (CursorIterable cursorIterable = dbi.iterate(txn)) {
+            cursorIterable.iterator().forEachRemaining(keyVal -> keys.add(getString(keyVal.key())));
+          }
+        });
+    assertThat(keys).containsExactly("a", "b");
+  }
+
+  @Test
   public void flags() {
     final Dbi dbi =
         env.dbiBuilder()
