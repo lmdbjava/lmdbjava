@@ -72,9 +72,4 @@ public enum PutFlags implements MaskedFlag, PutFlagSet {
   public boolean isEmpty() {
     return false;
   }
-
-  @Override
-  public String toString() {
-    return FlagSet.asString(this);
-  }
 }

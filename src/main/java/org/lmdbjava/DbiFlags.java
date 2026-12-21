@@ -113,9 +113,4 @@ public enum DbiFlags implements MaskedFlag, DbiFlagSet {
   public boolean isEmpty() {
     return false;
   }
-
-  @Override
-  public String toString() {
-    return FlagSet.asString(this);
-  }
 }

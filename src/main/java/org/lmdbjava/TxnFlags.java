@@ -54,9 +54,4 @@ public enum TxnFlags implements MaskedFlag, TxnFlagSet {
   public boolean isEmpty() {
     return false;
   }
-
-  @Override
-  public String toString() {
-    return FlagSet.asString(this);
-  }
 }

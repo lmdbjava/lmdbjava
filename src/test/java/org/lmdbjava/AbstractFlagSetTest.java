@@ -145,7 +145,7 @@ public abstract class AbstractFlagSetTest<
     assertThat(flag2 == flag).isTrue();
     assertThat(flag.mask()).isEqualTo(MaskedFlag.combine(flag));
     assertThat(flag.isEmpty()).isFalse();
-    assertThat(flag.toString()).isNotNull();
+    assertThat(flag.toString()).isEqualTo(flag.name());
     assertThat(flag.isSet(flag)).isTrue();
     assertThat(flag.isSet(flag2)).isTrue();
     assertThat(flag.isSet(null)).isFalse();
