@@ -353,6 +353,18 @@ public final class DbiTest {
   }
 
   @Test
+  void hasNameForNamedDatabase() {
+    final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
+    assertThat(db.hasName()).isTrue();
+  }
+
+  @Test
+  void hasNameForUnnamedDatabase() {
+    final Dbi db = env.dbiBuilder().unnamed().defaultComparator().open();
+    assertThat(db.hasName()).isFalse();
+  }
+
+  @Test
   void getNamesWhenDbisPresent() {
     final byte[] dbHello = new byte[] {'h', 'e', 'l', 'l', 'o'};
     final byte[] dbWorld = new byte[] {'w', 'o', 'r', 'l', 'd'};
