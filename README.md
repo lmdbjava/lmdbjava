@@ -43,30 +43,24 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 
 ### Documentation
 
-* [Documentation](docs/README.md)
-* [Tutorial](https://github.com/lmdbjava/lmdbjava/tree/master/src/test/java/org/lmdbjava/TutorialTest.java)
-* [JavaDocs](http://www.javadoc.io/doc/org.lmdbjava/lmdbjava)
+* Documentation [1.0.0](docs/README.md) [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/docs/README.md)
+* Tutorial [1.0.0](src/test/java/org/lmdbjava/TutorialTest.java) [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/src/test/java/org/lmdbjava/TutorialTest.java)
+* Release Notes [1.0.0](docs/migrating-to-1.0.md) [0.10.0](docs/release-notes-0.10.0.md)
+* JavaDocs [0.10.0](https://javadoc.io/doc/org.lmdbjava/lmdbjava/0.10.0)
 * [Change Log](docs/changelog.md)
 
 ### Versions
 
-Each LmdbJava release embeds the LMDB version shown below. Where the table shows support
-for the other LMDB version, select it with a release of
-[`org.lmdbjava:native`](https://central.sonatype.com/artifact/org.lmdbjava/native/versions)
-for that version, or by setting the `lmdbjava.library.path` system property
-(`lmdbjava.native.lib` in 0.10.0) to an LMDB library. LMDB 1.x uses a [new file format](http://www.lmdb.tech/doc/upgrading.html) and
-cannot open LMDB 0.9 databases, so migrate them first with LMDB's own
-[command line tools](https://github.com/lmdbjava/native#command-line-tools).
-
-| LmdbJava | Embedded LMDB | Runs on LMDB 0.9 | Runs on LMDB 1.x | Minimum Java |
-|----------|---------------|------------------|------------------|--------------|
-| 0.10.0   | 0.9.38        | Yes              | Yes              | 8            |
-| 0.9.4    | 0.9.38        | Yes              | No               | 8            |
-| 0.9.3    | 0.9.33        | Yes              | No               | 8            |
-| 0.9.2    | 0.9.33        | Yes              | No               | 8            |
-| 0.9.1    | 0.9.31        | Yes              | No               | 8            |
-| 0.9.0    | 0.9.29        | Yes              | No               | 8            |
-| 0.8.3    | 0.9.29        | Yes              | No               | 8            |
+| LmdbJava           | Embedded LMDB | Runs on LMDB 0.9 | Runs on LMDB 1.x | Minimum Java |
+|--------------------|---------------|------------------|------------------|--------------|
+| 1.0.0 (unreleased) | 1.0.4         | Yes              | Yes              | 25           |
+| 0.10.0             | 0.9.38        | Yes              | Yes              | 8            |
+| 0.9.4              | 0.9.38        | Yes              | No               | 8            |
+| 0.9.3              | 0.9.33        | Yes              | No               | 8            |
+| 0.9.2              | 0.9.33        | Yes              | No               | 8            |
+| 0.9.1              | 0.9.31        | Yes              | No               | 8            |
+| 0.9.0              | 0.9.29        | Yes              | No               | 8            |
+| 0.8.3              | 0.9.29        | Yes              | No               | 8            |
 
 ### Support
 
