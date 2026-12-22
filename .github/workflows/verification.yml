@@ -1,0 +1,72 @@
+name: Verification
+
+on:
+  schedule:
+    - cron: '17 15 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: First model seed (defaults to the run id)
+        required: false
+      runs:
+        description: Model seeds per database config
+        required: false
+        default: '2000'
+      verifier-seconds:
+        description: Seconds to run the Verifier
+        required: false
+        default: '600'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verification on LMDB ${{ matrix.lmdb }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lmdb: '1.x'
+            kind: test
+            native: ''
+          - lmdb: '0.9'
+            kind: lmdb09
+            native: '-Dlmdbjava-native.version=0.9.38-2'
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java and Maven
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - name: Restore Maven repository
+        uses: ./.github/actions/maven-cache-restore
+        with:
+          kind: ${{ matrix.kind }}
+
+      - name: Model and Verifier tests
+        shell: bash
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+          RUNS: ${{ inputs.runs || '2000' }}
+          SECONDS_TO_VERIFY: ${{ inputs.verifier-seconds || '600' }}
+        run: |
+          echo "First model seed: $SEED, seeds per config: $RUNS"
+          mvn -B -C -gs .github/maven-settings.xml test ${{ matrix.native }} \
+            -Dtest='DbiModelTest,VerifierTest' -Dsurefire.failIfNoSpecifiedTests=false \
+            -DmodelSeed="$SEED" -DmodelRuns="$RUNS" -DverificationSeconds="$SECONDS_TO_VERIFY"
+
+      - name: Upload Surefire reports on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: surefire-verification-lmdb-${{ matrix.lmdb }}
+          path: target/surefire-reports
