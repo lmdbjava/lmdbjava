@@ -245,17 +245,6 @@ final class CursorIterablePrefixTest {
                 .open());
   }
 
-  // A database keeps the flags it was created with, so it can be reopened without them.
-  @Test
-  void rejectedForReverseKeyDatabaseReopenedWithoutFlags() {
-    final Path dir = tempDir.createTempDir();
-    try (Env env = Env.builder().mapSize(1, ByteUnit.MEBIBYTES).maxDbs(1).open(dir)) {
-      env.dbiBuilder().name("db").defaultComparator().flags(MDB_CREATE, MDB_REVERSEKEY).open();
-    }
-    assertPrefixRejected(
-        dir, env -> env.dbiBuilder().name("db").defaultComparator().flags().open());
-  }
-
   // An iterator comparator only affects range checks in Java; LMDB still orders keys bytewise.
   @Test
   void allowedWithIteratorComparator() {

@@ -20,6 +20,7 @@ public sealed class LmdbException extends RuntimeException
     permits Cursor.ClosedException,
         Cursor.RenewRequiredException,
         Dbi.ComparatorException,
+        Dbi.FlagMismatchException,
         Env.AlreadyClosedException,
         Env.AlreadyOpenException,
         Env.EnvInUseException,
