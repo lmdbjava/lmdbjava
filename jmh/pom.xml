@@ -39,7 +39,7 @@
       <artifactId>lmdbjava</artifactId>
       <version>ffm-poc</version>
       <scope>system</scope>
-      <systemPath>${project.basedir}/../target/lmdbjava-0.10.0-SNAPSHOT.jar</systemPath>
+      <systemPath>${project.basedir}/../target/lmdbjava-1.0.0-SNAPSHOT.jar</systemPath>
     </dependency>
   </dependencies>
   <build>
