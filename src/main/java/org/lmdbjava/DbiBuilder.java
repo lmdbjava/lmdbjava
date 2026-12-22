@@ -198,8 +198,12 @@ public final class DbiBuilder {
 
     /// Sets the flags used to open the database, replacing any set before.
     ///
-    /// An existing database keeps the flags it was created with, so these flags only take effect
-    /// when the database is created.
+    /// Note, an existing named database keeps the flags it was created with, so these flags only
+    /// take effect when the database is created.
+    ///
+    /// If the database is unnamed, these flags will be **added** to any existing flags on the
+    /// database as long as these flags are a superset of the existing flags and the database is
+    /// empty, else an [IllegalStateException] is thrown on [#open()].
     ///
     /// @param dbiFlags the flags to open the database with. A null array clears them, and null
     ///   items are ignored.
@@ -215,8 +219,12 @@ public final class DbiBuilder {
     /// Sets the flags used to open the database, replacing any set before. Flags chosen
     /// conditionally can be collected and passed as [DbiFlagSet#of(java.util.Collection)].
     ///
-    /// An existing database keeps the flags it was created with, so these flags only take effect
-    /// when the database is created.
+    /// Note, an existing named database keeps the flags it was created with, so these flags only
+    /// take effect when the database is created.
+    ///
+    /// If the database is unnamed, these flags will be **added** to any existing flags on the
+    /// database as long as these flags are a superset of the existing flags and the database is
+    /// empty, else an [IllegalStateException] is thrown on [#open()].
     ///
     /// @param dbiFlagSet the flags to open the database with. A null value clears them.
     /// @return this builder instance.
@@ -250,6 +258,8 @@ public final class DbiBuilder {
     ///
     /// If a [Txn] was supplied to the builder, it is the callers responsibility to commit and close
     /// the txn upon return from this method, else the created DB won't be retained.
+    ///
+    /// @throws IllegalStateException If the DB already exists and the flags are different.
     ///
     /// @return A newly constructed and opened [Dbi].
     public Dbi open() {

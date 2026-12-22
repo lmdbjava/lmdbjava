@@ -91,6 +91,10 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     return flags().iterator();
   }
 
+  default boolean containsAll(final FlagSet<T> other) {
+    return other == null || flags().containsAll(other.flags());
+  }
+
   /// Convert this [FlagSet] to a string for use in toString methods.
   ///
   /// @param flagSet The [FlagSet] to convert to a string.
@@ -106,7 +110,24 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
     return "FlagSet{" + "flags=[" + flagsStr + "], mask=" + flagSet.mask() + '}';
   }
 
-  /// Compares a [FlagSet] to another object
+  /// Convert this [FlagSet] to a string for use in toString methods.
+  ///
+  /// @param flagSet The [FlagSet] to convert to a string.
+  /// @param <T> The type of the flags in the [FlagSet].
+  /// @return The [String] representation of the flagSet.
+  static <T extends MaskedFlag> String asSimpleString(final FlagSet<T> flagSet) {
+    Objects.requireNonNull(flagSet);
+    final String flagsStr =
+        flagSet.flags().stream()
+            .sorted(Comparator.comparingInt(MaskedFlag::mask))
+            .map(MaskedFlag::name)
+            .collect(Collectors.joining(", "));
+    return "[" + flagsStr + "]";
+  }
+
+  /// Compares a [FlagSet] to another object. This method is here because a [FlagSet] is
+  /// interchangeable with one of the enums it contains, i.e. a single enum value is 'equal' to a
+  /// [FlagSet] containing that enum.
   ///
   /// @param flagSet The [FlagSet] to compare.
   /// @param other THe object to compare against the [FlagSet].

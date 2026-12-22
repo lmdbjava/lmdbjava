@@ -16,6 +16,7 @@
 package org.lmdbjava;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 
 /// An immutable set of flags for use when opening a [Dbi].
@@ -51,5 +52,41 @@ public interface DbiFlagSet extends FlagSet<DbiFlags> {
   /// @return An immutable [DbiFlagSet] containing dbiFlags.
   static DbiFlagSet of(final Collection<DbiFlags> dbiFlags) {
     return DbiFlagSetImpl.builder().setFlags(dbiFlags).build();
+  }
+
+  /// Creates an immutable [DbiFlagSet] containing the flags set in dbiFlags.
+  ///
+  /// @param dbiFlags The flags to include in the [DbiFlagSet].
+  /// @return An immutable [DbiFlagSet] containing dbiFlags.
+  static DbiFlagSet of(final int dbiFlags) {
+    final AbstractFlagSet.Builder<DbiFlags, DbiFlagSet> builder = DbiFlagSetImpl.builder();
+    for (DbiFlags flag : DbiFlags.values()) {
+      if (MaskedFlag.isSet(dbiFlags, flag)) {
+        builder.addFlag(flag);
+      }
+    }
+    return builder.build();
+  }
+
+  /// Creates a [DbiFlagSet] containing only [DbiFlags] which are not persistent.
+  static DbiFlagSet nonPersistent(final DbiFlagSet dbiFlagSet) {
+    if (dbiFlagSet == null || dbiFlagSet.isEmpty()) {
+      return dbiFlagSet;
+    } else {
+      final List<DbiFlags> flags =
+          dbiFlagSet.flags().stream().filter(flag -> !flag.isPersistent()).toList();
+      return DbiFlagSet.of(flags);
+    }
+  }
+
+  /// Creates a [DbiFlagSet] containing only [DbiFlags] which are persistent.
+  static DbiFlagSet persistent(final DbiFlagSet dbiFlagSet) {
+    if (dbiFlagSet == null || dbiFlagSet.isEmpty()) {
+      return dbiFlagSet;
+    } else {
+      final List<DbiFlags> flags =
+          dbiFlagSet.flags().stream().filter(DbiFlags::isPersistent).toList();
+      return DbiFlagSet.of(flags);
+    }
   }
 }
