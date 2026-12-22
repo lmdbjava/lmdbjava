@@ -104,10 +104,12 @@ public final class Dbi {
     }
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
-    final DbiFlagSet storedFlags = storedFlags(txn);
+    DbiFlagSet storedFlags = storedFlags(txn);
 
     if (isUnnamed) {
       checkUnnamedDbFlags(txn, dbiFlagSet, storedFlags);
+      // Re-read the persisted flags, as if we get here, we have re-opened with the correct flags
+      storedFlags = storedFlags(txn);
     }
     // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
     // keys are in its order and ranges must be checked in it too

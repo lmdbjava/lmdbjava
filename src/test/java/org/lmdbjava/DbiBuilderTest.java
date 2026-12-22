@@ -18,8 +18,11 @@ package org.lmdbjava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
+import static org.lmdbjava.KeyRange.closed;
 import static org.lmdbjava.TestUtils.bb;
+import static org.lmdbjava.TestUtils.bbNative;
 import static org.lmdbjava.TestUtils.getInt;
+import static org.lmdbjava.TestUtils.getNativeInt;
 import static org.lmdbjava.TestUtils.getString;
 
 import java.lang.foreign.MemorySegment;
@@ -30,6 +33,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +117,47 @@ class DbiBuilderTest {
           .containsExactlyInAnyOrder(
               DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED, DbiFlags.MDB_INTEGERKEY);
     }
+  }
+
+  @Test
+  public void unnamedAddedIntegerKeyFlagUsesIntegerComparator() {
+    final Dbi dbi =
+        env.dbiBuilder()
+            .unnamed()
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
+            .open();
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, bbNative(1), bb(1));
+      dbi.put(txn, bbNative(256), bb(256));
+      txn.commit();
+    }
+
+    final List<Integer> keys = new ArrayList<>();
+    try (Txn txn = env.txnRead();
+        CursorIterable iterable = dbi.iterate(txn, closed(bbNative(1), bbNative(256)))) {
+      for (CursorIterable.KeyVal entry : iterable) {
+        keys.add(getNativeInt(entry.key()));
+      }
+    }
+    assertThat(keys).containsExactly(1, 256);
+  }
+
+  @Test
+  public void unnamedAddedFlagsArePassedToComparatorFactory() {
+    final AtomicReference<DbiFlagSet> flagsSeen = new AtomicReference<>();
+    env.dbiBuilder()
+        .unnamed()
+        .callbackComparator(
+            flags -> {
+              flagsSeen.set(flags);
+              return KeyComparators.forFlags(flags);
+            })
+        .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
+        .open();
+
+    assertThat(flagsSeen.get()).containsExactly(DbiFlags.MDB_INTEGERKEY);
   }
 
   @Test
