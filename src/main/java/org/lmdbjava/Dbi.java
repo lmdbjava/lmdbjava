@@ -25,7 +25,6 @@ import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
 import static org.lmdbjava.KeyRange.all;
 import static org.lmdbjava.Library.LIB;
-import static org.lmdbjava.MaskedFlag.isSet;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
 import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
@@ -37,10 +36,8 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.Charset;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -89,44 +86,88 @@ public final class Dbi {
     }
     this.env = env;
     this.name = name == null ? null : Arrays.copyOf(name, name.length);
+    // The flags set on the DbiBuilder, which may be different from the flags stored in the database
+    // and thus ignored by LMDB when opening an existing database
     this.dbiFlagSet = dbiFlagSet;
-    try (Arena arena = Arena.ofConfined()) {
-      final MemorySegment nativeName =
-          name == null ? MemorySegment.NULL : nulTerminated(arena, name);
-      final MemorySegment dbiPtr = arena.allocate(JAVA_INT);
-      checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, this.dbiFlagSet.mask(), dbiPtr));
-      ptr = dbiPtr.get(JAVA_INT, 0);
-    }
-    if (name != null && !env.isSlotOpen(ptr)) {
+    final boolean isUnnamed = name == null;
+
+    // The set of flags to use when opening the database
+    // When opening a pre-existing un-named DB, the flags in the mdb_open call will be ADDED
+    // to those already persisted in the database. Thus, we strip all persistent flags to see
+    // what flags are already persisted. An existing named DB will ignore the open flags
+    // and rely only on its persistent flags so we don't have to worry about them.
+    final DbiFlagSet openFlags = isUnnamed ? DbiFlagSet.nonPersistent(dbiFlagSet) : dbiFlagSet;
+
+    ptr = openDbi(txn, name, openFlags);
+    if (!isUnnamed && !env.isSlotOpen(ptr)) {
       txn.slotOpened(ptr);
     }
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
-    final List<DbiFlags> storedFlags = storedFlags(txn);
+    final DbiFlagSet storedFlags = storedFlags(txn);
+
+    if (isUnnamed) {
+      checkUnnamedDbFlags(txn, dbiFlagSet, storedFlags);
+    }
     // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
     // keys are in its order and ranges must be checked in it too
     final Comparator<MemorySegment> inherited = nativeCb ? null : env.callbackOrder(ptr);
-    if (inherited != null && name == null) {
+    if (inherited != null && isUnnamed) {
       // Opening the unnamed DB resets its comparator, so restore the callback LMDB had
       checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, env.callbackUpcall(ptr)));
     }
     if (inherited != null) {
       this.comparator = inherited;
     } else {
-      this.comparator =
-          comparatorFactory == null ? null : comparatorFactory.create(DbiFlagSet.of(storedFlags));
+      this.comparator = comparatorFactory == null ? null : comparatorFactory.create(storedFlags);
     }
     this.defaultKeyOrder =
         !nativeCb
             && inherited == null
-            && !storedFlags.contains(DbiFlags.MDB_REVERSEKEY)
-            && !storedFlags.contains(DbiFlags.MDB_INTEGERKEY);
+            && !storedFlags.isSet(DbiFlags.MDB_REVERSEKEY)
+            && !storedFlags.isSet(DbiFlags.MDB_INTEGERKEY);
     if (nativeCb) {
       // LMDB will call back to this comparator for insertion/iteration order
       final MemorySegment callback = Library.upcall(CALLBACK.bindTo(this), Arena.ofAuto());
       checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, callback));
       env.keepComparator(ptr, callback, comparator);
     }
+  }
+
+  private void checkUnnamedDbFlags(Txn txn, DbiFlagSet dbiFlagSet, DbiFlagSet storedFlags) {
+    final DbiFlagSet persistentOpenFlags = DbiFlagSet.persistent(dbiFlagSet);
+    if (!FlagSet.equals(persistentOpenFlags, storedFlags)) {
+      // Trying to open the un-named DB with different flags than it was created with
+      final boolean empty = stat(txn).entries() == 0;
+      // LMDB will add to any existing flags, so we can only open if our flags are a superset
+      if (!empty) {
+        throw new IllegalStateException(
+            "Cannot open an existing populated un-named DB with different persistent flags. Existing flags: "
+                + FlagSet.asSimpleString(storedFlags)
+                + ", persistent open flags: "
+                + FlagSet.asSimpleString(persistentOpenFlags));
+      } else if (!persistentOpenFlags.containsAll(storedFlags)) {
+        throw new IllegalStateException(
+            "Cannot open an existing empty un-named DB with fewer persistent flags. Existing flags: "
+                + FlagSet.asSimpleString(storedFlags)
+                + ", persistent open flags: "
+                + FlagSet.asSimpleString(persistentOpenFlags));
+      }
+    }
+    // No clash with existing DB flags, so re-open using all the user's flags
+    openDbi(txn, null, dbiFlagSet);
+  }
+
+  private int openDbi(Txn txn, byte[] name, DbiFlagSet openFlags) {
+    final int ptr;
+    try (Arena arena = Arena.ofConfined()) {
+      final MemorySegment nativeName =
+          name == null ? MemorySegment.NULL : nulTerminated(arena, name);
+      final MemorySegment dbiPtr = arena.allocate(JAVA_INT);
+      checkRc(LIB.mdb_dbi_open(txn.pointer(), nativeName, openFlags.mask(), dbiPtr));
+      ptr = dbiPtr.get(JAVA_INT, 0);
+    }
+    return ptr;
   }
 
   private static MethodHandle callbackHandle() {
@@ -351,6 +392,12 @@ public final class Dbi {
     return name == null ? null : Arrays.copyOf(name, name.length);
   }
 
+  /// Returns true if this database has a name. If false, this database is the special unnamed
+  /// database.
+  public boolean hasName() {
+    return name != null;
+  }
+
   static byte[] nameBytes(final String name) {
     return name == null ? null : name.getBytes(Env.DEFAULT_NAME_CHARSET);
   }
@@ -511,8 +558,8 @@ public final class Dbi {
   /// Return DbiFlags for this Dbi.
   ///
   /// @param txn transaction handle (not null; not committed)
-  /// @return the list of flags this Dbi was created with
-  public List<DbiFlags> listFlags(final Txn txn) {
+  /// @return the set of flags this Dbi was created with
+  public DbiFlagSet listFlags(final Txn txn) {
     if (SHOULD_CHECK) {
       requireNonNull(txn);
       env.checkNotClosed();
@@ -521,23 +568,14 @@ public final class Dbi {
     return storedFlags(txn);
   }
 
-  private List<DbiFlags> storedFlags(final Txn txn) {
+  private DbiFlagSet storedFlags(final Txn txn) {
     final int flags;
     try (Arena arena = Arena.ofConfined()) {
       final MemorySegment resultPtr = arena.allocate(JAVA_INT);
       checkRc(LIB.mdb_dbi_flags(txn.pointer(), ptr, resultPtr));
       flags = resultPtr.get(JAVA_INT, 0);
     }
-
-    final List<DbiFlags> result = new ArrayList<>();
-
-    for (final DbiFlags flag : DbiFlags.values()) {
-      if (isSet(flags, flag)) {
-        result.add(flag);
-      }
-    }
-
-    return result;
+    return DbiFlagSet.of(flags);
   }
 
   /// Create a cursor handle.

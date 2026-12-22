@@ -380,7 +380,7 @@ public final class DbiTest {
             .open();
 
     try (Txn txn = env.txnRead()) {
-      final List<DbiFlags> flags = dbi.listFlags(txn);
+      final DbiFlagSet flags = dbi.listFlags(txn);
       assertThat(flags).containsExactlyInAnyOrder(MDB_DUPSORT, MDB_REVERSEKEY);
     }
   }

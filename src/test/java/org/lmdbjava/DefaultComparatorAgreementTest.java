@@ -93,8 +93,7 @@ final class DefaultComparatorAgreementTest {
 
   private void assertAgrees(final Dbi dbi, final Function<Random, MemorySegment> keys) {
     try (Txn txn = env.txnRead()) {
-      final Comparator<MemorySegment> comparator =
-          KeyComparators.forFlags(DbiFlagSet.of(dbi.listFlags(txn)));
+      final Comparator<MemorySegment> comparator = KeyComparators.forFlags(dbi.listFlags(txn));
       for (int i = 0; i < PAIRS; i++) {
         final MemorySegment a = keys.apply(random);
         // Sometimes equal, so 0 is checked too
