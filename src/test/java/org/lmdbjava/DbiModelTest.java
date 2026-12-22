@@ -17,8 +17,11 @@ package org.lmdbjava;
 
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
+import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
+import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 import static org.lmdbjava.GetOp.MDB_SET_RANGE;
 import static org.lmdbjava.PutFlags.MDB_CURRENT;
 import static org.lmdbjava.PutFlags.MDB_NODUPDATA;
@@ -26,44 +29,112 @@ import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /// Applies random operations to a database and to a sorted map that models it, and checks every
 /// read against the model. Keys and values cross the API only through [#in(byte[])], which gives
 /// heap and native segments at random, and [#out(MemorySegment)].
+///
+/// Each run is one [Config] and one seed, so a failure replays exactly. The build runs a few fixed
+/// seeds. Longer runs set `modelSeed` (the first seed), `modelRuns` (seeds per config) and
+/// optionally `modelConfig` (one config, such as `integerkey-dupsort`), for example `mvn test
+/// -Dtest=DbiModelTest -DmodelSeed=1000 -DmodelRuns=50`. A failure reports the command that replays
+/// it.
 final class DbiModelTest {
 
-  private static final Comparator<byte[]> ORDER = DbiModelTest::compareUnsigned;
+  /// The model's orders are written here rather than taken from [KeyComparators], so the test does
+  /// not check LmdbJava's comparators against themselves.
+  private static final Comparator<byte[]> UNSIGNED = DbiModelTest::compareUnsigned;
+
+  private static final Comparator<byte[]> SIGNED = Arrays::compare;
+
+  private static final Comparator<byte[]> REVERSED =
+      (a, b) -> compareUnsigned(reverse(a), reverse(b));
+
+  private static final Comparator<byte[]> INTEGER =
+      (a, b) -> Long.compareUnsigned(nativeLong(a), nativeLong(b));
 
   /// Bytes chosen for signedness, the 0xFF carry and short keys that are prefixes of others.
   private static final byte[] ALPHABET = {0x00, 0x01, 0x7F, (byte) 0x80, (byte) 0xFF};
 
+  /// Integer keys around the byte, sign and word boundaries, so they often repeat.
+  private static final long[] INTEGER_KEYS = {
+    0, 1, 2, 0x7F, 0x80, 0xFF, 0x100, 0x7FFF_FFFFL, 0x8000_0000L, Long.MAX_VALUE, Long.MIN_VALUE, -1
+  };
+
+  private static final int FIXED_SEEDS = 3;
   private static final int TRANSACTIONS = 60;
   private static final int MAX_OPS_PER_TXN = 60;
 
   // Over a page, so a plain database stores it on overflow pages
   private static final int LARGE_VALUE = 5_000;
 
+  /// How the database orders its keys: the comparator chosen on the builder, or a key flag.
+  enum Order {
+    DEFAULT(UNSIGNED),
+    NATIVE(UNSIGNED),
+    CALLBACK(SIGNED),
+    ITERATOR(UNSIGNED),
+    REVERSEKEY(REVERSED),
+    INTEGERKEY(INTEGER);
+
+    private final Comparator<byte[]> keys;
+
+    Order(final Comparator<byte[]> keys) {
+      this.keys = keys;
+    }
+
+    /// Prefix ranges need LMDB's default key order.
+    boolean supportsPrefix() {
+      return this == DEFAULT || this == NATIVE || this == ITERATOR;
+    }
+  }
+
+  /// A database setup the model is checked against.
+  record Config(Order order, boolean dupsort) {
+
+    static Config parse(final String name) {
+      final boolean dupsort = name.endsWith("-dupsort");
+      final String order = dupsort ? name.substring(0, name.length() - 8) : name;
+      return new Config(Order.valueOf(order.toUpperCase(Locale.ROOT)), dupsort);
+    }
+
+    @Override
+    public String toString() {
+      return order.name().toLowerCase(Locale.ROOT) + (dupsort ? "-dupsort" : "");
+    }
+  }
+
   private TempDir tempDir;
+  private Path path;
   private Env env;
   private Dbi dbi;
   private Random random;
+  private Config config;
   private boolean dupsort;
+  private Comparator<byte[]> keyOrder;
   private NavigableMap<byte[], NavigableSet<byte[]>> model;
+  private String position;
 
   @BeforeEach
   void before() {
@@ -88,6 +159,18 @@ final class DbiModelTest {
     return Integer.compare(a.length, b.length);
   }
 
+  private static byte[] reverse(final byte[] bytes) {
+    final byte[] result = new byte[bytes.length];
+    for (int i = 0; i < bytes.length; i++) {
+      result[i] = bytes[bytes.length - 1 - i];
+    }
+    return result;
+  }
+
+  private static long nativeLong(final byte[] bytes) {
+    return ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder()).getLong();
+  }
+
   private MemorySegment in(final byte[] bytes) {
     if (random.nextBoolean()) {
       return MemorySegment.ofArray(bytes.clone());
@@ -101,20 +184,54 @@ final class DbiModelTest {
     return segment.toArray(JAVA_BYTE);
   }
 
-  @ParameterizedTest(name = "dupsort={0}, native={1}, seed={2}")
-  @CsvSource({
-    "false,false,1", "false,true,2", "false,false,3",
-    "true,false,1", "true,true,2", "true,false,3"
-  })
-  void agreesWithTheModel(final boolean dupsort, final boolean nativeComparator, final long seed) {
-    this.dupsort = dupsort;
+  static Stream<Arguments> runs() {
+    final Long seed = Long.getLong("modelSeed");
+    final int runs = Integer.getInteger("modelRuns", seed == null ? FIXED_SEEDS : 1);
+    final long first = seed == null ? 1 : seed;
+    final String only = System.getProperty("modelConfig");
+    final List<Config> configs = new ArrayList<>();
+    if (only == null) {
+      for (final Order order : Order.values()) {
+        configs.add(new Config(order, false));
+        configs.add(new Config(order, true));
+      }
+    } else {
+      configs.add(Config.parse(only));
+    }
+    final List<Arguments> result = new ArrayList<>();
+    for (final Config c : configs) {
+      for (int i = 0; i < runs; i++) {
+        result.add(Arguments.of(c, first + i));
+      }
+    }
+    return result.stream();
+  }
+
+  @ParameterizedTest(name = "{0}, seed={1}")
+  @MethodSource("runs")
+  void agreesWithTheModel(final Config config, final long seed) {
+    position = "setup";
+    try {
+      run(config, seed);
+    } catch (final AssertionError | RuntimeException e) {
+      final Meta.Version v = Meta.version();
+      throw new AssertionError(
+          String.format(
+              "Failed at %s on LMDB %d.%d.%d. Replay with: mvn test -Dtest=DbiModelTest"
+                  + " -DmodelConfig=%s -DmodelSeed=%d",
+              position, v.major(), v.minor(), v.patch(), config, seed),
+          e);
+    }
+  }
+
+  private void run(final Config config, final long seed) {
+    this.config = config;
+    dupsort = config.dupsort();
+    keyOrder = config.order().keys;
     random = new Random(seed);
-    model = new TreeMap<>(ORDER);
-    env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(tempDir.createTempDir());
-    final DbiBuilder.Stage2 named = env.dbiBuilder().name("model");
-    final DbiBuilder.Stage3 compared =
-        nativeComparator ? named.nativeComparator() : named.defaultComparator();
-    dbi = (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
+    model = new TreeMap<>(keyOrder);
+    path = tempDir.createTempDir();
+    open();
 
     for (int t = 0; t < TRANSACTIONS; t++) {
       final NavigableMap<byte[], NavigableSet<byte[]>> before = copy(model);
@@ -122,7 +239,8 @@ final class DbiModelTest {
       try (Txn txn = env.txnWrite()) {
         final int ops = 1 + random.nextInt(MAX_OPS_PER_TXN);
         for (int i = 0; i < ops; i++) {
-          step(txn, t + "." + i);
+          position = "txn " + t + " op " + i;
+          step(txn, position);
         }
         if (commit) {
           txn.commit();
@@ -131,13 +249,49 @@ final class DbiModelTest {
       if (!commit) {
         model = before;
       }
+      if (random.nextInt(12) == 0) {
+        position = "reopen after txn " + t;
+        env.close();
+        open();
+      }
+      position = "read after txn " + t;
       try (Txn txn = env.txnRead()) {
-        assertThat(entries(txn, KeyRange.all())).as("after txn %d", t).isEqualTo(modelEntries());
-        assertThat(dbi.stat(txn).entries()).isEqualTo(modelEntries().size());
-        checkRange(txn, "read " + t);
+        assertThat(entries(txn, KeyRange.all())).as(position).isEqualTo(modelEntries());
+        assertThat(dbi.stat(txn).entries()).as(position).isEqualTo(modelEntries().size());
+        checkRange(txn, position);
         checkReturnedKeysAsInput(txn);
       }
     }
+  }
+
+  private void open() {
+    env = Env.builder().mapSize(64, ByteUnit.MEBIBYTES).maxDbs(1).open(path);
+    final DbiBuilder.Stage2 named = env.dbiBuilder().name("model");
+    final DbiBuilder.Stage3 compared =
+        switch (config.order()) {
+          case NATIVE -> named.nativeComparator();
+          case CALLBACK -> named.callbackComparator(flags -> DbiModelTest::compareSigned);
+          case ITERATOR -> named.iteratorComparator(flags -> DbiModelTest::compareUnsigned);
+          default -> named.defaultComparator();
+        };
+    final List<DbiFlags> flags = new ArrayList<>(List.of(MDB_CREATE));
+    if (dupsort) {
+      flags.add(MDB_DUPSORT);
+    }
+    if (config.order() == Order.REVERSEKEY) {
+      flags.add(MDB_REVERSEKEY);
+    } else if (config.order() == Order.INTEGERKEY) {
+      flags.add(MDB_INTEGERKEY);
+    }
+    dbi = compared.flags(DbiFlagSet.of(flags)).open();
+  }
+
+  private static int compareSigned(final MemorySegment a, final MemorySegment b) {
+    return SIGNED.compare(out(a), out(b));
+  }
+
+  private static int compareUnsigned(final MemorySegment a, final MemorySegment b) {
+    return compareUnsigned(out(a), out(b));
   }
 
   private void step(final Txn txn, final String at) {
@@ -223,7 +377,7 @@ final class DbiModelTest {
   private void walk(final Txn txn, final byte[] key, final String at) {
     final List<byte[][]> all = modelEntries();
     int index = 0;
-    while (index < all.size() && ORDER.compare(all.get(index)[0], key) < 0) {
+    while (index < all.size() && keyOrder.compare(all.get(index)[0], key) < 0) {
       index++;
     }
     try (Cursor cursor = dbi.openCursor(txn)) {
@@ -274,6 +428,12 @@ final class DbiModelTest {
             type,
             type.isStartKeyRequired() ? in(start) : null,
             type.isStopKeyRequired() ? in(stop) : null);
+    if (type.isPrefix() && !config.order().supportsPrefix()) {
+      assertThatThrownBy(() -> dbi.iterate(txn, range))
+          .as("%s %s", at, type)
+          .isInstanceOf(IllegalArgumentException.class);
+      return;
+    }
     final List<byte[][]> expected = new ArrayList<>();
     for (final byte[][] entry : modelEntries()) {
       if (within(type, entry[0], start, stop)) {
@@ -286,7 +446,7 @@ final class DbiModelTest {
     assertThat(entries(txn, range)).as("%s %s", at, type).isEqualTo(expected);
   }
 
-  private static boolean within(
+  private boolean within(
       final KeyRangeType type, final byte[] key, final byte[] start, final byte[] stop) {
     if (type.isPrefix()) {
       return key.length >= start.length
@@ -294,13 +454,13 @@ final class DbiModelTest {
     }
     final boolean forward = type.isDirectionForward();
     if (type.isStartKeyRequired()) {
-      final int c = forward ? ORDER.compare(key, start) : ORDER.compare(start, key);
+      final int c = forward ? keyOrder.compare(key, start) : keyOrder.compare(start, key);
       if (c < 0 || c == 0 && !type.isStartKeyInclusive()) {
         return false;
       }
     }
     if (type.isStopKeyRequired()) {
-      final int c = forward ? ORDER.compare(key, stop) : ORDER.compare(stop, key);
+      final int c = forward ? keyOrder.compare(key, stop) : keyOrder.compare(stop, key);
       if (c > 0 || c == 0 && !type.isStopKeyInclusive()) {
         return false;
       }
@@ -340,27 +500,34 @@ final class DbiModelTest {
 
   private void modelPut(final byte[] key, final byte[] val) {
     if (dupsort) {
-      model.computeIfAbsent(key, k -> new TreeSet<>(ORDER)).add(val);
+      model.computeIfAbsent(key, k -> new TreeSet<>(UNSIGNED)).add(val);
     } else {
       model.put(key, single(val));
     }
   }
 
   private static NavigableSet<byte[]> single(final byte[] val) {
-    final NavigableSet<byte[]> vals = new TreeSet<>(ORDER);
+    final NavigableSet<byte[]> vals = new TreeSet<>(UNSIGNED);
     vals.add(val);
     return vals;
   }
 
-  private static NavigableMap<byte[], NavigableSet<byte[]>> copy(
+  private NavigableMap<byte[], NavigableSet<byte[]>> copy(
       final NavigableMap<byte[], NavigableSet<byte[]>> source) {
-    final NavigableMap<byte[], NavigableSet<byte[]>> result = new TreeMap<>(ORDER);
+    final NavigableMap<byte[], NavigableSet<byte[]>> result = new TreeMap<>(keyOrder);
     source.forEach((k, v) -> result.put(k, new TreeSet<>(v)));
     return result;
   }
 
-  /// One to four bytes from [#ALPHABET], so keys often repeat or prefix each other.
+  /// One to four bytes from [#ALPHABET], so keys often repeat or prefix each other, or for
+  /// [DbiFlags#MDB_INTEGERKEY] an eight byte native order integer from [#INTEGER_KEYS].
   private byte[] key() {
+    if (config.order() == Order.INTEGERKEY) {
+      return ByteBuffer.allocate(Long.BYTES)
+          .order(ByteOrder.nativeOrder())
+          .putLong(INTEGER_KEYS[random.nextInt(INTEGER_KEYS.length)])
+          .array();
+    }
     final byte[] key = new byte[1 + random.nextInt(4)];
     for (int i = 0; i < key.length; i++) {
       key[i] = ALPHABET[random.nextInt(ALPHABET.length)];
