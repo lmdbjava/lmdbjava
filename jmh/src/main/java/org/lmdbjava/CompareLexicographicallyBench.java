@@ -47,11 +47,10 @@ import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * A/B of {@link KeyComparators#compareLexicographically(MemorySegment, long, long,
- * MemorySegment)}, the word-at-a-time loop {@link CursorIterable} uses in place for LMDB's default
- * key order, against {@link KeyComparators#compareLexicographicallyWithMismatch(MemorySegment,
- * long, long, MemorySegment)}, a candidate built on {@link MemorySegment#mismatch(MemorySegment,
- * long, long, MemorySegment, long, long)}.
+ * A/B of {@link LexicographicKeyComparator}, the word-at-a-time loop {@link CursorIterable} uses
+ * in place for LMDB's default key order, against {@link LexicographicKeyComparatorWithMismatch}, a
+ * candidate built on {@link MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long,
+ * long)}.
  *
  * <p>Each benchmark walks a forward cursor over every entry of a database (no {@code
  * MDB_INTEGERKEY}), as the stop-key test in a {@code CursorIterable} scan would, comparing each key
@@ -173,7 +172,9 @@ public class CompareLexicographicallyBench {
       final long address = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_DATA);
       final long size = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_SIZE);
       final MemorySegment keySegment = MemorySegment.ofAddress(address).reinterpret(size);
-      sum += Integer.signum(KeyComparators.compareLexicographically(keySegment, 0, size, needle));
+      sum +=
+          Integer.signum(
+              LexicographicKeyComparator.INSTANCE.compareRaw(keySegment, 0, size, needle));
     }
     return sum;
   }
@@ -191,7 +192,8 @@ public class CompareLexicographicallyBench {
       final MemorySegment keySegment = MemorySegment.ofAddress(address).reinterpret(size);
       sum +=
           Integer.signum(
-              KeyComparators.compareLexicographicallyWithMismatch(keySegment, 0, size, needle));
+              LexicographicKeyComparatorWithMismatch.INSTANCE.compareRaw(
+                  keySegment, 0, size, needle));
     }
     return sum;
   }

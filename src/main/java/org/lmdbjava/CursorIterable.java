@@ -209,9 +209,11 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     // Read once, as a KeyVal's MDB_vals never move.
     private final long ptrKeyAddress = ptrKey.address();
     private final long ptrValAddress = ptrVal.address();
-    // We have to use a lexicographic comparator for prefix ranges.
-    private final KeyComparator lexicographicComparator =
-        Objects.requireNonNullElse(comparator, KeyComparators.DEFAULT_LEXICOGRAPHIC);
+    // Prefix ranges test the bytes LMDB actually stores, not whatever order a Java-side iterator
+    // comparator may impose, so this is always the true byte comparator, never `comparator`: a
+    // database can keep its default key order (as prefix ranges require) while still using an
+    // arbitrary iteratorComparator for range checks.
+    private final KeyComparator lexicographicComparator = KeyComparators.DEFAULT_LEXICOGRAPHIC;
 
     @Override
     public boolean hasNext() {

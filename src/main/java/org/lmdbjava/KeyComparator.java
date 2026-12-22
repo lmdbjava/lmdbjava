@@ -35,6 +35,6 @@ public interface KeyComparator extends Comparator<MemorySegment> {
   /// @param comparator The comparator to use.
   /// @return A [KeyComparator] that used comparator.
   static KeyComparator fromComparator(final Comparator<MemorySegment> comparator) {
-    return (o1, offset, size, o2) -> comparator.compare(o1.asSlice(offset, size), o2);
+    return (o1, offset, size, o2) -> comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
   }
 }

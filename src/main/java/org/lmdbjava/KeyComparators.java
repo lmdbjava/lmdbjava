@@ -15,16 +15,10 @@
  */
 package org.lmdbjava;
 
-import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
-import static java.nio.ByteOrder.BIG_ENDIAN;
-
-import java.lang.foreign.ValueLayout;
 import java.util.Comparator;
 
 /// [Comparator]s that match the orders LMDB stores keys in.
 public final class KeyComparators {
-
-  private static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
   // Shared instances, so the iterator can recognise the default order and compare in place
   static final KeyComparator DEFAULT_LEXICOGRAPHIC = LexicographicKeyComparator.INSTANCE;

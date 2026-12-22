@@ -23,13 +23,10 @@ import java.lang.foreign.MemorySegment;
 
 /// Compares 4 or 8 byte unsigned integer keys in native byte order, as used by
 /// [DbiFlags#MDB_INTEGERKEY].
-public class IntegerKeyUnsignedComparator implements KeyComparator {
+public final class IntegerKeyUnsignedComparator implements KeyComparator {
 
-  public static KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
+  public static final KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
 
-  /// Compares 4 or 8 byte unsigned integer keys in native byte order, as used by
-  /// [DbiFlags#MDB_INTEGERKEY].
-  ///
   /// @param o1 left operand (required)
   /// @param offset offset of o1 (required)
   /// @param size size of o1 (required)

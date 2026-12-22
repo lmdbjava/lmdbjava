@@ -22,9 +22,7 @@ public final class ComparatorFactories {
 
   private ComparatorFactories() {}
 
-  /// The comparators used by [DbiBuilder.Stage2#defaultComparator()]: the Java comparator for the
-  /// database's stored flags, or none for [DbiFlags#MDB_REVERSEKEY]. Will return null if
-  /// [DbiFlags#MDB_REVERSEKEY] is set.
+  /// A [ComparatorFactory] wrapping [#createDefault(DbiFlagSet)].
   public static ComparatorFactory defaultComparatorFactory() {
     return ComparatorFactories::createDefault;
   }
@@ -46,12 +44,17 @@ public final class ComparatorFactories {
   /// Functionally the same as [LexicographicKeyComparator] but potentially faster for keys with a
   /// long length (i.e. 100s of bytes). Intended for use with
   /// [org.lmdbjava.DbiBuilder.Stage2#iteratorComparator(ComparatorFactory)] Will throw if
-  /// [DbiFlags#MDB_INTEGERKEY] is set.
+  /// [DbiFlags#MDB_INTEGERKEY] or [DbiFlags#MDB_REVERSEKEY] is set, as this comparator only matches
+  /// LMDB's default byte order.
   public static ComparatorFactory lexicographicWithMismatchKeyComparatorFactory() {
     return flags -> {
       if (FlagSet.isSet(flags, DbiFlags.MDB_INTEGERKEY)) {
         throw new UnsupportedOperationException(
             "Integer keys are not supported by this comparator");
+      }
+      if (FlagSet.isSet(flags, DbiFlags.MDB_REVERSEKEY)) {
+        throw new UnsupportedOperationException(
+            "Reverse keys are not supported by this comparator");
       }
       return LexicographicKeyComparatorWithMismatch.INSTANCE;
     };

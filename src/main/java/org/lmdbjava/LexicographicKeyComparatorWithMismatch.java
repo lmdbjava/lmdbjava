@@ -22,19 +22,14 @@ import java.util.Objects;
 
 /// Same as [LexicographicKeyComparator], but finds the first differing byte with
 /// [MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long, long)], which is
-/// intrinsified to a vectorised comparison. A JMH A/B (see
-/// `jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java`) decides whether this
-/// candidate replaces the word-at-a-time loop above.
-public class LexicographicKeyComparatorWithMismatch implements KeyComparator {
+/// intrinsified to a vectorised comparison. See
+/// `jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java` for an A/B against the
+/// word-at-a-time loop [LexicographicKeyComparator] uses, which wins for short keys; this is
+/// intended for keys of a few hundred bytes or more.
+public final class LexicographicKeyComparatorWithMismatch implements KeyComparator {
 
-  public static KeyComparator INSTANCE = new LexicographicKeyComparatorWithMismatch();
+  public static final KeyComparator INSTANCE = new LexicographicKeyComparatorWithMismatch();
 
-  /// Same as [LexicographicKeyComparator], but finds the first differing byte with
-  /// [MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long, long)], which is
-  /// intrinsified to a vectorised comparison. A JMH A/B (see
-  /// `jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java`) decides whether this
-  /// candidate replaces the word-at-a-time loop above.
-  ///
   /// @param o1 left operand (required)
   /// @param offset offset into o1 (required)
   /// @param size size of o1 (required)

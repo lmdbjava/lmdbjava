@@ -23,9 +23,9 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
 /// Compares keys as unsigned bytes, as LMDB does by default.
-public class LexicographicKeyComparator implements KeyComparator {
+public final class LexicographicKeyComparator implements KeyComparator {
 
-  static KeyComparator INSTANCE = new LexicographicKeyComparator();
+  public static final KeyComparator INSTANCE = new LexicographicKeyComparator();
 
   private static final ValueLayout.OfLong LONG_BE = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
 
