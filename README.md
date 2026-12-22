@@ -43,10 +43,10 @@ Full details are in the [latest benchmark report](https://github.com/lmdbjava/be
 
 ### Documentation
 
-* Documentation [1.0.0](docs/README.md) [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/docs/README.md)
-* Tutorial [1.0.0](src/test/java/org/lmdbjava/TutorialTest.java) [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/src/test/java/org/lmdbjava/TutorialTest.java)
-* Release Notes [1.0.0](docs/migrating-to-1.0.md) [0.10.0](docs/release-notes-0.10.0.md)
-* JavaDocs [0.10.0](https://javadoc.io/doc/org.lmdbjava/lmdbjava/0.10.0)
+* Documentation ([1.0.0](docs/README.md), [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/docs/README.md))
+* Tutorial ([1.0.0](src/test/java/org/lmdbjava/TutorialTest.java), [0.10.0](https://github.com/lmdbjava/lmdbjava/blob/lmdbjava-0.10.0/src/test/java/org/lmdbjava/TutorialTest.java))
+* Release Notes ([1.0.0](docs/migrating-to-1.0.md), [0.10.0](docs/release-notes-0.10.0.md))
+* JavaDocs ([0.10.0](https://javadoc.io/doc/org.lmdbjava/lmdbjava/0.10.0))
 * [Change Log](docs/changelog.md)
 
 ### Versions
