@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.assertj.core.api.Assertions;
@@ -83,5 +84,20 @@ class DbiFlagSetTest extends AbstractFlagSetTest<DbiFlags, DbiFlagSet> {
     assertThat(DbiFlags.MDB_CREATE.isSet(DbiFlags.MDB_REVERSEKEY)).isFalse();
     //noinspection ConstantValue
     assertThat(DbiFlags.MDB_CREATE.isSet(null)).isFalse();
+  }
+
+  @Test
+  void testFromMask() {
+    final Set<DbiFlags> flags = EnumSet.noneOf(DbiFlags.class);
+    for (DbiFlags flag : DbiFlags.values()) {
+      flags.add(flag);
+      final DbiFlagSet flagSet1 = DbiFlagSet.of(flags);
+      final int mask = flagSet1.mask();
+      Assertions.assertThat(mask).isNotZero();
+
+      final DbiFlagSet flagSet2 = DbiFlagSet.of(mask);
+      Assertions.assertThat(flagSet2).containsExactlyInAnyOrderElementsOf(flagSet1);
+      Assertions.assertThat(flagSet2.flags()).containsExactlyInAnyOrderElementsOf(flagSet1.flags());
+    }
   }
 }

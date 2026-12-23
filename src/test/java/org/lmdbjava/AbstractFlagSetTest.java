@@ -135,6 +135,31 @@ public abstract class AbstractFlagSetTest<
     }
   }
 
+  @Test
+  void testContainsAll() {
+    final F allFlags = getFlagSet(getAllFlags());
+    final F allBarOne = getFlagSet(allFlags.flags().stream().filter(f -> f != getFirst()).toList());
+    final F empty = getEmptyFlagSet();
+
+    assertThat(empty.size()).isZero();
+    assertThat(allFlags.size()).isEqualTo(allBarOne.size() + 1);
+
+    assertThat(allFlags.containsAll(allFlags)).isTrue();
+    assertThat(allBarOne.containsAll(allBarOne)).isTrue();
+    assertThat(empty.containsAll(empty)).isTrue();
+
+    assertThat(allFlags.containsAll(empty)).isTrue();
+    assertThat(allFlags.containsAll(allBarOne)).isTrue();
+
+    assertThat(empty.containsAll(allFlags)).isFalse();
+    // Some flag enums only have one item
+    assertThat(empty.containsAll(allBarOne)).isEqualTo(allBarOne.isEmpty());
+    assertThat(empty.containsAll(empty)).isTrue();
+
+    assertThat(allBarOne.containsAll(allFlags)).isFalse();
+    assertThat(allBarOne.containsAll(empty)).isTrue();
+  }
+
   /// Test as an enum instance rather than a [FlagSet]
   @Test
   void testAsFlag() {

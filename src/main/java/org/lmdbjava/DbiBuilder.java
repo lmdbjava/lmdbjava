@@ -192,8 +192,13 @@ public final class DbiBuilder {
 
     /// Sets the flags used to open the database, replacing any set before.
     ///
-    /// An existing database keeps the flags it was created with, so these flags only take effect
-    /// when the database is created.
+    /// If the database is named and the database already exists, then these flags **must** match
+    /// those already persisted in the database (except for [DbiFlags#MDB_CREATE] which is not
+    /// persisted), else a [org.lmdbjava.Dbi.FlagMismatchException] is thrown.
+    ///
+    /// If the database is unnamed, these flags will be **added** to any existing flags on the
+    /// database as long as these flags are a superset of the existing flags and the database is
+    /// empty, else an [org.lmdbjava.Dbi.FlagMismatchException] is thrown on [#open()].
     ///
     /// @param dbiFlags the flags to open the database with. A null array clears them, and null
     ///   items are ignored.
@@ -209,8 +214,13 @@ public final class DbiBuilder {
     /// Sets the flags used to open the database, replacing any set before. Flags chosen
     /// conditionally can be collected and passed as [DbiFlagSet#of(java.util.Collection)].
     ///
-    /// An existing database keeps the flags it was created with, so these flags only take effect
-    /// when the database is created.
+    /// If the database is named and the database already exists, then these flags **must** match
+    /// those already persisted in the database (except for [DbiFlags#MDB_CREATE] which is not
+    /// persisted), else a [org.lmdbjava.Dbi.FlagMismatchException] is thrown.
+    ///
+    /// If the database is unnamed, these flags will be **added** to any existing flags on the
+    /// database as long as these flags are a superset of the existing flags and the database is
+    /// empty, else an [org.lmdbjava.Dbi.FlagMismatchException] is thrown on [#open()].
     ///
     /// @param dbiFlagSet the flags to open the database with. A null value clears them.
     /// @return this builder instance.
@@ -244,6 +254,12 @@ public final class DbiBuilder {
     ///
     /// If a [Txn] was supplied to the builder, it is the callers responsibility to commit and close
     /// the txn upon return from this method, else the created DB won't be retained.
+    ///
+    /// @throws org.lmdbjava.Dbi.FlagMismatchException When the Dbi already exists, is a named Dbi
+    ///   and the flags are different to those already persisted in the Dbi. Or, when the Dbi
+    ///   already exists, is empty, is unnamed and the flags are not a superset of those already
+    ///   persisted. Or, when the Dbi already exists, is populated, is unnamed and the flags are
+    ///   different to those already persisted.
     ///
     /// @return A newly constructed and opened [Dbi].
     public Dbi open() {

@@ -69,6 +69,15 @@ public enum DbiFlags implements MaskedFlag, DbiFlagSet {
   /// This option is not allowed in a read-only transaction or a read-only environment.
   MDB_CREATE(0x4_0000);
 
+  /// Mirrors LMDB's PERSISTENT_FLAGS macro: the bits LMDB saves in the database's metadata.
+  private static final int PERSISTENT_MASK = 0xFFFF & ~0x8000;
+
+  /// True if LMDB stores this flag in the database on creation, false if it only affects the open
+  /// call.
+  boolean isPersistent() {
+    return (mask & PERSISTENT_MASK) != 0;
+  }
+
   private final int mask;
 
   DbiFlags(final int mask) {
