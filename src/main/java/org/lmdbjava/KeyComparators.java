@@ -15,27 +15,24 @@
  */
 package org.lmdbjava;
 
+import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
 
 /// [Comparator]s that match the orders LMDB stores keys in.
 public final class KeyComparators {
 
   // Shared instances, so the iterator can recognise the default order and compare in place
+  /// LMDBJava's default Lexicographic [Comparator].
   static final KeyComparator DEFAULT_LEXICOGRAPHIC = LexicographicKeyComparator.INSTANCE;
+
+  /// An alternative lexicographic [Comparator] that uses
+  /// [java.lang.foreign.MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long,
+  /// long)]. This may be faster than [DEFAULT_LEXICOGRAPHIC] for longer keys.
   static final KeyComparator MISMATCH_LEXICOGRAPHIC =
       LexicographicKeyComparatorWithMismatch.INSTANCE;
+
+  /// LMDBJava's default [Comparator] for unsigned integer/long keys.
   static final KeyComparator INTEGER_KEYS = IntegerKeyUnsignedComparator.INSTANCE;
 
   private KeyComparators() {}
-
-  static boolean isLexicographic(final KeyComparator comparator) {
-    return comparator == DEFAULT_LEXICOGRAPHIC || comparator == MISMATCH_LEXICOGRAPHIC;
-  }
-
-  /// The comparator for LMDB's default key order.
-  ///
-  /// @return a comparator matching LMDB's default order
-  public static KeyComparator lexicographic() {
-    return DEFAULT_LEXICOGRAPHIC;
-  }
 }

@@ -289,12 +289,11 @@ public final class CursorIterableTest {
   @Test
   void openClosedBackwardTestWithGuava() {
     final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
-    final KeyComparator keyComparator =
-        KeyComparator.fromComparator((o1, o2) -> guava.compare(getBytes(o1), getBytes(o2)));
+    final KeyComparator keyComparator = (o1, o2) -> guava.compare(getBytes(o1), getBytes(o2));
     final Dbi guavaDbi =
         env.dbiBuilder()
             .name(DB_1)
-            .callbackComparator(ignored -> keyComparator)
+            .callbackComparator(ComparatorFactories.fromKeyComparator(keyComparator))
             .flags(MDB_CREATE)
             .open();
     populateDatabase(guavaDbi);

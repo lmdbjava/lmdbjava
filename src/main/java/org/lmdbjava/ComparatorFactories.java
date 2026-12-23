@@ -15,6 +15,8 @@
  */
 package org.lmdbjava;
 
+import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
 import java.util.Objects;
 
 /// Utility methods for creating [ComparatorFactory]s.
@@ -41,8 +43,8 @@ public final class ComparatorFactories {
     }
   }
 
-  /// Functionally the same as [LexicographicKeyComparator] but potentially faster for keys with a
-  /// long length (i.e. 100s of bytes). Intended for use with
+  /// Functionally the same as LMDBJava's default [LexicographicKeyComparator] but potentially
+  /// faster for keys with a long length (i.e. 100s of bytes). Intended for use with
   /// [org.lmdbjava.DbiBuilder.Stage2#iteratorComparator(ComparatorFactory)] Will throw if
   /// [DbiFlags#MDB_INTEGERKEY] or [DbiFlags#MDB_REVERSEKEY] is set, as this comparator only matches
   /// LMDB's default byte order.
@@ -58,5 +60,25 @@ public final class ComparatorFactories {
       }
       return LexicographicKeyComparatorWithMismatch.INSTANCE;
     };
+  }
+
+  /// Creates a [ComparatorFactory] from a [Comparator], that does not depend on the [DbiFlags]
+  /// supplied to returned the [ComparatorFactory]. This can be used where you are in control of
+  /// both the [DbiFlags] set on the [Dbi] and the [Comparator] used by that [Dbi].
+  ///
+  /// @param comparator The comparator to use for comparing keys.
+  public static ComparatorFactory fromComparator(final Comparator<MemorySegment> comparator) {
+    Objects.requireNonNull(comparator, "comparator must be provided");
+    return ignored -> comparator::compare;
+  }
+
+  /// Creates a [ComparatorFactory] from a [KeyComparator], that does not depend on the [DbiFlags]
+  /// supplied to returned the [ComparatorFactory]. This can be used where you are in control of
+  /// both the [DbiFlags] set on the [Dbi] and the [KeyComparator] used by that [Dbi].
+  ///
+  /// @param keyComparator The [KeyComparator] to use for comparing keys.
+  public static ComparatorFactory fromKeyComparator(final KeyComparator keyComparator) {
+    Objects.requireNonNull(keyComparator, "keyComparator must be provided");
+    return ignored -> keyComparator;
   }
 }

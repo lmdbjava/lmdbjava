@@ -105,7 +105,7 @@ final class DefaultComparatorAgreementTest {
         assertThat(Integer.signum(comparator.compare(a, b)))
             .as("%s vs %s", hex(a), hex(b))
             .isEqualTo(Integer.signum(lmdb));
-        if (KeyComparators.isLexicographic(comparator)) {
+        if (TestUtils.isLexicographic(comparator)) {
           // What the iterator does for this order, reading the key where LMDB holds it
           assertThat(Integer.signum(Segments.compareInPlace(mdbVal(a), b, comparator)))
               .as("in place %s vs %s", hex(a), hex(b))

@@ -32,7 +32,12 @@ sealed interface TrustedKeyComparator extends KeyComparator
     return compareRaw(o1, 0, o1.byteSize(), o2);
   }
 
+  /// Compare a portion of a segment o1 with all of segment o2. The implementation must respect the
+  /// offset and size parameters for o1 and not read outside of this.
+  ///
+  /// @param o1 A segment containing size bytes at position offset for comparison with 02
   /// @param offset The offset into `o1` to start comparing from
   /// @param size The number of bytes to compare
+  /// @param o2 The other segment to compare with
   int compareRaw(MemorySegment o1, long offset, long size, MemorySegment o2);
 }

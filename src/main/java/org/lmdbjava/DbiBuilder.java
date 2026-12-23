@@ -141,20 +141,24 @@ public final class DbiBuilder {
       return new Stage3(this, ComparatorType.CALLBACK, Objects.requireNonNull(comparatorFactory));
     }
 
-    /// <strong>WARNING</strong>: Only use this if you fully understand the risks and implications.
-    /// <hr>
-    ///
+    /// **WARNING**: Only use this if you **fully** understand the risks and implications.
+    /// ---
     /// With this option, [CursorIterable] will make use of the passed comparator for comparing
-    /// iteration keys to start/stop keys. It has <strong>NO</strong> bearing on the
+    /// iteration keys to start/stop keys. It has **NO** bearing on the
     /// insert/iteration order of the database (which is controlled by LMDB's own comparators).
     ///
-    /// It is <strong>vital</strong> that this comparator is functionally identical to the one used
+    /// It is **vital** that this comparator is functionally identical to the one used
     /// internally in LMDB for insertion/iteration order, else you will see unexpected behaviour
-    /// when using [CursorIterable].
+    /// when using [CursorIterable]. The comparator used by LMDB will depend on the [DbiFlags] that
+    /// have been set, e.g. [DbiFlags#MDB_INTEGERKEY], [DbiFlags#MDB_REVERSEKEY], etc.
     ///
     /// If you do not intend to use [CursorIterable] then it doesn't matter whether you choose
     /// [Stage2#nativeComparator()], [Stage2#defaultComparator()] or
     /// [Stage2#iteratorComparator(ComparatorFactory)] as these comparators will never be used.
+    ///
+    /// If you have very long ascending order non-integer keys, you may want to consider
+    /// using [ComparatorFactories#lexicographicWithMismatchKeyComparatorFactory()] as this
+    /// may be more performant than LMDBJava's default iterator comparator.
     ///
     /// @param comparatorFactory The comparator to use with [CursorIterable].
     ///   [ComparatorFactory#create(DbiFlagSet)] will be called once during the initialisation of

@@ -20,6 +20,8 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 
+/// Compares keys as unsigned bytes. This is functionally equivalent to LMDB's default comparison.
+///
 /// Same as [LexicographicKeyComparator], but finds the first differing byte with
 /// [MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long, long)], which is
 /// intrinsified to a vectorised comparison. See

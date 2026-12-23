@@ -56,7 +56,7 @@ public final class CursorIterableRangeTest {
     testCSV(
         builder ->
             builder.callbackComparator(
-                ignored -> KeyComparator.fromComparator(TestUtils::compareSigned)),
+                ComparatorFactories.fromComparator(TestUtils::compareSigned)),
         createBasicDBPopulator(),
         DbiFlags.MDB_CREATE,
         keyType,
@@ -93,7 +93,7 @@ public final class CursorIterableRangeTest {
     testCSV(
         builder ->
             builder.callbackComparator(
-                ignored -> KeyComparator.fromComparator(TestUtils::compareSigned)),
+                ComparatorFactories.fromComparator(TestUtils::compareSigned)),
         createMultiDBPopulator(2),
         FLAGSET_DUPSORT,
         keyType,

@@ -26,6 +26,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
@@ -153,23 +154,22 @@ class DbiBuilderTest {
 
   @Test
   public void callback() {
-    final KeyComparator proxyOptimal = KeyComparators.lexicographic();
+    final KeyComparator proxyOptimal = KeyComparators.DEFAULT_LEXICOGRAPHIC;
     // Compare on key length, falling back to default
     final KeyComparator comparator =
-        KeyComparator.fromComparator(
-            (o1, o2) -> {
-              final int res = Long.compare(o1.byteSize(), o2.byteSize());
-              if (res == 0) {
-                return proxyOptimal.compare(o1, o2);
-              } else {
-                return res;
-              }
-            });
+        (o1, o2) -> {
+          final int res = Long.compare(o1.byteSize(), o2.byteSize());
+          if (res == 0) {
+            return proxyOptimal.compare(o1, o2);
+          } else {
+            return res;
+          }
+        };
 
     final Dbi dbi =
         env.dbiBuilder()
             .name("foo")
-            .callbackComparator(ignored -> comparator)
+            .callbackComparator(ComparatorFactories.fromKeyComparator(comparator))
             .flags(DbiFlags.MDB_CREATE)
             .open();
 
@@ -213,9 +213,9 @@ class DbiBuilderTest {
   public void heldStageKeepsItsComparator() {
     final DbiBuilder.Stage2 stage2 = env.dbiBuilder().name("foo");
     final DbiBuilder.Stage3 lmdbOrder = stage2.defaultComparator();
-    final KeyComparator reverse =
-        KeyComparator.fromComparator(KeyComparators.lexicographic().reversed());
-    stage2.callbackComparator(ignored -> reverse);
+    final Comparator<MemorySegment> reverseComparator =
+        KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed();
+    stage2.callbackComparator(ComparatorFactories.fromComparator(reverseComparator));
     final Dbi dbi = lmdbOrder.flags(DbiFlags.MDB_CREATE).open();
 
     TestUtils.doWithWriteTxn(

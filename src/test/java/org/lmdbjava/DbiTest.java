@@ -21,7 +21,6 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.nCopies;
 import static java.util.concurrent.TimeUnit.SECONDS;
-import static java.util.stream.Collectors.toList;
 import static java.util.stream.IntStream.range;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -184,21 +183,20 @@ public final class DbiTest {
   @Test
   void customComparator() {
     final KeyComparator reverseOrder =
-        KeyComparator.fromComparator(
-            (o1, o2) -> {
-              final int lexical = KeyComparators.lexicographic().compare(o1, o2);
-              if (lexical == 0) {
-                return 0;
-              }
-              return lexical * -1;
-            });
+        (o1, o2) -> {
+          final int lexical = KeyComparators.DEFAULT_LEXICOGRAPHIC.compare(o1, o2);
+          if (lexical == 0) {
+            return 0;
+          }
+          return lexical * -1;
+        };
     doCustomComparator(reverseOrder, TestUtils::bb);
   }
 
   @Test
   void customComparatorHeap() {
     final KeyComparator reverseOrder =
-        KeyComparator.fromComparator(KeyComparators.lexicographic().reversed());
+        KeyComparator.fromComparator(KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed());
     doCustomComparator(reverseOrder, i -> MemorySegment.ofArray(ba(i)));
   }
 
@@ -207,7 +205,7 @@ public final class DbiTest {
     final Dbi db =
         env.dbiBuilder()
             .name(DB_1)
-            .callbackComparator(ignored -> comparator)
+            .callbackComparator(ComparatorFactories.fromKeyComparator(comparator))
             .flags(MDB_CREATE)
             .open();
     try (Txn txn = env.txnWrite()) {
@@ -249,11 +247,11 @@ public final class DbiTest {
 
   private void doDbiWithComparatorThreadSafety(final IntFunction<MemorySegment> serializer) {
     final DbiFlagSet flags = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
-    final KeyComparator comparator = KeyComparators.lexicographic();
+    final KeyComparator comparator = KeyComparators.DEFAULT_LEXICOGRAPHIC;
     final Dbi db =
         env.dbiBuilder().name(DB_1).callbackComparator(ignored -> comparator).flags(flags).open();
 
-    final List<Integer> keys = range(0, 1_000).boxed().collect(toList());
+    final List<Integer> keys = range(0, 1_000).boxed().toList();
 
     // TODO surround with try-with-resources in J19+
     //noinspection resource // Not in J8
@@ -443,7 +441,7 @@ public final class DbiTest {
   void putWithNullFlags() {
     final Dbi db = env.dbiBuilder().name(DB_1).defaultComparator().flags(MDB_CREATE).open();
     try (Txn txn = env.txnWrite()) {
-      assertThat(db.put(txn, bb(5), bb(5), (PutFlags) null)).isTrue();
+      assertThat(db.put(txn, bb(5), bb(5), null)).isTrue();
       assertThat(db.get(txn, bb(5))).isNotNull();
     }
   }

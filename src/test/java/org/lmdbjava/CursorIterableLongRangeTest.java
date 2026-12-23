@@ -564,7 +564,7 @@ final class CursorIterableLongRangeTest {
     final Dbi dbi =
         env.dbiBuilder()
             .name("db")
-            .iteratorComparator(flags -> comparator)
+            .iteratorComparator(ComparatorFactories.fromKeyComparator(comparator))
             .flags(MDB_CREATE)
             .open();
     try (Txn txn = env.txnWrite()) {
@@ -588,13 +588,12 @@ final class CursorIterableLongRangeTest {
     // Fails when asked about key 298, the stop key, which only the search for the stop entry
     // compares in this range: the iterator's own cursor never reaches it before the search.
     final KeyComparator comparator =
-        KeyComparator.fromComparator(
-            (a, b) -> {
-              if (failAtStop.get() && number(a) == 298) {
-                throw new IllegalStateException("comparator failure");
-              }
-              return natural.compare(a, b);
-            });
+        (a, b) -> {
+          if (failAtStop.get() && number(a) == 298) {
+            throw new IllegalStateException("comparator failure");
+          }
+          return natural.compare(a, b);
+        };
     try (Env env = env()) {
       final Dbi dbi = open(env, comparator);
       try (Txn txn = env.txnRead();
@@ -626,8 +625,7 @@ final class CursorIterableLongRangeTest {
     assumeAddressEnding();
     // Compares only the high byte, so keys 256 to 400 all compare equal to a stop key of 256
     final KeyComparator highByte =
-        KeyComparator.fromComparator(
-            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
     try (Env env = env()) {
       final Dbi dbi = open(env, highByte);
       try (Txn txn = env.txnRead()) {
@@ -658,8 +656,7 @@ final class CursorIterableLongRangeTest {
     assumeAddressEnding();
     // Compares only the high byte, so keys 2 to 254 and 256 to 400 form two groups
     final KeyComparator highByte =
-        KeyComparator.fromComparator(
-            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
     try (Env env = env()) {
       final Dbi dbi = open(env, highByte);
       try (Txn txn = env.txnRead()) {
@@ -679,7 +676,7 @@ final class CursorIterableLongRangeTest {
   void emptyStopKeyMatchesComparison(final boolean forward, final boolean inclusive) {
     assumeAddressEnding();
     try (Env env = env()) {
-      final Dbi dbi = open(env, KeyComparators.lexicographic());
+      final Dbi dbi = open(env, KeyComparators.DEFAULT_LEXICOGRAPHIC);
       try (Txn txn = env.txnRead()) {
         final KeyRange.RangeBuilder range =
             KeyRange.builder()
@@ -707,11 +704,12 @@ final class CursorIterableLongRangeTest {
   void startKeyMatchesComparisonWhenTheComparatorGroupsKeys(final boolean dupsort) {
     // Compares only the high byte, so keys 2 to 254 all compare equal to a start key of 2
     final KeyComparator highByte =
-        KeyComparator.fromComparator(
-            (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF));
+        (a, b) -> Integer.compare(a.get(JAVA_BYTE, 0) & 0xFF, b.get(JAVA_BYTE, 0) & 0xFF);
     try (Env env = env()) {
       final DbiBuilder.Stage3 compared =
-          env.dbiBuilder().name("db").iteratorComparator(flags -> highByte);
+          env.dbiBuilder()
+              .name("db")
+              .iteratorComparator(ComparatorFactories.fromKeyComparator(highByte));
       final Dbi dbi =
           (dupsort ? compared.flags(MDB_CREATE, MDB_DUPSORT) : compared.flags(MDB_CREATE)).open();
       try (Txn txn = env.txnWrite()) {

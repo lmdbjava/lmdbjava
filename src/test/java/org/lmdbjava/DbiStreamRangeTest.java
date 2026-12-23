@@ -51,7 +51,7 @@ public final class DbiStreamRangeTest {
   void testSignedComparator(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparator.fromComparator(TestUtils::compareSigned),
+        TestUtils::compareSigned,
         true,
         createBasicDBPopulator(),
         EnumSet.of(MDB_CREATE),
@@ -81,7 +81,7 @@ public final class DbiStreamRangeTest {
   void testSignedComparatorDupsort(
       final String keyType, final String startKey, final String stopKey, final String expectedKV) {
     testCSV(
-        KeyComparator.fromComparator(TestUtils::compareSigned),
+        TestUtils::compareSigned,
         true,
         createMultiDBPopulator(2),
         EnumSet.of(MDB_CREATE, MDB_DUPSORT),

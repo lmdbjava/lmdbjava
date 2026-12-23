@@ -22,7 +22,7 @@ import static java.nio.ByteOrder.BIG_ENDIAN;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
-/// Compares keys as unsigned bytes, as LMDB does by default.
+/// Compares keys as unsigned bytes. This is functionally equivalent to LMDB's default comparison.
 public final class LexicographicKeyComparator implements TrustedKeyComparator {
 
   public static final KeyComparator INSTANCE = new LexicographicKeyComparator();
