@@ -147,18 +147,6 @@ final class Segments {
     };
   }
 
-  /// Compares the key an `MDB_val` points at with another, as unsigned bytes, where LMDB holds it.
-  ///
-  /// @param val the `MDB_val`
-  /// @param other the key to compare with
-  /// @return as specified by [java.util.Comparator#compare]
-  static int compareInPlace(
-      final MemorySegment val, final MemorySegment other, final KeyComparator keyComparator) {
-    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
-    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
-    return compareRaw(keyComparator, ALL, address, size, other);
-  }
-
   /// Whether the key an `MDB_val` points at starts with a prefix, read where LMDB holds it.
   ///
   /// @param val the `MDB_val`
