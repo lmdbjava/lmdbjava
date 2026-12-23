@@ -136,10 +136,13 @@ final class Segments {
       final long offset,
       final long size,
       final MemorySegment o2) {
-    if (comparator instanceof TrustedKeyComparator trusted) {
-      return trusted.compareRaw(o1, offset, size, o2);
-    }
-    return comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
+    // If it is one our own comparators then we trust it to not abuse o1. If it is a user comparator
+    // then protect o1 by making read-only and enforcing bounds.
+    // o1 may be the Segments.All which is all addressable memory, so we have to be careful.
+    return switch (comparator) {
+      case TrustedKeyComparator trusted -> trusted.compareRaw(o1, offset, size, o2);
+      case null, default -> comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
+    };
   }
 
   /// Compares the key an `MDB_val` points at with another, as unsigned bytes, where LMDB holds it.

@@ -540,6 +540,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
   }
 
+  /// A java-side range comparator for comparing keys during iteration.
   private static final class JavaRangeComparator implements RangeComparator {
 
     private final KeyComparator comparator;
@@ -567,6 +568,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private int compare(final MemorySegment other) {
       final long address = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
       final long size = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
+      // This will protect o1 if the comparator is untrusted
       return Segments.compareRaw(comparator, Segments.ALL, address, size, other);
     }
   }
