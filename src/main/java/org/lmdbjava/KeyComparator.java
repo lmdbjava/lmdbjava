@@ -19,6 +19,7 @@ import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
 
 /// A class for comparing keys in LMDB.
+@FunctionalInterface
 public interface KeyComparator extends Comparator<MemorySegment> {
 
   /// Creates a [KeyComparator] from a [Comparator]
