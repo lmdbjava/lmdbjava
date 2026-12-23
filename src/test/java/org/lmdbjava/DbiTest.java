@@ -196,7 +196,7 @@ public final class DbiTest {
   @Test
   void customComparatorHeap() {
     final KeyComparator reverseOrder =
-        KeyComparator.fromComparator(KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed());
+        KeyComparators.fromComparator(KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed());
     doCustomComparator(reverseOrder, i -> MemorySegment.ofArray(ba(i)));
   }
 

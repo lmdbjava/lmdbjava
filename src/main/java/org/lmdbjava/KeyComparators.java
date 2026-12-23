@@ -17,6 +17,7 @@ package org.lmdbjava;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
+import java.util.Objects;
 
 /// [Comparator]s that match the orders LMDB stores keys in.
 public final class KeyComparators {
@@ -35,4 +36,13 @@ public final class KeyComparators {
   static final KeyComparator INTEGER_KEYS = IntegerKeyUnsignedComparator.INSTANCE;
 
   private KeyComparators() {}
+
+  /// Creates a [KeyComparator] from a [Comparator]
+  ///
+  /// @param comparator The comparator to use.
+  /// @return A [KeyComparator] that used comparator.
+  public static KeyComparator fromComparator(final Comparator<MemorySegment> comparator) {
+    Objects.requireNonNull(comparator, "comparator must be provided");
+    return comparator::compare;
+  }
 }

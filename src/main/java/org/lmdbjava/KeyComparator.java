@@ -17,18 +17,9 @@ package org.lmdbjava;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
-import java.util.Objects;
 
 /// A class for comparing keys in LMDB.
 @FunctionalInterface
 public interface KeyComparator extends Comparator<MemorySegment> {
 
-  /// Creates a [KeyComparator] from a [Comparator]
-  ///
-  /// @param comparator The comparator to use.
-  /// @return A [KeyComparator] that used comparator.
-  static KeyComparator fromComparator(final Comparator<MemorySegment> comparator) {
-    Objects.requireNonNull(comparator, "comparator must be provided");
-    return comparator::compare;
-  }
 }
