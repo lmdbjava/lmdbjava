@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 
 public final class IntegerKeyUnsignedComparatorTest {
 
-  private static final KeyComparator COMPARATOR = new IntegerKeyUnsignedComparator();
+  private static final TrustedKeyComparator COMPARATOR = new IntegerKeyUnsignedComparator();
 
   @Test
   void compare() {

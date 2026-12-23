@@ -73,6 +73,11 @@ public class CompareLexicographicallyBench {
   private static final int FIRST = SeekOp.MDB_FIRST.code();
   private static final int NEXT = SeekOp.MDB_NEXT.code();
   private static final ValueLayout.OfLong LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
+  // compareRaw is only reachable through a package-private TrustedKeyComparator, so these need
+  // concrete-typed instances rather than the public, KeyComparator-typed INSTANCE fields.
+  private static final LexicographicKeyComparator EXISTING = new LexicographicKeyComparator();
+  private static final LexicographicKeyComparatorWithMismatch MISMATCH_CANDIDATE =
+      new LexicographicKeyComparatorWithMismatch();
 
   /** Short keys are typical of LMDB use; long ones give a vectorised mismatch room to win. */
   @Param({"16", "512"})
@@ -172,9 +177,7 @@ public class CompareLexicographicallyBench {
       final long address = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_DATA);
       final long size = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_SIZE);
       final MemorySegment keySegment = MemorySegment.ofAddress(address).reinterpret(size);
-      sum +=
-          Integer.signum(
-              LexicographicKeyComparator.INSTANCE.compareRaw(keySegment, 0, size, needle));
+      sum += Integer.signum(EXISTING.compareRaw(keySegment, 0, size, needle));
     }
     return sum;
   }
@@ -190,10 +193,7 @@ public class CompareLexicographicallyBench {
       final long address = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_DATA);
       final long size = autoKey.get(JAVA_LONG, Segments.STRUCT_FIELD_OFFSET_SIZE);
       final MemorySegment keySegment = MemorySegment.ofAddress(address).reinterpret(size);
-      sum +=
-          Integer.signum(
-              LexicographicKeyComparatorWithMismatch.INSTANCE.compareRaw(
-                  keySegment, 0, size, needle));
+      sum += Integer.signum(MISMATCH_CANDIDATE.compareRaw(keySegment, 0, size, needle));
     }
     return sum;
   }

@@ -567,7 +567,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private int compare(final MemorySegment other) {
       final long address = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
       final long size = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
-      return comparator.compareRaw(Segments.ALL, address, size, other);
+      return Segments.compareRaw(comparator, Segments.ALL, address, size, other);
     }
   }
 

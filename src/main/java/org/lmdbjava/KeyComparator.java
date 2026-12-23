@@ -21,20 +21,11 @@ import java.util.Comparator;
 /// A class for comparing keys in LMDB.
 public interface KeyComparator extends Comparator<MemorySegment> {
 
-  @Override
-  default int compare(MemorySegment o1, MemorySegment o2) {
-    return compareRaw(o1, 0, o1.byteSize(), o2);
-  }
-
-  /// @param offset The offset into `o1` to start comparing from
-  /// @param size The number of bytes to compare
-  int compareRaw(MemorySegment o1, long offset, long size, MemorySegment o2);
-
   /// Creates a [KeyComparator] from a [Comparator]
   ///
   /// @param comparator The comparator to use.
   /// @return A [KeyComparator] that used comparator.
   static KeyComparator fromComparator(final Comparator<MemorySegment> comparator) {
-    return (o1, offset, size, o2) -> comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
+    return comparator::compare;
   }
 }

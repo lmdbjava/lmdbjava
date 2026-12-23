@@ -211,18 +211,6 @@ final class TestUtils {
 
   /// Reverse the provided comparator
   static KeyComparator reverse(final KeyComparator keyComparator) {
-    return new KeyComparator() {
-      @Override
-      public int compare(MemorySegment o1, MemorySegment o2) {
-        final int result = keyComparator.compare(o1, o2);
-        return result * -1;
-      }
-
-      @Override
-      public int compareRaw(MemorySegment o1, long offset, long size, MemorySegment o2) {
-        final int result = keyComparator.compareRaw(o1, offset, size, o2);
-        return result * -1;
-      }
-    };
+    return (o1, o2) -> -keyComparator.compare(o1, o2);
   }
 }

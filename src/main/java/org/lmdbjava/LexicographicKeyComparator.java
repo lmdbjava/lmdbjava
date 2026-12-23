@@ -23,7 +23,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 
 /// Compares keys as unsigned bytes, as LMDB does by default.
-public final class LexicographicKeyComparator implements KeyComparator {
+public final class LexicographicKeyComparator implements TrustedKeyComparator {
 
   public static final KeyComparator INSTANCE = new LexicographicKeyComparator();
 

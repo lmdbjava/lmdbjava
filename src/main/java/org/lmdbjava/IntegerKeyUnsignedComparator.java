@@ -23,7 +23,7 @@ import java.lang.foreign.MemorySegment;
 
 /// Compares 4 or 8 byte unsigned integer keys in native byte order, as used by
 /// [DbiFlags#MDB_INTEGERKEY].
-public final class IntegerKeyUnsignedComparator implements KeyComparator {
+public final class IntegerKeyUnsignedComparator implements TrustedKeyComparator {
 
   public static final KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
 
@@ -48,6 +48,9 @@ public final class IntegerKeyUnsignedComparator implements KeyComparator {
       return Integer.compareUnsigned(
           o1.get(JAVA_INT_UNALIGNED, offset), o2.get(JAVA_INT_UNALIGNED, 0));
     }
-    return LexicographicKeyComparator.INSTANCE.compareRaw(o1, offset, size, o2);
+    // Both are trusted, in-package comparators; INSTANCE is public as a plain KeyComparator, so
+    // the raw in-place method needs this cast to reach it.
+    return ((TrustedKeyComparator) LexicographicKeyComparator.INSTANCE)
+        .compareRaw(o1, offset, size, o2);
   }
 }

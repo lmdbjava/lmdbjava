@@ -266,11 +266,11 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final KeyComparator keyComparator =
-          (o1, offset, size, o2) -> {
-            if (size != Integer.BYTES || o2.byteSize() != Integer.BYTES) {
+          (o1, o2) -> {
+            if (o1.byteSize() != Integer.BYTES || o2.byteSize() != Integer.BYTES) {
               throw new IllegalArgumentException("not an int");
             }
-            return NATURAL.compareRaw(o1, offset, size, o2);
+            return NATURAL.compare(o1, o2);
           };
       final Dbi db = open(env, "db", keyComparator);
       db.put(bb(1), bb(10));
@@ -299,9 +299,9 @@ public final class CallbackComparatorTest {
                 .open(tempDir.createTempFile())) {
       final List<Boolean> readOnly = new ArrayList<>();
       final KeyComparator keyComparator =
-          (o1, offset, size, o2) -> {
+          (o1, o2) -> {
             readOnly.add(o1.isReadOnly() && o2.isReadOnly());
-            return NATURAL.compareRaw(o1, offset, size, o2);
+            return NATURAL.compare(o1, o2);
           };
       final Dbi db = open(env, "db", keyComparator);
       for (int i = 0; i < 10; i++) {
@@ -346,9 +346,9 @@ public final class CallbackComparatorTest {
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
       final KeyComparator counting =
-          (o1, offset, size, o2) -> {
+          (o1, o2) -> {
             calls.incrementAndGet();
-            return NATURAL.compareRaw(o1, offset, size, o2);
+            return NATURAL.compare(o1, o2);
           };
       final Dbi unnamed = env.dbiBuilder().unnamed().callbackComparator(f -> counting).open();
       for (int i = 0; i < 20; i++) {

@@ -616,8 +616,8 @@ public final class CursorIterableIntegerKeyTest {
     private static KeyComparator buildComparator(final DbiFlagSet dbiFlagSet) {
       final KeyComparator baseComparator =
           ComparatorFactories.defaultComparatorFactory().create(DBI_FLAGS);
-      return (o1, offset, size, o2) -> {
-        if (size != o2.byteSize()) {
+      return (o1, o2) -> {
+        if (o1.byteSize() != o2.byteSize()) {
           // Make sure LMDB is always giving us consistent key lengths.
           Assertions.fail(
               "o1: "
@@ -629,7 +629,7 @@ public final class CursorIterableIntegerKeyTest {
                   + " "
                   + getNativeIntOrLong(o2));
         }
-        return baseComparator.compareRaw(o1, offset, size, o2);
+        return baseComparator.compare(o1, o2);
       };
     }
   }

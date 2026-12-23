@@ -26,7 +26,7 @@ import java.util.Objects;
 /// `jmh/src/main/java/org/lmdbjava/CompareLexicographicallyBench.java` for an A/B against the
 /// word-at-a-time loop [LexicographicKeyComparator] uses, which wins for short keys; this is
 /// intended for keys of a few hundred bytes or more.
-public final class LexicographicKeyComparatorWithMismatch implements KeyComparator {
+public final class LexicographicKeyComparatorWithMismatch implements TrustedKeyComparator {
 
   public static final KeyComparator INSTANCE = new LexicographicKeyComparatorWithMismatch();
 

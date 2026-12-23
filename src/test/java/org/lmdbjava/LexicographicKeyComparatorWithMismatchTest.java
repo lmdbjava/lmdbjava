@@ -22,7 +22,8 @@ import org.junit.jupiter.api.Test;
 
 public final class LexicographicKeyComparatorWithMismatchTest {
 
-  private static final KeyComparator COMPARATOR = new LexicographicKeyComparatorWithMismatch();
+  private static final TrustedKeyComparator COMPARATOR =
+      new LexicographicKeyComparatorWithMismatch();
 
   @Test
   void compare() {
