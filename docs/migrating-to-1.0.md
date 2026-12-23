@@ -77,7 +77,8 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `cursor.get(key, val, SeekOp.MDB_GET_BOTH)` and `MDB_GET_BOTH_RANGE` | `GetBothOp.MDB_GET_BOTH` and `MDB_GET_BOTH_RANGE` |
 | `dbi.reserve(txn, key, size, flag1, flag2)` | `dbi.reserve(txn, key, size, PutFlagSet.of(flag1, flag2))` |
 | `dbi.listFlags(txn)` returning a `List<DbiFlags>` | Returns a `DbiFlagSet` |
-| Opening the unnamed database with persistent flags other than those stored | Throws `IllegalStateException` if it holds entries, or if it is empty and the flags leave out any stored ones |
+| Opening an existing named database with flags other than those stored, which LMDB ignored | Throws `Dbi.FlagMismatchException`, naming the stored flags. `MDB_CREATE` is not stored, so it can always be given |
+| Opening the unnamed database with persistent flags other than those stored | Throws `Dbi.FlagMismatchException` if it holds entries, or if it is empty and the flags leave out any stored ones |
 | `Env.SHOULD_CHECK` and the `*_PROP` constants on `Env` and `TargetName` | `SystemProperties` constants; `SHOULD_CHECK` is no longer public |
 | Methods deprecated in 0.10.0, such as `Env.open(File, ...)`, `env.openDbi(...)` and flag varargs | Removed: use the replacements the [0.10.0 release notes](release-notes-0.10.0.md) give |
 
