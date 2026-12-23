@@ -140,7 +140,8 @@ final class Segments {
     // then protect o1 by making read-only and enforcing bounds.
     // o1 may be the Segments.All which is all addressable memory, so we have to be careful.
     return switch (comparator) {
-      case TrustedKeyComparator trustedKeyComparator -> trustedKeyComparator.compareRaw(o1, offset, size, o2);
+      case TrustedKeyComparator trustedKeyComparator ->
+          trustedKeyComparator.compareRaw(o1, offset, size, o2);
       case null -> throw new NullPointerException("comparator must be provided");
       default -> comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
     };

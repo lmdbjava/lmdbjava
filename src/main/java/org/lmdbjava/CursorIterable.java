@@ -15,7 +15,7 @@
  */
 package org.lmdbjava;
 
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
+import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.lang.ref.Reference.reachabilityFence;
 import static org.lmdbjava.Dbi.KeyNotFoundException.MDB_NOTFOUND;
 import static org.lmdbjava.Env.SHOULD_CHECK;
@@ -474,7 +474,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     private boolean withinStop() {
       if (stopCursor != null) {
         // Map addresses are never 0, so with no entry past the stop key every entry is within it
-        return ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA) != stopAddress;
+        return ptrKey.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA) != stopAddress;
       }
       final boolean within = withinStopByComparison();
       if (comparisonsLeft > 0 && within) {
@@ -566,8 +566,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     }
 
     private int compare(final MemorySegment other) {
-      final long address = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_DATA);
-      final long size = entry.ptrKey.get(JAVA_LONG, STRUCT_FIELD_OFFSET_SIZE);
+      final long address = entry.ptrKey.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+      final long size = entry.ptrKey.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
       // This will protect o1 if the comparator is untrusted
       return Segments.compareRaw(comparator, Segments.ALL, address, size, other);
     }

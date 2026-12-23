@@ -20,6 +20,4 @@ import java.util.Comparator;
 
 /// A class for comparing keys in LMDB.
 @FunctionalInterface
-public interface KeyComparator extends Comparator<MemorySegment> {
-
-}
+public interface KeyComparator extends Comparator<MemorySegment> {}
