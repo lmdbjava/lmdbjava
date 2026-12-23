@@ -30,6 +30,7 @@ import static org.lmdbjava.PutFlags.MDB_NOOVERWRITE;
 import static org.lmdbjava.PutFlags.MDB_RESERVE;
 import static org.lmdbjava.ResultCodeMapper.checkRc;
 
+import java.io.Serial;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandle;
@@ -38,6 +39,7 @@ import java.lang.invoke.MethodType;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -105,11 +107,19 @@ public final class Dbi {
     // An existing database keeps the flags it was created with, whatever flags were requested,
     // so its comparator must be chosen from the flags LMDB stored
     DbiFlagSet storedFlags = storedFlags(txn);
+    final DbiFlagSet persistentOpenFlags = DbiFlagSet.persistent(dbiFlagSet);
 
     if (isUnnamed) {
-      checkUnnamedDbFlags(txn, dbiFlagSet, storedFlags);
-      // Re-read the persisted flags, as if we get here, we have re-opened with the correct flags
-      storedFlags = storedFlags(txn);
+      final boolean haveFlagsChanged =
+          checkUnnamedDbFlags(txn, dbiFlagSet, storedFlags, persistentOpenFlags);
+      // Re-read the persisted flags, because if we get here, we have re-opened the Dbi with the
+      // correct flags
+      // which may have added to the stored flags
+      if (haveFlagsChanged) {
+        storedFlags = storedFlags(txn);
+      }
+    } else {
+      checkNamedDbFlags(storedFlags, persistentOpenFlags);
     }
     // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
     // keys are in its order and ranges must be checked in it too
@@ -136,28 +146,46 @@ public final class Dbi {
     }
   }
 
-  private void checkUnnamedDbFlags(Txn txn, DbiFlagSet dbiFlagSet, DbiFlagSet storedFlags) {
-    final DbiFlagSet persistentOpenFlags = DbiFlagSet.persistent(dbiFlagSet);
+  private boolean checkUnnamedDbFlags(
+      Txn txn, DbiFlagSet dbiFlagSet, DbiFlagSet storedFlags, DbiFlagSet persistentOpenFlags) {
+    final boolean haveFlagsChanged;
     if (!FlagSet.equals(persistentOpenFlags, storedFlags)) {
       // Trying to open the un-named DB with different flags than it was created with
       final boolean empty = stat(txn).entries() == 0;
       // LMDB will add to any existing flags, so we can only open if our flags are a superset
       if (!empty) {
-        throw new IllegalStateException(
-            "Cannot open an existing populated un-named DB with different persistent flags. Existing flags: "
+        throw new FlagMismatchException(
+            "Cannot open an existing populated un-named DB with different persistent flags. Existing persistent flags: "
                 + FlagSet.asSimpleString(storedFlags)
                 + ", persistent open flags: "
-                + FlagSet.asSimpleString(persistentOpenFlags));
+                + FlagSet.asSimpleString(persistentOpenFlags),
+            storedFlags);
       } else if (!persistentOpenFlags.containsAll(storedFlags)) {
-        throw new IllegalStateException(
-            "Cannot open an existing empty un-named DB with fewer persistent flags. Existing flags: "
+        throw new FlagMismatchException(
+            "Cannot open an existing empty un-named DB with fewer persistent flags. Existing persistent flags: "
                 + FlagSet.asSimpleString(storedFlags)
                 + ", persistent open flags: "
-                + FlagSet.asSimpleString(persistentOpenFlags));
+                + FlagSet.asSimpleString(persistentOpenFlags),
+            storedFlags);
       }
+      // No clash with existing DB flags, so re-open using all the user's flags
+      openDbi(txn, null, dbiFlagSet);
+      haveFlagsChanged = true;
+    } else {
+      haveFlagsChanged = false;
     }
-    // No clash with existing DB flags, so re-open using all the user's flags
-    openDbi(txn, null, dbiFlagSet);
+    return haveFlagsChanged;
+  }
+
+  private void checkNamedDbFlags(DbiFlagSet storedFlags, DbiFlagSet persistentOpenFlags) {
+    if (!FlagSet.equals(persistentOpenFlags, storedFlags)) {
+      throw new FlagMismatchException(
+          "Cannot open an existing named DB with different persistent flags. Existing persistent flags: "
+              + FlagSet.asSimpleString(storedFlags)
+              + ", persistent open flags: "
+              + FlagSet.asSimpleString(persistentOpenFlags),
+          storedFlags);
+    }
   }
 
   private int openDbi(Txn txn, byte[] name, DbiFlagSet openFlags) {
@@ -757,6 +785,22 @@ public final class Dbi {
       name = "?";
     }
     return "Dbi{" + "name='" + name + "', dbiFlagSet=" + dbiFlagSet + '}';
+  }
+
+  public static final class FlagMismatchException extends LmdbException {
+    @Serial private static final long serialVersionUID = 1L;
+
+    private final DbiFlagSet storedFlags;
+
+    public FlagMismatchException(final String message, final DbiFlagSet storedFlags) {
+      super(message);
+      this.storedFlags = Objects.requireNonNullElseGet(storedFlags, DbiFlagSet::empty);
+    }
+
+    /// The flags currently stored in the Dbi.
+    DbiFlagSet getStoredFlags() {
+      return storedFlags;
+    }
   }
 
   /// A callback comparator threw, so its transaction was aborted.

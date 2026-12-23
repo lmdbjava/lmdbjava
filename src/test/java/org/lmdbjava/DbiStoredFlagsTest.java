@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 import static org.lmdbjava.DbiFlags.MDB_DUPSORT;
 import static org.lmdbjava.DbiFlags.MDB_INTEGERDUP;
-import static org.lmdbjava.DbiFlags.MDB_INTEGERKEY;
 import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
 import static org.lmdbjava.Env.builder;
 import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
@@ -55,17 +54,6 @@ public final class DbiStoredFlagsTest {
   void afterEach() {
     env.close();
     tempDir.cleanup();
-  }
-
-  @Test
-  void integerKeyDbReopenedWithoutFlag() {
-    open(env, MDB_CREATE, MDB_INTEGERKEY);
-    final Dbi db = open(env);
-    for (final int key : new int[] {1, 2, 256}) {
-      db.put(bbNative(key), bbNative(key));
-    }
-    assertThat(range(env, db, bbNative(1), bbNative(2), TestUtils::getNativeInt))
-        .containsExactly(1, 2);
   }
 
   @Test

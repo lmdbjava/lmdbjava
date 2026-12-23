@@ -117,6 +117,21 @@ class DbiBuilderTest {
           .containsExactlyInAnyOrder(
               DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED, DbiFlags.MDB_INTEGERKEY);
     }
+
+    try (Txn txn = env.txnWrite()) {
+      dbi.put(txn, bbNative(1), bb(1));
+      dbi.put(txn, bbNative(256), bb(256));
+      txn.commit();
+    }
+
+    final List<Integer> keys = new ArrayList<>();
+    try (Txn txn = env.txnRead();
+        CursorIterable iterable = dbi.iterate(txn, closed(bbNative(1), bbNative(256)))) {
+      for (final CursorIterable.KeyVal entry : iterable) {
+        keys.add(getNativeInt(entry.key()));
+      }
+    }
+    assertThat(keys).containsExactly(1, 256);
   }
 
   @Test
@@ -162,21 +177,19 @@ class DbiBuilderTest {
 
   @Test
   public void unnamedAddsToPersistentFlags_empty_notSuperset() {
-    Dbi dbi =
-        env.dbiBuilder()
-            .unnamed()
-            .defaultComparator()
-            .flags(
-                DbiFlags.MDB_CREATE,
-                DbiFlags.MDB_DUPSORT,
-                DbiFlags.MDB_DUPFIXED,
-                DbiFlags.MDB_INTEGERKEY)
-            .open();
+    final DbiFlagSet initialFlagSet =
+        DbiFlagSet.of(
+            DbiFlags.MDB_CREATE,
+            DbiFlags.MDB_DUPSORT,
+            DbiFlags.MDB_DUPFIXED,
+            DbiFlags.MDB_INTEGERKEY);
+    final DbiFlagSet expectedStoredFlagSet =
+        DbiFlagSet.of(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED, DbiFlags.MDB_INTEGERKEY);
+    Dbi dbi = env.dbiBuilder().unnamed().defaultComparator().flags(initialFlagSet).open();
 
     try (Txn txn = env.txnRead()) {
       assertThat(dbi.listFlags(txn))
-          .containsExactlyInAnyOrder(
-              DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED, DbiFlags.MDB_INTEGERKEY);
+          .containsExactlyInAnyOrderElementsOf(expectedStoredFlagSet.flags());
     }
     assertThat(env.dbiNames()).isEmpty();
 
@@ -193,8 +206,14 @@ class DbiBuilderTest {
                   .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_DUPSORT)
                   .open();
             })
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("flags");
+        .hasMessageContaining("flags")
+        .isInstanceOfSatisfying(
+            Dbi.FlagMismatchException.class,
+            e -> {
+              final DbiFlagSet storedFlags = e.getStoredFlags();
+              Assertions.assertThat(storedFlags.flags())
+                  .containsExactlyInAnyOrderElementsOf(expectedStoredFlagSet.flags());
+            });
   }
 
   @Test
@@ -235,17 +254,16 @@ class DbiBuilderTest {
 
   @Test
   public void unnamedAddsToPersistentFlags_notEmpty() {
-    final Dbi dbi1 =
-        env.dbiBuilder()
-            .unnamed()
-            .defaultComparator()
-            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED)
-            .open();
+    final DbiFlagSet initialFlagSet =
+        DbiFlagSet.of(DbiFlags.MDB_CREATE, DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED);
+    final DbiFlagSet expectedStoredFlagSet =
+        DbiFlagSet.of(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED);
+    final Dbi dbi1 = env.dbiBuilder().unnamed().defaultComparator().flags(initialFlagSet).open();
 
     env.write(
         writeTxn -> {
           assertThat(dbi1.listFlags(writeTxn))
-              .containsExactlyInAnyOrder(DbiFlags.MDB_DUPSORT, DbiFlags.MDB_DUPFIXED);
+              .containsExactlyInAnyOrderElementsOf(expectedStoredFlagSet.flags());
           dbi1.put(writeTxn, bb("abc"), bb("def"));
           writeTxn.commit();
         });
@@ -268,8 +286,14 @@ class DbiBuilderTest {
                       DbiFlags.MDB_INTEGERKEY)
                   .open();
             })
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("flags");
+        .hasMessageContaining("flags")
+        .isInstanceOfSatisfying(
+            Dbi.FlagMismatchException.class,
+            e -> {
+              final DbiFlagSet storedFlags = e.getStoredFlags();
+              Assertions.assertThat(storedFlags.flags())
+                  .containsExactlyInAnyOrderElementsOf(expectedStoredFlagSet.flags());
+            });
   }
 
   @Test
@@ -300,6 +324,58 @@ class DbiBuilderTest {
     assertThat(new String(env.dbiNames().get(0), StandardCharsets.US_ASCII)).isEqualTo("foo");
     assertThat(dbi.nameAsString()).isEqualTo("foo");
     assertThat(dbi.nameAsString(StandardCharsets.US_ASCII)).isEqualTo("foo");
+  }
+
+  @Test
+  public void namedExistingWithDifferentPersistentFlags() {
+    final DbiFlagSet initialFlagSet = DbiFlagSet.of(DbiFlags.MDB_CREATE, DbiFlags.MDB_DUPSORT);
+    final DbiFlagSet expectedStoredFlagSet = DbiFlagSet.of(DbiFlags.MDB_DUPSORT);
+    env.dbiBuilder().name("foo").defaultComparator().flags(initialFlagSet).open();
+
+    closeEnv();
+    openEnv();
+
+    Assertions.assertThatThrownBy(
+            () ->
+                env.dbiBuilder()
+                    .name("foo")
+                    .defaultComparator()
+                    .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
+                    .open())
+        .hasMessageContaining("flags")
+        .isInstanceOfSatisfying(
+            Dbi.FlagMismatchException.class,
+            e -> {
+              final DbiFlagSet storedFlags = e.getStoredFlags();
+              Assertions.assertThat(storedFlags.flags())
+                  .containsExactlyInAnyOrderElementsOf(expectedStoredFlagSet.flags());
+            });
+  }
+
+  @Test
+  public void namedExistingWithSamePersistentFlags() {
+    Dbi dbi =
+        env.dbiBuilder()
+            .name("foo")
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
+            .open();
+
+    final DbiFlagSet dbiFlags1 = env.readValue(dbi::listFlags);
+
+    closeEnv();
+    openEnv();
+
+    dbi =
+        env.dbiBuilder()
+            .name("foo")
+            .defaultComparator()
+            .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
+            .open();
+
+    final DbiFlagSet dbiFlags2 = env.readValue(dbi::listFlags);
+
+    assertThat(dbiFlags1.flags()).containsExactlyInAnyOrderElementsOf(dbiFlags2.flags());
   }
 
   @Test
