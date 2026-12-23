@@ -37,6 +37,18 @@ public final class KeyComparators {
 
   private KeyComparators() {}
 
+  /// Return the LMDBJava's default Lexicographic [Comparator].
+  @SuppressWarnings("unused")
+  public KeyComparator lexicographic() {
+    return DEFAULT_LEXICOGRAPHIC;
+  }
+
+  /// Return the LMDBJava's default [Comparator] for unsigned integer/long keys.
+  @SuppressWarnings("unused")
+  public KeyComparator defaultIntegerKey() {
+    return INTEGER_KEYS;
+  }
+
   /// Creates a [KeyComparator] from a [Comparator]
   ///
   /// @param comparator The comparator to use.

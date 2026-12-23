@@ -40,6 +40,7 @@ public final class IntegerKeyUnsignedComparator implements TrustedKeyComparator 
       throw new IllegalArgumentException(
           "Integer keys must have identical lengths, not " + size + " and " + o2.byteSize());
     }
+    // LMDB owned memory is 2-byte aligned, so we cannot use 4/8 byte aligned access
     if (size == Long.BYTES) {
       return Long.compareUnsigned(
           o1.get(JAVA_LONG_UNALIGNED, offset), o2.get(JAVA_LONG_UNALIGNED, 0));
