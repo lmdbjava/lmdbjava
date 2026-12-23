@@ -49,6 +49,12 @@ public final class KeyComparators {
     return INTEGER_KEYS;
   }
 
+  /// Return LMDBJava's alternative lexicographic [Comparator] that may be faster than
+  /// [#lexicographic()] for longer keys.
+  public static KeyComparator lexicographicWithMismatch() {
+    return MISMATCH_LEXICOGRAPHIC;
+  }
+
   /// Creates a [KeyComparator] from a [Comparator]
   ///
   /// @param comparator The comparator to use.

@@ -23,9 +23,9 @@ import java.lang.foreign.MemorySegment;
 
 /// Compares 4 or 8 byte unsigned integer keys in native byte order, as used by
 /// [DbiFlags#MDB_INTEGERKEY].
-public final class IntegerKeyUnsignedComparator implements TrustedKeyComparator {
+final class IntegerKeyUnsignedComparator implements TrustedKeyComparator {
 
-  public static final KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
+  static final KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
 
   /// @param o1 left operand (required)
   /// @param offset offset of o1 (required)
