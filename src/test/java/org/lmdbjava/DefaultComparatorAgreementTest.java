@@ -31,8 +31,8 @@ import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
-import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Random;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -93,7 +93,8 @@ final class DefaultComparatorAgreementTest {
 
   private void assertAgrees(final Dbi dbi, final Function<Random, MemorySegment> keys) {
     try (Txn txn = env.txnRead()) {
-      final Comparator<MemorySegment> comparator = KeyComparators.forFlags(dbi.listFlags(txn));
+      final KeyComparator comparator = ComparatorFactories.createDefault(dbi.listFlags(txn));
+      Objects.requireNonNull(comparator);
       for (int i = 0; i < PAIRS; i++) {
         final MemorySegment a = keys.apply(random);
         // Sometimes equal, so 0 is checked too
@@ -103,17 +104,30 @@ final class DefaultComparatorAgreementTest {
         assertThat(Integer.signum(comparator.compare(a, b)))
             .as("%s vs %s", hex(a), hex(b))
             .isEqualTo(Integer.signum(lmdb));
-        if (KeyComparators.isLexicographic(comparator)) {
+        if (TestUtils.isLexicographic(comparator)) {
           // What the iterator does for this order, reading the key where LMDB holds it
-          assertThat(Integer.signum(Segments.compareInPlace(mdbVal(a), b)))
+          assertThat(Integer.signum(compareInPlace(mdbVal(a), b, comparator)))
               .as("in place %s vs %s", hex(a), hex(b))
               .isEqualTo(Integer.signum(lmdb));
-          assertThat(Segments.startsWithInPlace(mdbVal(a), b))
+          assertThat(Segments.startsWithInPlace(mdbVal(a), b, comparator))
               .as("%s starts with %s", hex(a), hex(b))
-              .isEqualTo(Segments.containsPrefix(a, b));
+              .isEqualTo(Segments.containsPrefix(a, b, comparator));
+
+          // The MemorySegment.mismatch candidate, benchmarked against the above in jmh's
+          // CompareLexicographicallyBench, must agree too.
+          assertThat(Integer.signum(LexicographicKeyComparatorWithMismatch.INSTANCE.compare(a, b)))
+              .as("mismatch-based %s vs %s", hex(a), hex(b))
+              .isEqualTo(Integer.signum(lmdb));
         }
       }
     }
+  }
+
+  private static int compareInPlace(
+      final MemorySegment val, final MemorySegment other, final KeyComparator keyComparator) {
+    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
+    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
+    return Segments.compareRaw(keyComparator, Segments.ALL, address, size, other);
   }
 
   private MemorySegment mdbVal(final MemorySegment data) {

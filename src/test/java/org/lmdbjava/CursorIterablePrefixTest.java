@@ -240,7 +240,7 @@ final class CursorIterablePrefixTest {
         env ->
             env.dbiBuilder()
                 .name("db")
-                .callbackComparator(KeyComparators::forFlags)
+                .callbackComparator(ComparatorFactories.defaultComparatorFactory())
                 .flags(MDB_CREATE)
                 .open());
   }
@@ -253,7 +253,7 @@ final class CursorIterablePrefixTest {
       final Dbi dbi =
           env.dbiBuilder()
               .name("db")
-              .iteratorComparator(KeyComparators::forFlags)
+              .iteratorComparator(ComparatorFactories.defaultComparatorFactory())
               .flags(MDB_CREATE)
               .open();
       try (Txn txn = env.txnWrite()) {

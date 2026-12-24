@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
@@ -167,7 +168,7 @@ class DbiBuilderTest {
         .callbackComparator(
             flags -> {
               flagsSeen.set(flags);
-              return KeyComparators.forFlags(flags);
+              return ComparatorFactories.createDefault(flags);
             })
         .flags(DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY)
         .open();
@@ -388,10 +389,55 @@ class DbiBuilderTest {
   }
 
   @Test
+  public void iterationComparator() {
+    final Dbi dbiDefault =
+        env.dbiBuilder().name("default").defaultComparator().flags(DbiFlags.MDB_CREATE).open();
+    final Dbi dbiCustom =
+        env.dbiBuilder()
+            .name("iterator")
+            .iteratorComparator(ComparatorFactories.lexicographicWithMismatchKeyComparatorFactory())
+            .flags(DbiFlags.MDB_CREATE)
+            .open();
+
+    final Random random = new Random(29384234L);
+    env.write(
+        txn -> {
+          for (int i = 0; i < 1000; i++) {
+            final String key = Long.toString(random.nextLong());
+            dbiDefault.put(txn, bb(key), bb(key));
+            dbiCustom.put(txn, bb(key), bb(key));
+          }
+          txn.commit();
+        });
+    final List<String> keysDefault = new ArrayList<>();
+    final List<String> keysCustom = new ArrayList<>();
+
+    env.read(
+        txn -> {
+          try (CursorIterable cursorIterable = dbiDefault.iterate(txn)) {
+            final Iterator<CursorIterable.KeyVal> iterator = cursorIterable.iterator();
+            iterator.forEachRemaining(
+                keyVal -> {
+                  keysDefault.add(getString(keyVal.key()));
+                });
+          }
+          try (CursorIterable cursorIterable = dbiCustom.iterate(txn)) {
+            final Iterator<CursorIterable.KeyVal> iterator = cursorIterable.iterator();
+            iterator.forEachRemaining(
+                keyVal -> {
+                  keysCustom.add(getString(keyVal.key()));
+                });
+          }
+        });
+
+    Assertions.assertThat(keysDefault).isEqualTo(keysCustom);
+  }
+
+  @Test
   public void callback() {
-    final Comparator<MemorySegment> proxyOptimal = KeyComparators.lexicographic();
+    final KeyComparator proxyOptimal = KeyComparators.DEFAULT_LEXICOGRAPHIC;
     // Compare on key length, falling back to default
-    final Comparator<MemorySegment> comparator =
+    final KeyComparator comparator =
         (o1, o2) -> {
           final int res = Long.compare(o1.byteSize(), o2.byteSize());
           if (res == 0) {
@@ -404,7 +450,7 @@ class DbiBuilderTest {
     final Dbi dbi =
         env.dbiBuilder()
             .name("foo")
-            .callbackComparator(ignored -> comparator)
+            .callbackComparator(ComparatorFactories.fromKeyComparator(comparator))
             .flags(DbiFlags.MDB_CREATE)
             .open();
 
@@ -448,8 +494,9 @@ class DbiBuilderTest {
   public void heldStageKeepsItsComparator() {
     final DbiBuilder.Stage2 stage2 = env.dbiBuilder().name("foo");
     final DbiBuilder.Stage3 lmdbOrder = stage2.defaultComparator();
-    final Comparator<MemorySegment> reverse = KeyComparators.lexicographic().reversed();
-    stage2.callbackComparator(ignored -> reverse);
+    final Comparator<MemorySegment> reverseComparator =
+        KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed();
+    stage2.callbackComparator(ComparatorFactories.fromComparator(reverseComparator));
     final Dbi dbi = lmdbOrder.flags(DbiFlags.MDB_CREATE).open();
 
     TestUtils.doWithWriteTxn(

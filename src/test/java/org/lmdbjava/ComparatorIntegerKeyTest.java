@@ -185,11 +185,12 @@ public final class ComparatorIntegerKeyTest {
     }
   }
 
-  /// Tests [KeyComparators#forFlags] for [DbiFlags#MDB_INTEGERKEY].
+  /// Tests [ComparatorFactories#defaultComparatorFactory()] for [DbiFlags#MDB_INTEGERKEY].
   private static final class SegmentRunner implements ComparatorRunner {
 
     private static final Comparator<MemorySegment> COMPARATOR =
-        KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_INTEGERKEY));
+        ComparatorFactories.defaultComparatorFactory()
+            .create(DbiFlagSet.of(DbiFlags.MDB_INTEGERKEY));
 
     // Reused for every comparison, as an arena per value would pile up for the Cleaner
     private final MemorySegment first = Arena.ofAuto().allocate(Long.BYTES * 3);

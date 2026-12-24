@@ -143,4 +143,9 @@ public interface FlagSet<T extends MaskedFlag> extends Iterable<T> {
         && flagSet.mask() == flagSet2.mask()
         && Objects.equals(flagSet.flags(), flagSet2.flags());
   }
+
+  /// Returns true if both flagSet and flag are non-null and flagSet contains the flag.
+  static <T extends MaskedFlag> boolean isSet(final FlagSet<T> flagSet, final T flag) {
+    return flagSet != null && flagSet.isSet(flag);
+  }
 }

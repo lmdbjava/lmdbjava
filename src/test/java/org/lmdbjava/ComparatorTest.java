@@ -18,7 +18,6 @@ package org.lmdbjava;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.lmdbjava.ComparatorResult.EQUAL_TO;
 import static org.lmdbjava.ComparatorResult.GREATER_THAN;
 import static org.lmdbjava.ComparatorResult.LESS_THAN;
@@ -68,8 +67,7 @@ public final class ComparatorTest {
 
   @Test
   void reverseKeyHasNoJavaComparator() {
-    assertThatThrownBy(() -> KeyComparators.forFlags(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY)))
-        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(ComparatorFactories.createDefault(DbiFlagSet.of(DbiFlags.MDB_REVERSEKEY))).isNull();
   }
 
   private static byte[] buffer(final int... bytes) {
@@ -131,22 +129,22 @@ public final class ComparatorTest {
     assertThat(TestUtils.compare(comparator, LLLLLLLX, LLLLLLLX)).isEqualTo(EQUAL_TO);
   }
 
-  /// Tests [KeyComparators#lexicographic()] on heap segments.
+  /// Tests [KeyComparators#DEFAULT_LEXICOGRAPHIC] on heap segments.
   private static final class HeapSegmentRunner implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      return KeyComparators.lexicographic()
-          .compare(MemorySegment.ofArray(o1), MemorySegment.ofArray(o2));
+      return KeyComparators.DEFAULT_LEXICOGRAPHIC.compare(
+          MemorySegment.ofArray(o1), MemorySegment.ofArray(o2));
     }
   }
 
-  /// Tests [KeyComparators#lexicographic()] on slices of larger native segments.
+  /// Tests [KeyComparators#DEFAULT_LEXICOGRAPHIC] on slices of larger native segments.
   private static final class NativeSegmentRunner implements ComparatorRunner {
 
     @Override
     public int compare(final byte[] o1, final byte[] o2) {
-      final Comparator<MemorySegment> c = KeyComparators.lexicographic();
+      final Comparator<MemorySegment> c = KeyComparators.DEFAULT_LEXICOGRAPHIC;
       final int result = c.compare(slice(o1, o1.length * 3), slice(o2, o2.length * 2));
       assertThat(c.compare(slice(o1, o1.length * 2), slice(o2, o2.length * 3))).isEqualTo(result);
       assertThat(c.compare(TestUtils.bb(o1), TestUtils.bb(o2))).isEqualTo(result);
@@ -179,8 +177,6 @@ public final class ComparatorTest {
       return c.compare(o1, o2);
     }
   }
-
-  /// Tests [ByteBufProxy].
 
   /// Tests [String] by providing a reference implementation of what a comparator involving
   /// ASCII-encoded bytes should return.

@@ -54,7 +54,6 @@ import static org.lmdbjava.TestUtils.getString;
 
 import com.google.common.primitives.UnsignedBytes;
 import java.io.IOException;
-import java.lang.foreign.MemorySegment;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -414,12 +413,11 @@ public final class CursorIterableIntegerKeyTest {
   @Test
   public void openClosedBackwardTestWithGuava() {
     final Comparator<byte[]> guava = UnsignedBytes.lexicographicalComparator();
-    final Comparator<MemorySegment> comparator =
-        (bb1, bb2) -> guava.compare(getBytes(bb1), getBytes(bb2));
+    final KeyComparator keyComparator = (o1, o2) -> guava.compare(getBytes(o1), getBytes(o2));
     final Dbi guavaDbi =
         env.dbiBuilder()
             .name(DB_1)
-            .iteratorComparator(ignored -> comparator)
+            .iteratorComparator(ComparatorFactories.fromKeyComparator(keyComparator))
             .flags(MDB_CREATE)
             .open();
     populateDatabase(guavaDbi);
@@ -614,8 +612,9 @@ public final class CursorIterableIntegerKeyTest {
           .map(Arguments::of);
     }
 
-    private static Comparator<MemorySegment> buildComparator(final DbiFlagSet dbiFlagSet) {
-      final Comparator<MemorySegment> baseComparator = KeyComparators.forFlags(DBI_FLAGS);
+    private static KeyComparator buildComparator(final DbiFlagSet dbiFlagSet) {
+      final KeyComparator baseComparator =
+          ComparatorFactories.defaultComparatorFactory().create(DBI_FLAGS);
       return (o1, o2) -> {
         if (o1.byteSize() != o2.byteSize()) {
           // Make sure LMDB is always giving us consistent key lengths.

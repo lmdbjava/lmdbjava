@@ -15,9 +15,6 @@
  */
 package org.lmdbjava;
 
-import static org.lmdbjava.DbiFlags.MDB_REVERSEKEY;
-
-import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -32,13 +29,6 @@ public final class DbiBuilder {
   DbiBuilder(final Env env, final boolean readOnly) {
     this.env = Objects.requireNonNull(env);
     this.readOnly = readOnly;
-  }
-
-  /// The comparators used by [Stage2#defaultComparator()]: the Java comparator for the database's
-  /// stored flags, or none for [DbiFlags#MDB_REVERSEKEY].
-  static ComparatorFactory defaultComparatorFactory() {
-    // LmdbJava has no Java comparator for MDB_REVERSEKEY order, so LMDB compares those keys
-    return flags -> flags.isSet(MDB_REVERSEKEY) ? null : KeyComparators.forFlags(flags);
   }
 
   /// Create the [Dbi] with the passed name.
@@ -151,20 +141,24 @@ public final class DbiBuilder {
       return new Stage3(this, ComparatorType.CALLBACK, Objects.requireNonNull(comparatorFactory));
     }
 
-    /// <strong>WARNING</strong>: Only use this if you fully understand the risks and implications.
-    /// <hr>
-    ///
+    /// **WARNING**: Only use this if you **fully** understand the risks and implications.
+    /// ---
     /// With this option, [CursorIterable] will make use of the passed comparator for comparing
-    /// iteration keys to start/stop keys. It has <strong>NO</strong> bearing on the
+    /// iteration keys to start/stop keys. It has **NO** bearing on the
     /// insert/iteration order of the database (which is controlled by LMDB's own comparators).
     ///
-    /// It is <strong>vital</strong> that this comparator is functionally identical to the one used
+    /// It is **vital** that this comparator is functionally identical to the one used
     /// internally in LMDB for insertion/iteration order, else you will see unexpected behaviour
-    /// when using [CursorIterable].
+    /// when using [CursorIterable]. The comparator used by LMDB will depend on the [DbiFlags] that
+    /// have been set, e.g. [DbiFlags#MDB_INTEGERKEY], [DbiFlags#MDB_REVERSEKEY], etc.
     ///
     /// If you do not intend to use [CursorIterable] then it doesn't matter whether you choose
     /// [Stage2#nativeComparator()], [Stage2#defaultComparator()] or
     /// [Stage2#iteratorComparator(ComparatorFactory)] as these comparators will never be used.
+    ///
+    /// If you have very long ascending order non-integer keys, you may want to consider
+    /// using [ComparatorFactories#lexicographicWithMismatchKeyComparatorFactory()] as this
+    /// may be more performant than LMDBJava's default iterator comparator.
     ///
     /// @param comparatorFactory The comparator to use with [CursorIterable].
     ///   [ComparatorFactory#create(DbiFlagSet)] will be called once during the initialisation of
@@ -287,7 +281,7 @@ public final class DbiBuilder {
 
     private ComparatorFactory getComparatorFactory() {
       return switch (comparatorType) {
-        case DEFAULT -> defaultComparatorFactory();
+        case DEFAULT -> ComparatorFactories.defaultComparatorFactory();
         case CALLBACK, ITERATOR ->
             flags ->
                 Objects.requireNonNull(
@@ -319,18 +313,5 @@ public final class DbiBuilder {
     /// comparator for insertion/iteration order.
     ITERATOR,
     ;
-  }
-
-  /// A factory for creating a [Comparator] from a [DbiFlagSet]
-  @FunctionalInterface
-  public interface ComparatorFactory {
-
-    /// Creates a comparator for the supplied [DbiFlagSet]. This will only be called once during the
-    /// initialisation of the [Dbi].
-    ///
-    /// @param dbiFlagSet The flags set on the DB that the returned [Comparator] will be used by.
-    ///   The flags in the set may impact how the returned [Comparator] should behave.
-    /// @return A [Comparator] applicable to the passed DB flags.
-    Comparator<MemorySegment> create(final DbiFlagSet dbiFlagSet);
   }
 }

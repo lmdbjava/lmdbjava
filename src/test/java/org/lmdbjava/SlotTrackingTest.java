@@ -22,9 +22,7 @@ import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
 
-import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -33,7 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 public final class SlotTrackingTest {
 
-  private static final Comparator<MemorySegment> NATURAL = KeyComparators.lexicographic();
+  private static final KeyComparator NATURAL = LexicographicKeyComparator.INSTANCE;
 
   private static Env openEnv(final TempDir tempDir) {
     return builder()
@@ -50,7 +48,7 @@ public final class SlotTrackingTest {
       final Txn txn = env.txnWrite();
       env.dbiBuilder()
           .name("reversed")
-          .callbackComparator(f -> NATURAL.reversed())
+          .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
           .txn(txn)
           .flags(MDB_CREATE)
           .open();
@@ -72,7 +70,7 @@ public final class SlotTrackingTest {
       final Txn txn = env.txnWrite();
       env.dbiBuilder()
           .name("reversed")
-          .callbackComparator(f -> NATURAL.reversed())
+          .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
           .txn(txn)
           .flags(MDB_CREATE)
           .open();
@@ -91,7 +89,7 @@ public final class SlotTrackingTest {
       try (Txn txn = env.txnWrite()) {
         env.dbiBuilder()
             .name("db")
-            .callbackComparator(f -> NATURAL.reversed())
+            .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
             .txn(txn)
             .flags(MDB_CREATE)
             .open();
@@ -138,7 +136,7 @@ public final class SlotTrackingTest {
       try (Txn txn = env.txnWrite()) {
         env.dbiBuilder()
             .name("reversed")
-            .callbackComparator(f -> NATURAL.reversed())
+            .callbackComparator(ignored -> TestUtils.reverse(NATURAL))
             .txn(txn)
             .flags(MDB_CREATE)
             .open();

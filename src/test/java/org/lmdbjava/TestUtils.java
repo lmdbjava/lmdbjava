@@ -20,6 +20,8 @@ import static java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED;
 import static java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED;
 import static java.nio.ByteOrder.BIG_ENDIAN;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.lmdbjava.KeyComparators.DEFAULT_LEXICOGRAPHIC;
+import static org.lmdbjava.KeyComparators.MISMATCH_LEXICOGRAPHIC;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -207,5 +209,14 @@ final class TestUtils {
     Objects.requireNonNull(comparator);
     final int result = comparator.compare(o1, o2);
     return ComparatorResult.get(result);
+  }
+
+  /// Reverse the provided comparator
+  static KeyComparator reverse(final KeyComparator keyComparator) {
+    return (o1, o2) -> -keyComparator.compare(o1, o2);
+  }
+
+  static boolean isLexicographic(final KeyComparator comparator) {
+    return comparator == DEFAULT_LEXICOGRAPHIC || comparator == MISMATCH_LEXICOGRAPHIC;
   }
 }

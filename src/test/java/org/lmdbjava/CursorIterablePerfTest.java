@@ -65,7 +65,7 @@ class CursorIterablePerfTest {
     Dbi dbCallbackComparator =
         env.dbiBuilder()
             .name("CallBackComparator")
-            .callbackComparator(KeyComparators::forFlags)
+            .callbackComparator(ComparatorFactories.defaultComparatorFactory())
             .flags(dbiFlagSet)
             .open();
 

@@ -35,8 +35,9 @@ final class Segments {
   // Every address, so the iterator can compare LMDB's keys where they are without creating a
   // segment per entry. Only read here, for the length LMDB gives; never returned. It has no scope,
   // which loses nothing: with checks on it is read straight after a checked cursor move, and an
-  // Env with open transactions cannot close.
-  private static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE);
+  // Env with open transactions cannot close. Read-only, so even a comparator trusted to see it
+  // whole (see TrustedKeyComparator) cannot write through it.
+  static final MemorySegment ALL = MemorySegment.NULL.reinterpret(Long.MAX_VALUE).asReadOnly();
 
   private Segments() {}
 
@@ -125,15 +126,25 @@ final class Segments {
         : segment.reinterpret(size);
   }
 
-  /// Compares the key an `MDB_val` points at with another, as unsigned bytes, where LMDB holds it.
-  ///
-  /// @param val the `MDB_val`
-  /// @param other the key to compare with
-  /// @return as specified by [java.util.Comparator#compare]
-  static int compareInPlace(final MemorySegment val, final MemorySegment other) {
-    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
-    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
-    return KeyComparators.compareLexicographically(ALL, address, size, other);
+  /// Compares `size` bytes of `o1` from `offset` against `o2` with `comparator`: its raw in-place
+  /// method directly, if it is one of LmdbJava's own ([TrustedKeyComparator]), or else its ordinary
+  /// [KeyComparator#compare(MemorySegment, MemorySegment)], given only a bounds-checked, read-only
+  /// slice of `o1` holding exactly those bytes.
+  static int compareRaw(
+      final KeyComparator comparator,
+      final MemorySegment o1,
+      final long offset,
+      final long size,
+      final MemorySegment o2) {
+    // If it is one our own comparators then we trust it to not abuse o1. If it is a user comparator
+    // then protect o1 by making read-only and enforcing bounds.
+    // o1 may be the Segments.All which is all addressable memory, so we have to be careful.
+    return switch (comparator) {
+      case TrustedKeyComparator trustedKeyComparator ->
+          trustedKeyComparator.compareRaw(o1, offset, size, o2);
+      case null -> throw new NullPointerException("comparator must be provided");
+      default -> comparator.compare(o1.asSlice(offset, size).asReadOnly(), o2);
+    };
   }
 
   /// Whether the key an `MDB_val` points at starts with a prefix, read where LMDB holds it.
@@ -141,18 +152,19 @@ final class Segments {
   /// @param val the `MDB_val`
   /// @param prefix the prefix
   /// @return true if the key starts with the prefix
-  static boolean startsWithInPlace(final MemorySegment val, final MemorySegment prefix) {
+  static boolean startsWithInPlace(
+      final MemorySegment val, final MemorySegment prefix, final KeyComparator comparator) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     final long length = prefix.byteSize();
-    return size >= length
-        && MemorySegment.mismatch(ALL, address, address + length, prefix, 0, length) == -1;
+
+    return size >= length && compareRaw(comparator, ALL, address, length, prefix) == 0;
   }
 
-  static boolean containsPrefix(final MemorySegment key, final MemorySegment prefix) {
+  static boolean containsPrefix(
+      final MemorySegment key, final MemorySegment prefix, final KeyComparator comparator) {
     final long length = prefix.byteSize();
-    return key.byteSize() >= length
-        && MemorySegment.mismatch(key, 0, length, prefix, 0, length) == -1;
+    return key.byteSize() >= length && compareRaw(comparator, key, 0, length, prefix) == 0;
   }
 
   /// The smallest key greater than every key with the given prefix, or null if there is none.
