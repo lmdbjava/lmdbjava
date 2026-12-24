@@ -25,6 +25,7 @@ import static org.lmdbjava.TestUtils.getInt;
 
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ import org.lmdbjava.Dbi.ComparatorException;
 /// Test callback comparators outlive the [Dbi] that set them.
 public final class CallbackComparatorTest {
 
-  private static final KeyComparator NATURAL = LexicographicKeyComparator.INSTANCE;
+  private static final Comparator<MemorySegment> NATURAL = LexicographicKeyComparator.INSTANCE;
 
   @Test
   void callbackOutlivesItsDbi() {
@@ -265,7 +266,7 @@ public final class CallbackComparatorTest {
                 .maxDbs(1)
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
-      final KeyComparator keyComparator =
+      final Comparator<MemorySegment> keyComparator =
           (o1, o2) -> {
             if (o1.byteSize() != Integer.BYTES || o2.byteSize() != Integer.BYTES) {
               throw new IllegalArgumentException("not an int");
@@ -298,7 +299,7 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final List<Boolean> readOnly = new ArrayList<>();
-      final KeyComparator keyComparator =
+      final Comparator<MemorySegment> keyComparator =
           (o1, o2) -> {
             readOnly.add(o1.isReadOnly() && o2.isReadOnly());
             return NATURAL.compare(o1, o2);
@@ -345,7 +346,7 @@ public final class CallbackComparatorTest {
                 .flags(MDB_NOSUBDIR)
                 .open(tempDir.createTempFile())) {
       final AtomicInteger calls = new AtomicInteger();
-      final KeyComparator counting =
+      final Comparator<MemorySegment> counting =
           (o1, o2) -> {
             calls.incrementAndGet();
             return NATURAL.compare(o1, o2);
@@ -361,7 +362,8 @@ public final class CallbackComparatorTest {
     }
   }
 
-  private static Dbi open(final Env env, final String name, final KeyComparator comparator) {
+  private static Dbi open(
+      final Env env, final String name, final Comparator<MemorySegment> comparator) {
     return env.dbiBuilder()
         .name(name)
         .callbackComparator(ignored -> comparator)

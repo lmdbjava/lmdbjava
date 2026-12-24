@@ -38,10 +38,12 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.Charset;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import org.lmdbjava.DbiBuilder.ComparatorFactory;
 
 /// LMDB Database.
 public final class Dbi {
@@ -53,7 +55,7 @@ public final class Dbi {
   // Set once any callback comparator has thrown, so ending transactions only look after that.
   private static volatile boolean comparatorThrew;
 
-  private final KeyComparator comparator;
+  private final Comparator<MemorySegment> comparator;
   // Whether keys are in LMDB's default order, which prefix ranges rely on
   private final boolean defaultKeyOrder;
   private final Env env;
@@ -121,7 +123,7 @@ public final class Dbi {
     }
     // LMDB keeps a callback comparator an earlier Dbi set on this database for the whole Env, so
     // keys are in its order and ranges must be checked in it too
-    final KeyComparator inherited = nativeCb ? null : env.callbackOrder(ptr);
+    final Comparator<MemorySegment> inherited = nativeCb ? null : env.callbackOrder(ptr);
     if (inherited != null && isUnnamed) {
       // Opening the unnamed DB resets its comparator, so restore the callback LMDB had
       checkRc(LIB.mdb_set_compare(txn.pointer(), ptr, env.callbackUpcall(ptr)));

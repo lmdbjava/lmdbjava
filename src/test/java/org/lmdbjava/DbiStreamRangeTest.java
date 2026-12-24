@@ -36,6 +36,7 @@ import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
@@ -141,7 +142,7 @@ public final class DbiStreamRangeTest {
   }
 
   private void testCSV(
-      final KeyComparator comparator,
+      final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
       final BiConsumer<Env, Dbi> dbPopulator,
       final EnumSet<DbiFlags> flags,
@@ -163,7 +164,7 @@ public final class DbiStreamRangeTest {
   }
 
   private void testCSV(
-      final KeyComparator comparator,
+      final Comparator<MemorySegment> comparator,
       final boolean nativeCb,
       final BiConsumer<Env, Dbi> dbPopulator,
       final EnumSet<DbiFlags> flags,

@@ -27,6 +27,7 @@ import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_DATA;
 import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
 
 import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -78,7 +79,7 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private final KeyRange range;
   private final Txn txn;
   private final Dbi dbi;
-  private final KeyComparator comparator;
+  private final Comparator<MemorySegment> comparator;
 
   /// In a read-only transaction LMDB returns keys at fixed addresses, so the end of a long range is
   /// found once, by positioning this second cursor on the first entry the range's stop test
@@ -91,7 +92,10 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   private Cursor stopCursor;
 
   CursorIterable(
-      final Txn txn, final Dbi dbi, final KeyRange range, final KeyComparator comparator) {
+      final Txn txn,
+      final Dbi dbi,
+      final KeyRange range,
+      final Comparator<MemorySegment> comparator) {
     if (THRESHOLD_ERROR != null) {
       throw new IllegalArgumentException(THRESHOLD_ERROR.getMessage(), THRESHOLD_ERROR);
     }
@@ -213,7 +217,8 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
     // comparator may impose, so this is always the true byte comparator, never `comparator`: a
     // database can keep its default key order (as prefix ranges require) while still using an
     // arbitrary iteratorComparator for range checks.
-    private final KeyComparator lexicographicComparator = KeyComparators.DEFAULT_LEXICOGRAPHIC;
+    private final Comparator<MemorySegment> lexicographicComparator =
+        KeyComparators.DEFAULT_LEXICOGRAPHIC;
 
     @Override
     public boolean hasNext() {
@@ -543,12 +548,13 @@ public final class CursorIterable implements Iterable<CursorIterable.KeyVal>, Au
   /// A java-side range comparator for comparing keys during iteration.
   private static final class JavaRangeComparator implements RangeComparator {
 
-    private final KeyComparator comparator;
+    private final Comparator<MemorySegment> comparator;
     private final KeyVal entry;
     private final MemorySegment start;
     private final MemorySegment stop;
 
-    JavaRangeComparator(final KeyRange range, final KeyComparator comparator, final KeyVal entry) {
+    JavaRangeComparator(
+        final KeyRange range, final Comparator<MemorySegment> comparator, final KeyVal entry) {
       this.comparator = Objects.requireNonNull(comparator);
       this.entry = entry;
       this.start = range.start();

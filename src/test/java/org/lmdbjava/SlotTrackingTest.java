@@ -22,7 +22,9 @@ import static org.lmdbjava.EnvFlags.MDB_NOSUBDIR;
 import static org.lmdbjava.TestUtils.bb;
 import static org.lmdbjava.TestUtils.getInt;
 
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 public final class SlotTrackingTest {
 
-  private static final KeyComparator NATURAL = LexicographicKeyComparator.INSTANCE;
+  private static final Comparator<MemorySegment> NATURAL = LexicographicKeyComparator.INSTANCE;
 
   private static Env openEnv(final TempDir tempDir) {
     return builder()

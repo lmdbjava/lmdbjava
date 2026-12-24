@@ -46,6 +46,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -182,7 +183,7 @@ public final class DbiTest {
 
   @Test
   void customComparator() {
-    final KeyComparator reverseOrder =
+    final Comparator<MemorySegment> reverseOrder =
         (o1, o2) -> {
           final int lexical = KeyComparators.DEFAULT_LEXICOGRAPHIC.compare(o1, o2);
           if (lexical == 0) {
@@ -195,17 +196,16 @@ public final class DbiTest {
 
   @Test
   void customComparatorHeap() {
-    final KeyComparator reverseOrder =
-        KeyComparators.fromComparator(KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed());
+    final Comparator<MemorySegment> reverseOrder = KeyComparators.DEFAULT_LEXICOGRAPHIC.reversed();
     doCustomComparator(reverseOrder, i -> MemorySegment.ofArray(ba(i)));
   }
 
   private void doCustomComparator(
-      final KeyComparator comparator, final IntFunction<MemorySegment> serializer) {
+      final Comparator<MemorySegment> comparator, final IntFunction<MemorySegment> serializer) {
     final Dbi db =
         env.dbiBuilder()
             .name(DB_1)
-            .callbackComparator(ComparatorFactories.fromKeyComparator(comparator))
+            .callbackComparator(ComparatorFactories.fromComparator(comparator))
             .flags(MDB_CREATE)
             .open();
     try (Txn txn = env.txnWrite()) {
@@ -247,7 +247,7 @@ public final class DbiTest {
 
   private void doDbiWithComparatorThreadSafety(final IntFunction<MemorySegment> serializer) {
     final DbiFlagSet flags = DbiFlagSet.of(MDB_CREATE, MDB_INTEGERKEY);
-    final KeyComparator comparator = KeyComparators.DEFAULT_LEXICOGRAPHIC;
+    final Comparator<MemorySegment> comparator = KeyComparators.DEFAULT_LEXICOGRAPHIC;
     final Dbi db =
         env.dbiBuilder().name(DB_1).callbackComparator(ignored -> comparator).flags(flags).open();
 

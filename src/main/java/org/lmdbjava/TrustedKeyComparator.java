@@ -16,13 +16,14 @@
 package org.lmdbjava;
 
 import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
 
-/// A [KeyComparator] implemented within LmdbJava itself, trusted to compare a key in place: given
-/// the whole mapped database (see [Segments#ALL]) and an offset and size locating the key within
-/// it, rather than a bounds-checked, read-only slice holding only that key. Sealed to LmdbJava's
-/// own comparators, so no comparator a caller supplies is ever handed more than the key it is being
+/// A [Comparator] implemented within LmdbJava itself, trusted to compare a key in place: given the
+/// whole mapped database (see [Segments#ALL]) and an offset and size locating the key within it,
+/// rather than a bounds-checked, read-only slice holding only that key. Sealed to LmdbJava's own
+/// comparators, so no comparator a caller supplies is ever handed more than the key it is being
 /// asked to compare.
-sealed interface TrustedKeyComparator extends KeyComparator
+sealed interface TrustedKeyComparator extends Comparator<MemorySegment>
     permits LexicographicKeyComparator,
         LexicographicKeyComparatorWithMismatch,
         IntegerKeyUnsignedComparator {

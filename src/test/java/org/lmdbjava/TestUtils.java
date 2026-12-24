@@ -212,11 +212,11 @@ final class TestUtils {
   }
 
   /// Reverse the provided comparator
-  static KeyComparator reverse(final KeyComparator keyComparator) {
+  static Comparator<MemorySegment> reverse(final Comparator<MemorySegment> keyComparator) {
     return (o1, o2) -> -keyComparator.compare(o1, o2);
   }
 
-  static boolean isLexicographic(final KeyComparator comparator) {
+  static boolean isLexicographic(final Comparator<MemorySegment> comparator) {
     return comparator == DEFAULT_LEXICOGRAPHIC || comparator == MISMATCH_LEXICOGRAPHIC;
   }
 }

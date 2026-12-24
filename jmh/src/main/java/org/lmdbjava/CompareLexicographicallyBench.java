@@ -73,8 +73,6 @@ public class CompareLexicographicallyBench {
   private static final int FIRST = SeekOp.MDB_FIRST.code();
   private static final int NEXT = SeekOp.MDB_NEXT.code();
   private static final ValueLayout.OfLong LONG = JAVA_LONG_UNALIGNED.withOrder(BIG_ENDIAN);
-  // compareRaw is only reachable through a package-private TrustedKeyComparator, so these need
-  // concrete-typed instances rather than the public, KeyComparator-typed INSTANCE fields.
   private static final LexicographicKeyComparator EXISTING = new LexicographicKeyComparator();
   private static final LexicographicKeyComparatorWithMismatch MISMATCH_CANDIDATE =
       new LexicographicKeyComparatorWithMismatch();

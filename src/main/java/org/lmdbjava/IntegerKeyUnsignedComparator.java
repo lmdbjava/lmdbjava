@@ -25,7 +25,7 @@ import java.lang.foreign.MemorySegment;
 /// [DbiFlags#MDB_INTEGERKEY].
 final class IntegerKeyUnsignedComparator implements TrustedKeyComparator {
 
-  static final KeyComparator INSTANCE = new IntegerKeyUnsignedComparator();
+  static final IntegerKeyUnsignedComparator INSTANCE = new IntegerKeyUnsignedComparator();
 
   /// @param o1 left operand (required)
   /// @param offset offset of o1 (required)
@@ -49,9 +49,6 @@ final class IntegerKeyUnsignedComparator implements TrustedKeyComparator {
       return Integer.compareUnsigned(
           o1.get(JAVA_INT_UNALIGNED, offset), o2.get(JAVA_INT_UNALIGNED, 0));
     }
-    // Both are trusted, in-package comparators; INSTANCE is public as a plain KeyComparator, so
-    // the raw in-place method needs this cast to reach it.
-    return ((TrustedKeyComparator) LexicographicKeyComparator.INSTANCE)
-        .compareRaw(o1, offset, size, o2);
+    return LexicographicKeyComparator.INSTANCE.compareRaw(o1, offset, size, o2);
   }
 }

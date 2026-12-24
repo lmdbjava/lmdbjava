@@ -30,7 +30,8 @@ import java.util.Objects;
 /// intended for keys of a few hundred bytes or more.
 final class LexicographicKeyComparatorWithMismatch implements TrustedKeyComparator {
 
-  static final KeyComparator INSTANCE = new LexicographicKeyComparatorWithMismatch();
+  static final LexicographicKeyComparatorWithMismatch INSTANCE =
+      new LexicographicKeyComparatorWithMismatch();
 
   /// @param o1 left operand (required)
   /// @param offset offset into o1 (required)

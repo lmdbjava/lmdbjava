@@ -31,6 +31,7 @@ import static org.lmdbjava.Segments.STRUCT_FIELD_OFFSET_SIZE;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Random;
@@ -93,7 +94,8 @@ final class DefaultComparatorAgreementTest {
 
   private void assertAgrees(final Dbi dbi, final Function<Random, MemorySegment> keys) {
     try (Txn txn = env.txnRead()) {
-      final KeyComparator comparator = ComparatorFactories.createDefault(dbi.listFlags(txn));
+      final Comparator<MemorySegment> comparator =
+          ComparatorFactories.createDefault(dbi.listFlags(txn));
       Objects.requireNonNull(comparator);
       for (int i = 0; i < PAIRS; i++) {
         final MemorySegment a = keys.apply(random);
@@ -124,7 +126,9 @@ final class DefaultComparatorAgreementTest {
   }
 
   private static int compareInPlace(
-      final MemorySegment val, final MemorySegment other, final KeyComparator keyComparator) {
+      final MemorySegment val,
+      final MemorySegment other,
+      final Comparator<MemorySegment> keyComparator) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     return Segments.compareRaw(keyComparator, Segments.ALL, address, size, other);

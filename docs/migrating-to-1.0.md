@@ -71,8 +71,7 @@ For `MDB_INTEGERKEY` databases, which store native-order numbers, use `JAVA_LONG
 | `Txn.EnvIsReadOnly`, `Txn.IncompatibleParent`, `Env.InvalidCopyDestination` | `Txn.EnvIsReadOnlyException`, `Txn.IncompatibleParentException`, `Env.InvalidCopyDestinationException` |
 | `dbi.reserve(...)`, `cursor.reserve(...)` returning a buffer to fill | The same, returning a writable `MemorySegment` |
 | `EntryConsumer<T>.accept(T key, T val)` | `EntryConsumer.accept(MemorySegment key, MemorySegment val)` |
-| `ComparatorFactory<T>` returning `Comparator<T>` | `ComparatorFactory` returning `KeyComparator` |
-| `ByteBufferProxy.AbstractByteBufferProxy.compareLexicographically` and the other proxies' helpers | `KeyComparators.lexicographic()`, `LexicographicKeyComparator`, `LexicographicKeyComparatorWithMismatch` and `IntegerKeyUnsignedComparator` |
+| `ComparatorFactory<T>` returning `Comparator<T>` | `ComparatorFactory` returning `Comparator<MemorySegment>` |
 | `-Dlmdbjava.disable.checks=true` | `-Dlmdbjava.checks=none` |
 | `cursor.get(key, val, SeekOp.MDB_GET_BOTH)` and `MDB_GET_BOTH_RANGE` | `GetBothOp.MDB_GET_BOTH` and `MDB_GET_BOTH_RANGE` |
 | `dbi.reserve(txn, key, size, flag1, flag2)` | `dbi.reserve(txn, key, size, PutFlagSet.of(flag1, flag2))` |
@@ -163,17 +162,15 @@ out.set(BE_LONG, 8, count);
 
 ### Comparators
 
-A comparator now implements `KeyComparator`, which compares two `MemorySegment`s. Wrap an existing `Comparator<MemorySegment>` with `KeyComparator.fromComparator`:
+A comparator now compares two `MemorySegment`s. Wrap an existing one in a lambda as before:
 
 ```java
 Dbi db = env.dbiBuilder()
     .name("by-name")
-    .callbackComparator(flags -> KeyComparator.fromComparator(myComparator))
+    .callbackComparator(flags -> myComparator)
     .flags(MDB_CREATE)
     .open();
 ```
-
-`KeyComparators.lexicographic()` and `ComparatorFactories.defaultComparatorFactory()` give LMDB's own key orders as a `KeyComparator`/`ComparatorFactory` without wrapping.
 
 A callback comparator should not throw, as LMDB calls it from C and an exception cannot unwind through LMDB. If it does, LmdbJava returns 0 to LMDB and keeps the exception. When the transaction then commits, it aborts instead, and the commit, abort or close throws `Dbi.ComparatorException` with your exception as its cause.
 
@@ -182,6 +179,7 @@ A callback comparator should not throw, as LMDB calls it from C and an exception
 * `BufferProxy` and its implementations: `ByteBufferProxy` (`PROXY_OPTIMAL`, `PROXY_SAFE`), `DirectBufferProxy`, `ByteBufProxy` and `ByteArrayProxy`, and with them `Env.builder(BufferProxy)`.
 * Every method deprecated in 0.10.0.
 * The `lmdbjava.disable.unsafe` property, as there is no `Unsafe`.
+* The buffer proxies' comparison helpers, such as `ByteBufferProxy.AbstractByteBufferProxy.compareLexicographically`.
 * `SeekOp.getCode()`, `GetOp.getCode()`, `Dbi.getNameBytes`, `TargetName`, `ReferenceUtil` and `ByteBufferProxy.BufferMustBeDirectException`.
 * Subclassing `LmdbException` or `LmdbNativeException`, which are now sealed.
 

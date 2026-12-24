@@ -435,9 +435,9 @@ class DbiBuilderTest {
 
   @Test
   public void callback() {
-    final KeyComparator proxyOptimal = KeyComparators.DEFAULT_LEXICOGRAPHIC;
+    final Comparator<MemorySegment> proxyOptimal = KeyComparators.DEFAULT_LEXICOGRAPHIC;
     // Compare on key length, falling back to default
-    final KeyComparator comparator =
+    final Comparator<MemorySegment> comparator =
         (o1, o2) -> {
           final int res = Long.compare(o1.byteSize(), o2.byteSize());
           if (res == 0) {
@@ -450,7 +450,7 @@ class DbiBuilderTest {
     final Dbi dbi =
         env.dbiBuilder()
             .name("foo")
-            .callbackComparator(ComparatorFactories.fromKeyComparator(comparator))
+            .callbackComparator(ComparatorFactories.fromComparator(comparator))
             .flags(DbiFlags.MDB_CREATE)
             .open();
 

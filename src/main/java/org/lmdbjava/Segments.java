@@ -22,6 +22,7 @@ import static org.lmdbjava.Env.SHOULD_CHECK;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.util.Comparator;
 
 /// Moves [MemorySegment]s in and out of LMDB's `MDB_val` structures.
 final class Segments {
@@ -128,10 +129,10 @@ final class Segments {
 
   /// Compares `size` bytes of `o1` from `offset` against `o2` with `comparator`: its raw in-place
   /// method directly, if it is one of LmdbJava's own ([TrustedKeyComparator]), or else its ordinary
-  /// [KeyComparator#compare(MemorySegment, MemorySegment)], given only a bounds-checked, read-only
+  /// [Comparator#compare(MemorySegment, MemorySegment)], given only a bounds-checked, read-only
   /// slice of `o1` holding exactly those bytes.
   static int compareRaw(
-      final KeyComparator comparator,
+      final Comparator<MemorySegment> comparator,
       final MemorySegment o1,
       final long offset,
       final long size,
@@ -153,7 +154,9 @@ final class Segments {
   /// @param prefix the prefix
   /// @return true if the key starts with the prefix
   static boolean startsWithInPlace(
-      final MemorySegment val, final MemorySegment prefix, final KeyComparator comparator) {
+      final MemorySegment val,
+      final MemorySegment prefix,
+      final Comparator<MemorySegment> comparator) {
     final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
     final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
     final long length = prefix.byteSize();
@@ -162,7 +165,9 @@ final class Segments {
   }
 
   static boolean containsPrefix(
-      final MemorySegment key, final MemorySegment prefix, final KeyComparator comparator) {
+      final MemorySegment key,
+      final MemorySegment prefix,
+      final Comparator<MemorySegment> comparator) {
     final long length = prefix.byteSize();
     return key.byteSize() >= length && compareRaw(comparator, key, 0, length, prefix) == 0;
   }

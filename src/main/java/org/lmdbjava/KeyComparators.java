@@ -17,50 +17,23 @@ package org.lmdbjava;
 
 import java.lang.foreign.MemorySegment;
 import java.util.Comparator;
-import java.util.Objects;
 
 /// [Comparator]s that match the orders LMDB stores keys in.
-public final class KeyComparators {
+final class KeyComparators {
 
   // Shared instances, so the iterator can recognise the default order and compare in place
   /// LMDBJava's default Lexicographic [Comparator].
-  static final KeyComparator DEFAULT_LEXICOGRAPHIC = LexicographicKeyComparator.INSTANCE;
+  static final Comparator<MemorySegment> DEFAULT_LEXICOGRAPHIC =
+      LexicographicKeyComparator.INSTANCE;
 
   /// An alternative lexicographic [Comparator] that uses
   /// [java.lang.foreign.MemorySegment#mismatch(MemorySegment, long, long, MemorySegment, long,
   /// long)]. This may be faster than [DEFAULT_LEXICOGRAPHIC] for longer keys.
-  static final KeyComparator MISMATCH_LEXICOGRAPHIC =
+  static final Comparator<MemorySegment> MISMATCH_LEXICOGRAPHIC =
       LexicographicKeyComparatorWithMismatch.INSTANCE;
 
   /// LMDBJava's default [Comparator] for unsigned integer/long keys.
-  static final KeyComparator INTEGER_KEYS = IntegerKeyUnsignedComparator.INSTANCE;
+  static final Comparator<MemorySegment> INTEGER_KEYS = IntegerKeyUnsignedComparator.INSTANCE;
 
   private KeyComparators() {}
-
-  /// Return the LMDBJava's default Lexicographic [Comparator].
-  @SuppressWarnings("unused")
-  public static KeyComparator lexicographic() {
-    return DEFAULT_LEXICOGRAPHIC;
-  }
-
-  /// Return the LMDBJava's default [Comparator] for unsigned integer/long keys.
-  @SuppressWarnings("unused")
-  public static KeyComparator defaultIntegerKey() {
-    return INTEGER_KEYS;
-  }
-
-  /// Return LMDBJava's alternative lexicographic [Comparator] that may be faster than
-  /// [#lexicographic()] for longer keys.
-  public static KeyComparator lexicographicWithMismatch() {
-    return MISMATCH_LEXICOGRAPHIC;
-  }
-
-  /// Creates a [KeyComparator] from a [Comparator]
-  ///
-  /// @param comparator The comparator to use.
-  /// @return A [KeyComparator] that used comparator.
-  public static KeyComparator fromComparator(final Comparator<MemorySegment> comparator) {
-    Objects.requireNonNull(comparator, "comparator must be provided");
-    return comparator::compare;
-  }
 }
