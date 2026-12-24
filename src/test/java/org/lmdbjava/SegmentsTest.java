@@ -103,8 +103,7 @@ final class SegmentsTest {
   private record Adapter(Function<byte[], MemorySegment> segment) {
 
     boolean containsPrefix(final byte[] buffer, final byte[] prefix) {
-      return Segments.containsPrefix(
-          segment.apply(buffer), segment.apply(prefix), LexicographicKeyComparator.INSTANCE);
+      return Segments.containsPrefix(segment.apply(buffer), segment.apply(prefix));
     }
 
     byte[] increment(final byte[] buffer) {

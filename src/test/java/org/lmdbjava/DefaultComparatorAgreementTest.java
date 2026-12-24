@@ -108,12 +108,12 @@ final class DefaultComparatorAgreementTest {
             .isEqualTo(Integer.signum(lmdb));
         if (TestUtils.isLexicographic(comparator)) {
           // What the iterator does for this order, reading the key where LMDB holds it
-          assertThat(Integer.signum(compareInPlace(mdbVal(a), b, comparator)))
+          assertThat(Integer.signum(Segments.compareInPlace(mdbVal(a), b)))
               .as("in place %s vs %s", hex(a), hex(b))
               .isEqualTo(Integer.signum(lmdb));
-          assertThat(Segments.startsWithInPlace(mdbVal(a), b, comparator))
+          assertThat(Segments.startsWithInPlace(mdbVal(a), b))
               .as("%s starts with %s", hex(a), hex(b))
-              .isEqualTo(Segments.containsPrefix(a, b, comparator));
+              .isEqualTo(Segments.containsPrefix(a, b));
 
           // The MemorySegment.mismatch candidate, benchmarked against the above in jmh's
           // CompareLexicographicallyBench, must agree too.
@@ -123,15 +123,6 @@ final class DefaultComparatorAgreementTest {
         }
       }
     }
-  }
-
-  private static int compareInPlace(
-      final MemorySegment val,
-      final MemorySegment other,
-      final Comparator<MemorySegment> keyComparator) {
-    final long address = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_DATA);
-    final long size = val.get(JAVA_LONG_UNALIGNED, STRUCT_FIELD_OFFSET_SIZE);
-    return Segments.compareRaw(keyComparator, Segments.ALL, address, size, other);
   }
 
   private MemorySegment mdbVal(final MemorySegment data) {
